@@ -35,6 +35,7 @@ func serve(ctx context.Context, args []string) error {
 	public := f.String("url", "", "the `address` phones use, when Ahoy can't work it out")
 	emergency := f.String("emergency", "911", "`numbers` that are emergency calls where you live, with commas. Ahoy refuses them and says to use another phone")
 	relayPort := f.Int("relay-port", 3478, "UDP `port` that helps calls find a way between two networks. Forward it on your router too. 0 switches it off")
+	relayHost := f.String("relay-host", "", "a `name` or address that leads to this port, when the one in --url leads somewhere else first, such as into a tunnel")
 	turnURL := f.String("turn", "", "a relay of your own somewhere else, as a TURN `address` such as turn:relay.example.com:3478")
 	turnUser := f.String("turn-user", "", "the `name` to use there")
 	turnPass := f.String("turn-password", "", "the `password` to use there")
@@ -103,7 +104,7 @@ func serve(ctx context.Context, args []string) error {
 		}
 		site, turns = relay.Split(ln, conf)
 	}
-	way, err := findWays(log, at, *relayPort, turns)
+	way, err := findWays(log, at, *relayHost, *relayPort, turns)
 	if err != nil {
 		return err
 	}

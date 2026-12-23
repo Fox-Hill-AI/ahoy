@@ -1,0 +1,21 @@
+# Ahoy in Docker, on Linux. Write your own name behind AHOY_DOMAIN, then: docker compose up -d
+# "docker compose logs ahoy" shows the link that sets up your home.
+services:
+  ahoy:
+    build: .
+    image: ahoyphone
+    restart: unless-stopped
+    # Phone lines need the computer's own network. Without them, ports 443 (TCP) and 3478 (UDP) are enough.
+    network_mode: host
+    environment:
+      AHOY_DOMAIN: ahoy.example.com
+    volumes:
+      - ahoy:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  ahoy:

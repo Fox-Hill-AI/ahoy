@@ -28,14 +28,19 @@ type ways struct {
 	more  []protocol.ICEServer
 }
 
-func findWays(log *slog.Logger, at string, port int, tls net.Listener) (*ways, error) {
+func findWays(log *slog.Logger, at, relayHost string, port int, tls net.Listener) (*ways, error) {
 	u, err := url.Parse(at)
 	if err != nil {
 		return nil, err
 	}
-	host := u.Hostname()
-	if strings.Contains(host, ":") {
-		host = "[" + host + "]"
+	host := bracket(u.Hostname())
+	if relayHost != "" {
+		if strings.ContainsAny(relayHost, "/ @") || strings.Count(relayHost, ":") == 1 {
+			return nil, fmt.Errorf("--relay-host is only a name, such as home.example.com, not %q", relayHost)
+		}
+		relayHost = bracket(strings.Trim(relayHost, "[]"))
+	} else {
+		relayHost = host
 	}
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret) // never fails
@@ -49,8 +54,8 @@ func findWays(log *slog.Logger, at string, port int, tls net.Listener) (*ways, e
 		}
 	}
 	if port != 0 {
-		w.stun = append(w.stun, fmt.Sprintf("stun:%s:%d", host, port))
-		w.turn = append(w.turn, fmt.Sprintf("turn:%s:%d?transport=udp", host, port))
+		w.stun = append(w.stun, fmt.Sprintf("stun:%s:%d", relayHost, port))
+		w.turn = append(w.turn, fmt.Sprintf("turn:%s:%d?transport=udp", relayHost, port))
 	}
 	if tls != nil && err == nil {
 		p := u.Port()
@@ -60,6 +65,14 @@ func findWays(log *slog.Logger, at string, port int, tls net.Listener) (*ways, e
 		w.turn = append(w.turn, fmt.Sprintf("turns:%s:%s?transport=tcp", host, p))
 	}
 	return w, nil
+}
+
+// bracket writes an IPv6 address the way links need it.
+func bracket(host string) string {
+	if strings.Contains(host, ":") {
+		return "[" + host + "]"
+	}
+	return host
 }
 
 func (w *ways) servers(user string) []protocol.ICEServer {

@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -442,7 +443,7 @@ func (s *Server) files() http.Handler {
 }
 
 func (s *Server) secureURL(r *http.Request) bool {
-	return s.cfg.Secure || r.TLS != nil || (s.cfg.BehindProxy && r.Header.Get("X-Forwarded-Proto") == "https")
+	return s.cfg.Secure || r.TLS != nil || (s.cfg.BehindProxy && (r.Header.Get("X-Forwarded-Proto") == "https" || strings.HasPrefix(s.cfg.URL, "https://")))
 }
 
 // nowFor describes the hour for one person's phone.

@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"syscall"
+	_ "time/tzdata" // small systems come without the list of time zones
 
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
@@ -117,9 +118,15 @@ func (f flags) data() *string {
 	return f.String("data", dataDir(), "the `folder` that holds everything Ahoy remembers")
 }
 
+// installed is where the server of the package for Debian keeps its things.
+const installed = "/var/lib/ahoy"
+
 func dataDir() string {
 	if d := os.Getenv("STATE_DIRECTORY"); d != "" { // set by systemd
 		return d
+	}
+	if _, err := os.Stat(filepath.Join(installed, "ahoy.db")); err == nil {
+		return installed
 	}
 	if d, err := os.UserConfigDir(); err == nil {
 		return filepath.Join(d, "ahoy")
@@ -134,9 +141,21 @@ func open(dir string, create bool) (*store.DB, error) {
 			return nil, err
 		}
 	} else if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("there is no Ahoy in %s. Say where it is with --data", dir)
+		return nil, fmt.Errorf("there is no Ahoy in %s that you may read. Try sudo, or say where it is with --data", dir)
 	}
 	return store.Open(path)
+}
+
+// giveBack leaves nothing behind that belongs to root when a captain used sudo, or
+// the server, which runs as another user, could no longer write there.
+func giveBack(dir string) {
+	if os.Geteuid() != 0 {
+		return
+	}
+	all, _ := filepath.Glob(filepath.Join(dir, "ahoy.db*"))
+	for _, f := range all {
+		_ = giveTo(f, dir)
+	}
 }
 
 func link(args []string) error {
@@ -149,6 +168,7 @@ func link(args []string) error {
 	if err != nil {
 		return err
 	}
+	defer giveBack(*dir)
 	defer db.Close()
 	at := "http://localhost:8080"
 	if err := db.Do(func(tx *store.Tx) error {
@@ -191,6 +211,7 @@ func backup(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
+	defer giveBack(*dir)
 	defer db.Close()
 	if err := db.Backup(ctx, f.Arg(0)); err != nil {
 		return err
