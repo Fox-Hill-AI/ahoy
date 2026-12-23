@@ -1,0 +1,830 @@
+package server
+
+import (
+	"cmp"
+	"errors"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
+	"github.com/Fox-Hill-AI/ahoy/rules"
+)
+
+// How long things may take.
+const (
+	ringFor     = 45 * time.Second // before nobody answered
+	connectIn   = 20 * time.Second // from answering to hearing each other
+	comeBackIn  = 20 * time.Second // for a phone that dropped off the network mid-call
+	warnBefore  = 60 * time.Second // before a call reaches its limit
+	messageLong = 60               // seconds, the longest message
+	messageIn   = 5 * time.Minute  // to leave one after a call did not work
+)
+
+// phone is one open connection to a phone: an app, a bridge, or a line to
+// another platform, which plays the part of a phone.
+type phone struct {
+	device store.Device // empty for a line
+	person string       // empty for a line
+	home   string
+	tab    string
+	helm   bool
+	send   func(protocol.Down) // never blocks
+	kick   func()              // closes the connection
+
+	sentPhone, sentHelm string // what it was told last, to skip repeats
+}
+
+// callee is one person a call rings, and what applies if they answer.
+type callee struct {
+	person string         // empty for a number
+	peer   protocol.Peer  // the caller, as this person knows them
+	seen   protocol.Peer  // this person, as the caller knows them
+	over   *protocol.Peer // whose call it is, for a captain's phone that rings along
+	limit  time.Duration
+	counts bool // uses up this person's friend minutes
+	line   *store.Line
+}
+
+type call struct {
+	id      string
+	home    string // whose captains look after it: the caller's, or the callee's for a line
+	from    *phone
+	caller  string        // person id, empty when it came in over a line
+	as      protocol.Peer // the caller, for the log
+	limit   time.Duration // from the caller's own rules
+	counts  bool
+	callees []*callee
+	rings   map[*phone]*callee
+	help    bool
+
+	to       *phone // the phone that answered
+	who      *callee
+	started  time.Time
+	answered time.Time // when the sound connected
+	ends     time.Time
+	heard    map[*phone]bool // phones that reported sound
+	ringing  bool
+	warned   bool
+	gone     map[*phone]time.Time // phones that dropped off, and when to give up
+	timer    *time.Timer
+}
+
+// ticket lets a caller leave a message after a call did not work.
+type ticket struct {
+	person string // who it is for
+	from   protocol.Peer
+	caller string
+	until  time.Time
+}
+
+func (c *call) other(p *phone) *phone {
+	switch p {
+	case c.from:
+		return c.to
+	case c.to:
+		return c.from
+	}
+	return nil
+}
+
+func (c *call) state() string {
+	if c.answered.IsZero() {
+		return "ringing"
+	}
+	return "live"
+}
+
+/* ---------- phones come and go ---------- */
+
+// attach adds a phone that has just connected.
+func (s *Server) attach(p *phone) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.phones[p] = true
+	s.refreshSoon()
+}
+
+// hello is a phone's first message. A phone that comes back with the same tab
+// gets its call back, and one that wakes up while somebody rings starts ringing.
+func (s *Server) hello(p *phone, m protocol.Up) {
+	p.tab = clip(m.Tab, 40)
+	s.tell(p)
+	for _, c := range s.calls {
+		for old := range c.gone {
+			if old.device.ID == p.device.ID && old.tab == p.tab && p.tab != "" {
+				delete(c.gone, old)
+				if c.from == old {
+					c.from = p
+				}
+				if c.to == old {
+					c.to = p
+				}
+				if c.heard[old] {
+					delete(c.heard, old)
+					c.heard[p] = true
+				}
+				s.plan(c)
+				// Make both ends look for a new path: the network has changed.
+				if o := c.other(p); o != nil && c.gone[o].IsZero() {
+					s.join(c, p, o)
+				}
+			}
+		}
+		if c.to == nil && c.from != p {
+			for _, to := range c.callees {
+				if to.person == p.person && p.person != "" {
+					s.ring(c, p, to)
+				}
+			}
+		}
+	}
+}
+
+// detach removes a phone whose connection closed.
+func (s *Server) detach(p *phone) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.phones, p)
+	for _, c := range s.calls {
+		if c.from == p || c.to == p {
+			if p.device.ID == "" {
+				s.end(c, p, protocol.WhyLost)
+				continue
+			}
+			c.gone[p] = time.Now().Add(comeBackIn)
+			s.plan(c)
+		}
+		if _, was := c.rings[p]; was {
+			delete(c.rings, p)
+		}
+	}
+	s.refreshSoon()
+}
+
+/* ---------- what phones say ---------- */
+
+// handle takes one message from a phone.
+func (s *Server) handle(p *phone, m protocol.Up) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if m.Type != protocol.Hello && m.Type != protocol.Dial && m.Type != protocol.Watch && m.Type != protocol.Ping {
+		c := s.calls[m.Call]
+		rings := false
+		if c != nil {
+			_, rings = c.rings[p]
+		}
+		if c == nil || (c.from != p && c.to != p && !rings) {
+			// Too late, or not theirs. A phone that still thinks it is in a call must hear that it is over.
+			if m.Type != protocol.HangUp && m.Call != "" {
+				p.send(protocol.Down{Type: protocol.Stop, Call: m.Call, Why: protocol.WhyHungUp})
+			}
+			return
+		}
+		s.inCall(c, p, m)
+		return
+	}
+	switch m.Type {
+	case protocol.Hello:
+		s.hello(p, m)
+	case protocol.Ping:
+		p.send(protocol.Down{Type: protocol.Pong})
+	case protocol.Watch:
+		p.helm = true
+		s.tell(p)
+	case protocol.Dial:
+		s.dial(p, m)
+	}
+}
+
+func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
+	switch m.Type {
+	case protocol.Answer:
+		if to, ok := c.rings[p]; ok && c.to == nil {
+			s.answer(c, p, to)
+		}
+	case protocol.HangUp:
+		switch {
+		case c.from == p || c.to == p:
+			why := protocol.WhyHungUp
+			if p.device.ID == "" && m.State != "" {
+				why = m.State // a line says more: busy, no-answer, declined, no-line
+			}
+			s.end(c, p, why)
+		case p.device.ID == "": // a line that could not get through says why
+			s.end(c, p, cmp.Or(m.State, protocol.WhyDeclined))
+		default: // one phone said not now: all of that person's phones stop
+			s.decline(c, p)
+		}
+	case protocol.Signal:
+		if o := c.other(p); o != nil && m.Signal != nil && len(m.Signal.SDP) <= 32<<10 && len(m.Signal.ICE) <= 4<<10 {
+			o.send(protocol.Down{Type: protocol.Signal, Call: c.id, Signal: m.Signal})
+		}
+	case protocol.Sound:
+		if o := c.other(p); o != nil && !c.answered.IsZero() && len(m.Sound) <= 24 {
+			o.send(protocol.Down{Type: protocol.Sound, Call: c.id, Sound: m.Sound})
+		}
+	case protocol.Media:
+		switch m.State {
+		case "ringing":
+			if _, ok := c.rings[p]; ok && !c.ringing && c.from != nil {
+				c.ringing = true
+				c.from.send(protocol.Down{Type: protocol.Calling, Call: c.id, State: "ringing"})
+			}
+		case "connected":
+			if c.to != nil && (p == c.from || p == c.to) {
+				c.heard[p] = true
+				if c.answered.IsZero() && c.heard[c.from] && c.heard[c.to] {
+					s.live(c)
+				}
+			}
+		case "failed":
+			if c.to != nil && (p == c.from || p == c.to) {
+				s.end(c, nil, protocol.WhyFailed)
+			}
+		}
+	}
+}
+
+/* ---------- starting a call ---------- */
+
+func (s *Server) refuse(p *phone, ref, why, say string, until time.Time) *protocol.Down {
+	d := protocol.Down{Type: protocol.Refused, Ref: ref, Why: why, Say: say}
+	if !until.IsZero() {
+		d.Until = &until
+	}
+	p.send(d)
+	return nil
+}
+
+func (s *Server) dial(p *phone, m protocol.Up) {
+	w, now := s.world(), time.Now()
+	me, ok := w.People[p.person]
+	if !ok || m.To == nil {
+		p.send(protocol.Down{Type: protocol.Error, Ref: m.Ref, Say: "That call didn’t go through. Please try again."})
+		return
+	}
+	now = now.In(w.Loc(me))
+	if digits := onlyDigits(m.To.Digits); s.emergency[digits] {
+		s.dialEmergency(p, m.Ref, me, digits)
+		return
+	}
+	if s.talking(me.ID) {
+		s.refuse(p, m.Ref, protocol.WhyBusy, "This phone is already on a call.", time.Time{})
+		return
+	}
+	if m.To.Help {
+		s.dialHelp(p, m.Ref, me)
+		return
+	}
+	contact, found := w.Contact(me.ID, m.To.Contact)
+	if d := onlyDigits(m.To.Digits); d != "" {
+		contact, found = s.byDigits(me, d)
+	}
+	if !found {
+		d := rules.Decision{Reason: rules.NotInCrew}
+		s.logRefused(me, protocol.Peer{Name: cmp.Or(m.To.Digits, "Somebody"), Number: onlyDigits(m.To.Digits), Via: "number"}, "", string(rules.NotInCrew))
+		s.refuse(p, m.Ref, string(rules.NotInCrew), sayMine(d, "", now), time.Time{})
+		return
+	}
+	v := s.may(me, contact, now)
+	peer := w.Peer(contact)
+	if !v.ok {
+		s.logRefused(me, peer, contact.PersonID, v.why)
+		if v.message {
+			s.allowMessage(p, me, contact.PersonID)
+		}
+		d := protocol.Down{Type: protocol.Refused, Ref: m.Ref, Why: v.why, Say: v.say, Peer: &peer}
+		if !v.until.IsZero() {
+			d.Until = &v.until
+		}
+		if v.message {
+			d.Message = messageLong
+		}
+		p.send(d)
+		return
+	}
+	c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy"})
+	c.limit, c.counts = v.mine, !contact.Grown
+	p.send(protocol.Down{Type: protocol.Calling, Ref: m.Ref, Call: c.id, Peer: &peer, State: "trying"})
+
+	if contact.PersonID == "" {
+		line := w.Lines[contact.LineID]
+		c.callees = []*callee{{seen: peer, line: &line}}
+		s.ringLine(c, contact.Number)
+		return
+	}
+	them := w.People[contact.PersonID]
+	theirs, _ := w.Knows(them.ID, me.ID)
+	c.callees = []*callee{{person: them.ID, peer: w.Peer(theirs), seen: peer, limit: v.theirs, counts: !theirs.Grown}}
+	if them.AlsoRing {
+		s.ringAlong(c, them)
+	}
+	s.ringAll(c)
+}
+
+// ringAlong adds the captains of a child's home to a call for the child.
+func (s *Server) ringAlong(c *call, child store.Person) {
+	first := c.callees[0]
+	for _, cap := range s.world().Captains(child.HomeID) {
+		if cap.ID != c.caller && !slices.ContainsFunc(c.callees, func(e *callee) bool { return e.person == cap.ID }) {
+			over := protocol.Peer{Name: child.Name, Flag: child.Flag}
+			c.callees = append(c.callees, &callee{person: cap.ID, peer: first.peer, seen: protocol.Peer{Name: cap.Name, Flag: cap.Flag, Grown: true, Via: "ahoy"}, over: &over, limit: first.limit})
+		}
+	}
+}
+
+// dialHelp rings every grown-up of the home, whatever the hour.
+func (s *Server) dialHelp(p *phone, ref string, me store.Person) {
+	w := s.world()
+	c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy", Help: true})
+	c.help = true
+	for _, g := range w.Captains(me.HomeID) {
+		if g.ID != me.ID {
+			from := protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy", Help: true}
+			c.callees = append(c.callees, &callee{person: g.ID, peer: from, seen: protocol.Peer{Name: g.Name, Flag: g.Flag, Grown: true, Via: "ahoy"}})
+		}
+	}
+	peer := protocol.Peer{Name: "A grown-up", Grown: true, Help: true, Via: "ahoy"}
+	p.send(protocol.Down{Type: protocol.Calling, Ref: ref, Call: c.id, Peer: &peer, State: "trying"})
+	if len(c.callees) == 0 {
+		s.end(c, nil, protocol.WhyOffline)
+		return
+	}
+	s.ringAll(c)
+}
+
+// dialEmergency never asks the rules. It works only over a line whose address a
+// captain has confirmed; every other phone says plainly that it can't.
+func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number string) {
+	w := s.world()
+	for _, l := range w.Lines {
+		if l.HomeID != me.HomeID || !l.Emergency {
+			continue
+		}
+		for _, c := range s.calls { // whatever this person is doing, this is more important
+			if c.caller == me.ID || (c.who != nil && c.who.person == me.ID) {
+				s.end(c, nil, protocol.WhyHungUp)
+			}
+		}
+		peer := protocol.Peer{Name: number, Number: number, Grown: true, Via: "number", Help: true}
+		c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy", Help: true})
+		c.help = true
+		c.callees = []*callee{{seen: peer, line: &l}}
+		p.send(protocol.Down{Type: protocol.Calling, Ref: ref, Call: c.id, Peer: &peer, State: "trying"})
+		s.ringLine(c, number)
+		s.shout(me.HomeID, me.Name+" is calling "+number+".")
+		return
+	}
+	s.logRefused(me, protocol.Peer{Name: number, Number: number, Via: "number"}, "", protocol.WhyEmergency)
+	s.shout(me.HomeID, me.Name+" tried to call "+number+". This phone can’t.")
+	s.refuse(p, ref, protocol.WhyEmergency, emergencyWords(number), time.Time{})
+}
+
+// byDigits finds whom somebody meant: 1 to 9 is a crew key, anything longer a number.
+func (s *Server) byDigits(me store.Person, digits string) (store.Contact, bool) {
+	w := s.world()
+	if len(digits) == 1 {
+		if i := int(digits[0] - '1'); i >= 0 && i < len(w.Crew[me.ID]) {
+			return w.Crew[me.ID][i], true
+		}
+		return store.Contact{}, false
+	}
+	for _, c := range w.Crew[me.ID] {
+		if c.Number != "" && c.Number == fullNumber(digits, w.Lines[c.LineID].Country) {
+			return c, true
+		}
+	}
+	return store.Contact{}, false
+}
+
+// verdict is what both families' rules say about one call.
+type verdict struct {
+	ok           bool
+	why, say     string
+	until        time.Time
+	mine, theirs time.Duration // limits, 0 for none
+	message      bool          // may leave a message instead
+}
+
+// may asks the caller's rules, and then the rules of the phone that would ring.
+func (s *Server) may(me store.Person, c store.Contact, now time.Time) verdict {
+	w, name := s.world(), s.world().Peer(c).Name
+	d := me.Rules.Decide(w.Ask(c), rules.Out, now, s.friendTime(me))
+	if !d.OK {
+		return verdict{why: string(d.Reason), say: sayMine(d, name, now), until: d.Until}
+	}
+	if c.PersonID == "" {
+		if l, ok := w.Lines[c.LineID]; !ok || l.HomeID != me.HomeID || s.trunk == nil {
+			return verdict{why: protocol.WhyNoLine, say: sayStop(protocol.WhyNoLine, name)}
+		}
+		return verdict{ok: true, mine: d.Limit}
+	}
+	them := w.People[c.PersonID]
+	theirs, _ := w.Knows(them.ID, me.ID)
+	at := now.In(w.Loc(them))
+	t := them.Rules.Decide(w.Ask(theirs), rules.In, at, s.friendTime(them))
+	if !t.OK {
+		same := me.HomeID == them.HomeID
+		v := verdict{why: string(t.Reason), say: sayTheirs(t, name, same, at)}
+		resting := t.Reason == rules.Hushed || t.Reason == rules.ClosedHour || t.Reason == rules.NoMinutes
+		if same {
+			v.until = t.Until
+		} else if resting {
+			v.why = protocol.WhyTheirRest
+		} else {
+			v.why = string(rules.NotYet)
+		}
+		v.message = resting && s.takesMessages(them)
+		return v
+	}
+	return verdict{ok: true, mine: d.Limit, theirs: t.Limit}
+}
+
+func (s *Server) takesMessages(p store.Person) bool {
+	return p.TakesMessages && s.world().Homes[p.HomeID].KeepMessages > 0
+}
+
+func (s *Server) newCall(home string, from *phone, caller string, as protocol.Peer) *call {
+	c := &call{id: store.NewID(), home: home, from: from, caller: caller, as: as, rings: map[*phone]*callee{}, heard: map[*phone]bool{}, gone: map[*phone]time.Time{}, started: time.Now()}
+	s.calls[c.id] = c
+	s.refreshSoon()
+	return c
+}
+
+/* ---------- ringing ---------- */
+
+func (s *Server) ring(c *call, p *phone, to *callee) {
+	if _, on := c.rings[p]; on {
+		return
+	}
+	c.rings[p] = to
+	p.send(protocol.Down{Type: protocol.Ring, Call: c.id, Peer: &to.peer, For: to.over})
+}
+
+func (s *Server) ringAll(c *call) {
+	sleeping := false
+	for _, to := range c.callees {
+		if !c.help && to.over == nil && s.talkingExcept(to.person, c) {
+			s.end(c, nil, protocol.WhyBusy)
+			return
+		}
+		for p := range s.phones {
+			if p.person == to.person && p.tab != "" && (c.help || to.over == nil || !s.talking(to.person)) {
+				s.ring(c, p, to)
+			}
+		}
+		if s.wake(c, to) {
+			sleeping = true
+		}
+	}
+	if len(c.rings) == 0 && !sleeping {
+		s.end(c, nil, protocol.WhyOffline)
+		return
+	}
+	s.plan(c)
+}
+
+// ringLine calls out over a line. The line answers like any other phone.
+func (s *Server) ringLine(c *call, number string) {
+	to := c.callees[0]
+	p := &phone{home: c.home, tab: "line"}
+	p.send = s.trunk.Dial(*to.line, number, func(m protocol.Up) { m.Call = c.id; s.handle(p, m) })
+	p.kick = func() {}
+	c.rings[p] = to
+	s.plan(c)
+}
+
+// decline stops all of one person's phones. When nobody is left to ring, the
+// caller hears it.
+func (s *Server) decline(c *call, p *phone) {
+	who := c.rings[p]
+	for q, to := range c.rings {
+		if to == who {
+			delete(c.rings, q)
+			if q != p {
+				q.send(protocol.Down{Type: protocol.Stop, Call: c.id, Why: protocol.WhyElsewhere})
+			}
+		}
+	}
+	c.callees = slices.DeleteFunc(c.callees, func(e *callee) bool { return e == who })
+	if who.over == nil && !c.help || len(c.callees) == 0 {
+		c.callees = append([]*callee{who}, c.callees...)
+		s.end(c, p, protocol.WhyDeclined)
+	}
+}
+
+/* ---------- talking ---------- */
+
+func (s *Server) answer(c *call, p *phone, to *callee) {
+	c.to, c.who = p, to
+	delete(c.rings, p)
+	for q := range c.rings {
+		q.send(protocol.Down{Type: protocol.Stop, Call: c.id, Why: protocol.WhyElsewhere})
+	}
+	clear(c.rings)
+	c.started = time.Now()
+	s.join(c, p, c.from)
+	s.plan(c)
+	s.refreshSoon()
+}
+
+// join tells both phones to connect. The phone that answered makes the offer,
+// so no phone reveals its network address before somebody has said hello.
+func (s *Server) join(c *call, offer, other *phone) {
+	c.heard = map[*phone]bool{}
+	caller, callee := c.who.peer, c.who.seen
+	seenBy := func(p *phone) *protocol.Peer {
+		if p == c.from {
+			return &callee
+		}
+		return &caller
+	}
+	for _, p := range []*phone{other, offer} {
+		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, ICE: s.iceServers(c.id), Limit: s.left(c)})
+	}
+}
+
+func (s *Server) live(c *call) {
+	now := time.Now()
+	c.answered = now
+	c.setEnds()
+	for _, p := range []*phone{c.from, c.to} {
+		p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
+	}
+	s.plan(c)
+	s.refreshSoon()
+}
+
+func (s *Server) left(c *call) int {
+	if c.ends.IsZero() {
+		return 0
+	}
+	return max(1, int(time.Until(c.ends).Round(time.Second)/time.Second))
+}
+
+// setEnds works out when a call must end: at the first of both people's limits.
+func (c *call) setEnds() {
+	c.ends = time.Time{}
+	for _, l := range []time.Duration{c.limit, c.who.limit} {
+		if l > 0 && !c.help && (c.ends.IsZero() || c.answered.Add(l).Before(c.ends)) {
+			c.ends = c.answered.Add(l)
+		}
+	}
+}
+
+// more gives a running call extra time, as far as one home may: it moves the
+// limit of its own people, and the other family's limit stays as it is.
+func (s *Server) more(c *call, home string, d time.Duration) {
+	if c.ends.IsZero() || c.answered.IsZero() {
+		return
+	}
+	people := s.world().People
+	if c.limit > 0 && people[c.caller].HomeID == home {
+		c.limit += d
+	}
+	if c.who.limit > 0 && people[c.who.person].HomeID == home {
+		c.who.limit += d
+	}
+	c.warned = false
+	c.setEnds()
+	for _, p := range []*phone{c.from, c.to} {
+		p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
+	}
+	s.plan(c)
+	s.refreshSoon()
+}
+
+// next is when something about this call must happen, and what.
+func (c *call) next() (at time.Time, why string) {
+	soonest := func(t time.Time, w string) {
+		if !t.IsZero() && (at.IsZero() || t.Before(at)) {
+			at, why = t, w
+		}
+	}
+	for _, t := range c.gone {
+		soonest(t, protocol.WhyLost)
+	}
+	switch {
+	case c.to == nil:
+		soonest(c.started.Add(ringFor), protocol.WhyNoAnswer)
+	case c.answered.IsZero():
+		soonest(c.started.Add(connectIn), protocol.WhyFailed)
+	case !c.ends.IsZero() && !c.warned && c.ends.Sub(c.answered) > warnBefore+30*time.Second:
+		soonest(c.ends.Add(-warnBefore), protocol.Warn)
+	default:
+		soonest(c.ends, protocol.WhyTimeUp)
+	}
+	return at, why
+}
+
+// plan sets one timer for whatever comes next.
+func (s *Server) plan(c *call) {
+	if c.timer != nil {
+		c.timer.Stop()
+	}
+	at, _ := c.next()
+	if at.IsZero() {
+		return
+	}
+	c.timer = time.AfterFunc(time.Until(at), func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.calls[c.id] != c {
+			return
+		}
+		at, why := c.next()
+		if at.IsZero() || time.Until(at) > 0 {
+			s.plan(c) // the plan has changed since
+			return
+		}
+		if why == protocol.Warn {
+			c.warned = true
+			for _, p := range []*phone{c.from, c.to} {
+				p.send(protocol.Down{Type: protocol.Warn, Call: c.id, Limit: s.left(c)})
+			}
+			s.plan(c)
+			return
+		}
+		s.end(c, nil, why)
+	})
+}
+
+// end finishes a call. by is the phone that ended it, or nil for the server.
+func (s *Server) end(c *call, by *phone, why string) {
+	if s.calls[c.id] != c {
+		return
+	}
+	delete(s.calls, c.id)
+	if c.timer != nil {
+		c.timer.Stop()
+	}
+	name := "They"
+	first := c.who
+	if first == nil && len(c.callees) > 0 {
+		first = c.callees[0]
+	}
+	if first != nil {
+		name = first.seen.Name
+	}
+	for q := range c.rings {
+		if q != by {
+			q.send(protocol.Down{Type: protocol.Stop, Call: c.id, Why: cmp.Or(map[bool]string{true: protocol.WhyHungUp}[by == c.from], why)})
+		}
+	}
+	if c.from != nil && c.from != by {
+		d := protocol.Down{Type: protocol.Stop, Call: c.id, Why: why, Say: sayStop(why, name)}
+		if first != nil && c.to == nil && !c.help && first.person != "" && c.caller != "" {
+			if p, ok := s.world().People[first.person]; ok && s.takesMessages(p) && why != protocol.WhyRemoved {
+				s.allowMessage(c.from, s.world().People[c.caller], p.ID)
+				d.Message = messageLong
+			}
+		}
+		c.from.send(d)
+	}
+	if c.to != nil && c.to != by {
+		c.to.send(protocol.Down{Type: protocol.Stop, Call: c.id, Why: why, Say: sayStop(why, c.as.Name)})
+	}
+	s.logCall(c, first, why)
+	s.refreshSoon()
+}
+
+func (s *Server) logCall(c *call, to *callee, why string) {
+	e := store.Call{ID: c.id, FromID: c.caller, From: c.as, Started: c.started, Why: why, FromCounts: c.counts && !c.help}
+	if to != nil {
+		e.ToID, e.To = to.person, to.seen
+		e.ToCounts = to.counts && to.over == nil && !c.help
+		if c.caller == "" || to.peer.Name != "" && !c.help {
+			e.From.Name, e.From.Number = cmp.Or(to.peer.Name, c.as.Name), to.peer.Number
+		}
+	}
+	if !c.answered.IsZero() {
+		e.Seconds = int((time.Since(c.answered) + time.Second - 1) / time.Second)
+	}
+	s.save("log a call", func(tx *store.Tx) error { return tx.AddCall(e) })
+}
+
+func (s *Server) logRefused(me store.Person, peer protocol.Peer, to, why string) {
+	peer.Contact = ""
+	s.save("log a refused call", func(tx *store.Tx) error {
+		return tx.AddCall(store.Call{ID: store.NewID(), FromID: me.ID, ToID: to, From: protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy"}, To: peer, Started: time.Now(), Why: why})
+	})
+	s.refreshSoon()
+}
+
+func (s *Server) allowMessage(p *phone, from store.Person, to string) {
+	theirs, _ := s.world().Knows(to, from.ID)
+	peer := s.world().Peer(theirs)
+	s.tickets[p.device.ID] = ticket{person: to, from: peer, caller: from.ID, until: time.Now().Add(messageIn)}
+}
+
+/* ---------- calls that come in over a line ---------- */
+
+// ErrRefused is what a line gets when a call may not come in.
+var ErrRefused = errors.New("refused")
+
+// FromLine rings the people a line belongs to. The line plays the caller's
+// phone: send takes what the server says to it, and the function it gets back
+// takes what it says to the server. Only numbers in the crew get through.
+func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down)) (up func(protocol.Up), err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	w := s.world()
+	line, ok := w.Lines[lineID]
+	if !ok {
+		return nil, ErrRefused
+	}
+	from := &phone{home: line.HomeID, tab: "line", send: send, kick: func() {}}
+	number = fullNumber(onlyDigits(number), line.Country)
+	var callees []*callee
+	var along []store.Person
+	why := string(rules.NotInCrew)
+	for _, id := range line.Rings {
+		p, ok := w.People[id]
+		if !ok || p.HomeID != line.HomeID {
+			continue
+		}
+		contact, known := w.KnowsNumber(p.ID, number)
+		peer := protocol.Peer{Name: cmp.Or(clip(name, 40), number, "Somebody"), Number: number, Via: "number"}
+		ask := rules.Contact{}
+		if known {
+			peer, ask = w.Peer(contact), w.Ask(contact)
+		}
+		d := p.Rules.Decide(ask, rules.In, time.Now().In(w.Loc(p)), s.friendTime(p))
+		if !d.OK {
+			if known {
+				why = string(d.Reason)
+			}
+			s.save("log a refused call", func(tx *store.Tx) error {
+				return tx.AddCall(store.Call{ID: store.NewID(), ToID: p.ID, From: peer, To: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown}, Started: time.Now(), Why: string(d.Reason)})
+			})
+			continue
+		}
+		callees = append(callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}, limit: d.Limit, counts: !contact.Grown})
+		if p.AlsoRing {
+			along = append(along, p)
+		}
+	}
+	if len(callees) == 0 {
+		s.refreshSoon()
+		return nil, errors.Join(ErrRefused, errors.New(why))
+	}
+	c := s.newCall(line.HomeID, from, "", callees[0].peer)
+	c.callees = callees
+	for _, p := range along {
+		s.ringAlong(c, p)
+	}
+	s.ringAll(c)
+	if s.calls[c.id] != c {
+		return nil, errors.Join(ErrRefused, errors.New(protocol.WhyBusy))
+	}
+	return func(m protocol.Up) { m.Call = c.id; s.handle(from, m) }, nil
+}
+
+/* ---------- small questions ---------- */
+
+func (s *Server) talking(person string) bool { return s.talkingExcept(person, nil) }
+
+func (s *Server) talkingExcept(person string, not *call) bool {
+	for _, c := range s.calls {
+		if c != not && (c.caller == person || (c.who != nil && c.who.person == person)) {
+			return true
+		}
+	}
+	return false
+}
+
+func onlyDigits(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, clip(s, 40))
+}
+
+// fullNumber writes a number with its country code, so that one person has one
+// number however it is dialed. Short numbers are extensions and stay as they are.
+func fullNumber(digits, country string) string {
+	digits = strings.TrimPrefix(digits, "011")
+	switch {
+	case len(digits) < 7 || country == "":
+		return digits
+	case strings.HasPrefix(digits, "00"):
+		return digits[2:]
+	case country == "1" && len(digits) == 10:
+		return "1" + digits
+	case country != "1" && strings.HasPrefix(digits, "0"):
+		return country + digits[1:]
+	}
+	return digits
+}
+
+func clip(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) > n {
+		r = r[:n]
+	}
+	return string(r)
+}

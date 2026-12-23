@@ -1,0 +1,141 @@
+package protocol
+
+import (
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/rules"
+)
+
+// Helm is everything a captain can see and steer: their own home, and nothing
+// of any other.
+type Helm struct {
+	Home    Home         `json:"home"`
+	People  []Person     `json:"people"`
+	Live    []LiveCall   `json:"live"`
+	Log     []LogEntry   `json:"log"`
+	Invites []Invite     `json:"invites"`
+	Lines   []Line       `json:"lines"`
+	Server  ServerStatus `json:"server"`
+}
+
+// Home is one family.
+type Home struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	TZ   string `json:"tz"`
+	// KeepLog and KeepMessages are days before the call log and messages are
+	// deleted. 0 keeps nothing.
+	KeepLog      int `json:"keepLog"`
+	KeepMessages int `json:"keepMessages"`
+}
+
+// Person has a phone in this home.
+type Person struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Flag    Flag   `json:"flag"`
+	Grown   bool   `json:"grown"`
+	Captain bool   `json:"captain"` // may use the Helm
+	// Rules, AlsoRing, TakesMessages and Look matter mostly for children.
+	Rules         rules.Rules       `json:"rules"`
+	AlsoRing      bool              `json:"alsoRing"` // ring the captains' phones too
+	TakesMessages bool              `json:"takesMessages"`
+	Look          map[string]string `json:"look"`
+	Now           Now               `json:"now"`
+	Crew          []Contact         `json:"crew"`
+	Devices       []Device          `json:"devices"`
+	Messages      []Message         `json:"messages"`
+}
+
+// Contact is one person in somebody's crew, with the switches a captain sets.
+type Contact struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Flag   Flag   `json:"flag"`
+	Grown  bool   `json:"grown"`
+	Via    string `json:"via"`
+	Number string `json:"number,omitempty"`
+	// Home is set when they belong to another family on this server.
+	Home   string `json:"home,omitempty"`
+	In     bool   `json:"in"`
+	Out    bool   `json:"out"`
+	Always bool   `json:"always"`
+	Max    int    `json:"max"` // longest call in minutes, 0 for no limit
+	// Waiting is true when the other family has taken their side away.
+	Waiting bool   `json:"waiting,omitempty"`
+	Can     bool   `json:"can"` // may ring in right now
+	Why     string `json:"why,omitempty"`
+}
+
+// Device is one paired phone, browser or box.
+type Device struct {
+	ID       string    `json:"id"`
+	Name     string    `json:"name"`
+	Kind     string    `json:"kind"` // "app" or "bridge"
+	App      string    `json:"app,omitempty"`
+	Online   bool      `json:"online"`
+	Push     bool      `json:"push"` // rings while closed
+	LastSeen time.Time `json:"lastSeen"`
+	This     bool      `json:"this,omitempty"` // the one asking
+}
+
+// LiveCall is a call happening now.
+type LiveCall struct {
+	ID      string    `json:"id"`
+	Person  string    `json:"person"` // id of the person in this home
+	Peer    Peer      `json:"peer"`
+	Out     bool      `json:"out"`
+	State   string    `json:"state"` // "ringing" or "live"
+	Started time.Time `json:"started"`
+	Ends    time.Time `json:"ends,omitzero"`
+}
+
+// LogEntry is one line of the call log.
+type LogEntry struct {
+	ID      string    `json:"id"`
+	Person  string    `json:"person"`
+	Peer    Peer      `json:"peer"`
+	Out     bool      `json:"out"`
+	At      time.Time `json:"at"`
+	Seconds int       `json:"seconds"` // 0 when nobody talked
+	Why     string    `json:"why"`
+}
+
+// Invite is a link that was sent and not used yet.
+type Invite struct {
+	ID      string    `json:"id"`
+	Kind    string    `json:"kind"` // "friend", "guest", "captain" or "device"
+	For     string    `json:"for,omitempty"`
+	Name    string    `json:"name"`
+	Expires time.Time `json:"expires"`
+}
+
+// Line connects Ahoy to another calling platform or a phone company over SIP.
+// The password can be set but never read back.
+type Line struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Server    string `json:"server"`    // host or host:port
+	Transport string `json:"transport"` // "udp", "tcp" or "tls"
+	User      string `json:"user"`
+	AuthUser  string `json:"authUser,omitempty"`
+	CallerID  string `json:"callerId,omitempty"`
+	Country   string `json:"country,omitempty"` // for numbers dialed without one, e.g. "1"
+	// Register signs in like a phone. Off for providers that know the server's address.
+	Register bool `json:"register"`
+	// Rings lists the people who ring when a call comes in on this line.
+	Rings []string `json:"rings"`
+	// Emergency is true once a captain has confirmed the address and the test call.
+	Emergency bool   `json:"emergency"`
+	Address   string `json:"address,omitempty"`
+	State     string `json:"state"` // "ready", "connecting" or "error"
+	Problem   string `json:"problem,omitempty"`
+}
+
+// ServerStatus helps a captain see that everything works.
+type ServerStatus struct {
+	Version string `json:"version"`
+	URL     string `json:"url"`
+	Secure  bool   `json:"secure"` // reached over HTTPS, which browsers need for the microphone
+	Relay   bool   `json:"relay"`  // can carry calls that cannot connect directly
+}

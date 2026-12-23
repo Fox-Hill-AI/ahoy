@@ -1,0 +1,154 @@
+package store
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/protocol"
+	"github.com/Fox-Hill-AI/ahoy/rules"
+)
+
+func open(t *testing.T, path string) *DB {
+	t.Helper()
+	db, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	return db
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fill(tx *Tx) error {
+	return errors.Join(
+		tx.AddHome(Home{ID: "h", Name: "Fox Hill", TZ: "America/New_York", KeepLog: 30, KeepMessages: 30}),
+		tx.AddPerson(Person{ID: "p", HomeID: "h", Name: "Juniper", Rules: rules.Default(), Look: map[string]string{"face": "unicorn"}}),
+		tx.AddPerson(Person{ID: "q", HomeID: "h", Name: "Dad", Grown: true, Captain: true, Rules: rules.AlwaysOpen()}),
+		tx.AddDevice(Device{ID: "d", PersonID: "p", Name: "Tablet", Kind: "app"}, "the key"),
+		tx.AddContact(Contact{ID: "c", OwnerID: "p", PersonID: "q", In: true, Out: true, Always: true, Grown: true}),
+		tx.AddMessage(Message{ID: "m", PersonID: "p", From: protocol.Peer{Name: "Dad"}, Mime: "audio/wav", Seconds: 2, Created: time.Now()}, []byte("sound")),
+	)
+}
+
+func TestEverythingComesBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	db := open(t, path)
+	must(t, db.Do(fill))
+	must(t, db.Close())
+
+	db = open(t, path) // the second start must not run the first migration again
+	must(t, db.Do(func(tx *Tx) error {
+		d, err := tx.DeviceByKey("the key")
+		if err != nil || d.ID != "d" {
+			t.Errorf("device %+v %v", d, err)
+		}
+		if _, err := tx.DeviceByKey("another key"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("got %v", err)
+		}
+		w, err := tx.World()
+		if err != nil {
+			return err
+		}
+		p := w.People["p"]
+		if p.Look["face"] != "unicorn" || p.Rules.Check() != nil || len(w.Crew["p"]) != 1 || w.Loc(p).String() != "America/New_York" {
+			t.Errorf("got %+v", p)
+		}
+		return nil
+	}))
+	if b, err := os.ReadFile(path); err != nil || strings.Contains(string(b), "the key") {
+		t.Error("a phone's key is in the file")
+	}
+	if i, err := os.Stat(path); err != nil || i.Mode().Perm()&0o077 != 0 {
+		t.Errorf("others on this computer can read the file: %v", i.Mode())
+	}
+}
+
+func TestRemovingAPersonRemovesTheirThings(t *testing.T) {
+	db := open(t, ":memory:")
+	must(t, db.Do(fill))
+	must(t, db.Do(func(tx *Tx) error { return tx.DeletePerson("p") }))
+	must(t, db.Do(func(tx *Tx) error {
+		_, a := tx.Device("d")
+		_, b := tx.Contact("c")
+		_, c := tx.Message("m")
+		for _, err := range []error{a, b, c} {
+			if !errors.Is(err, ErrNotFound) {
+				t.Errorf("something is left: %v", err)
+			}
+		}
+		return nil
+	}))
+}
+
+func TestAFailedChangeLeavesNothing(t *testing.T) {
+	db := open(t, ":memory:")
+	must(t, db.Do(fill))
+	bad := errors.New("no")
+	if err := db.Do(func(tx *Tx) error { must(t, tx.DeletePerson("p")); return bad }); !errors.Is(err, bad) {
+		t.Fatal(err)
+	}
+	must(t, db.Do(func(tx *Tx) error { _, err := tx.Person("p"); return err }))
+}
+
+func TestTidy(t *testing.T) {
+	db := open(t, ":memory:")
+	must(t, db.Do(fill))
+	old, fresh := time.Now().Add(-31*24*time.Hour), time.Now().Add(-29*24*time.Hour)
+	must(t, db.Do(func(tx *Tx) error {
+		return errors.Join(
+			tx.AddCall(Call{ID: "old", FromID: "p", Started: old, Why: "hung-up"}),
+			tx.AddCall(Call{ID: "fresh", FromID: "p", Started: fresh, Why: "hung-up"}),
+			tx.AddMessage(Message{ID: "old", PersonID: "p", Mime: "audio/wav", Created: old}, []byte("x")),
+			tx.AddInvite(Invite{ID: "i", HomeID: "h", Kind: "captain", Expires: time.Now().Add(-time.Minute)}, "token"),
+			tx.Tidy(),
+		)
+	}))
+	must(t, db.Do(func(tx *Tx) error {
+		calls, err := tx.Calls("h", 10)
+		if err != nil || len(calls) != 1 || calls[0].ID != "fresh" {
+			t.Errorf("calls %+v %v", calls, err)
+		}
+		msgs, err := tx.Messages("p")
+		if err != nil || len(msgs) != 1 || msgs[0].ID != "m" {
+			t.Errorf("messages %+v %v", msgs, err)
+		}
+		if _, err := tx.InviteByToken("token"); !errors.Is(err, ErrNotFound) {
+			t.Errorf("an old invite still works: %v", err)
+		}
+		return nil
+	}))
+}
+
+func TestBackup(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "ahoy.db"))
+	must(t, db.Do(fill))
+	path := filepath.Join(t.TempDir(), "copy.db")
+	must(t, db.Backup(t.Context(), path))
+	copied := open(t, path)
+	must(t, copied.Do(func(tx *Tx) error { _, err := tx.DeviceByKey("the key"); return err }))
+	if db.Backup(t.Context(), path) == nil {
+		t.Error("a backup must not write over an older one")
+	}
+}
+
+func TestANewerFileIsLeftAlone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	db := open(t, path)
+	if _, err := db.sql.Exec("PRAGMA user_version = 9999"); err != nil {
+		t.Fatal(err)
+	}
+	must(t, db.Close())
+	if _, err := Open(path); err == nil {
+		t.Error("an older Ahoy opened a newer file")
+	}
+}

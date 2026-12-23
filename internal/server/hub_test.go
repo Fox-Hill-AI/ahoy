@@ -1,0 +1,627 @@
+package server
+
+import (
+	"testing"
+	"testing/synctest"
+	"time"
+	_ "time/tzdata"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
+	"github.com/Fox-Hill-AI/ahoy/rules"
+)
+
+// family is a small neighborhood: Juniper and her dad and gran in one home,
+// Milo and his mum in another. Juniper and Milo are friends.
+type family struct {
+	t                             *testing.T
+	s                             *Server
+	juniper, dad, gran, milo, mum store.Person
+}
+
+func newFamily(t *testing.T, cfg Config) *family {
+	t.Helper()
+	db, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.DB = db
+	f := &family{t: t, s: New(cfg)}
+	t.Cleanup(func() { f.s.close(); _ = db.Close() })
+	kid := func(home, name string) store.Person {
+		return store.Person{ID: name, HomeID: home, Name: name, Flag: nextFlag(1), Rules: rules.Default(), TakesMessages: true}
+	}
+	grown := func(home, name string, captain bool) store.Person {
+		return store.Person{ID: name, HomeID: home, Name: name, Flag: nextFlag(2), Grown: true, Captain: captain, Rules: rules.AlwaysOpen(), TakesMessages: true}
+	}
+	f.juniper, f.dad, f.gran = kid("a", "Juniper"), grown("a", "Dad", true), grown("a", "Gran", false)
+	f.milo, f.mum = kid("b", "Milo"), grown("b", "Mum", true)
+	f.do(func(tx *store.Tx) error {
+		for _, h := range []string{"a", "b"} {
+			if err := tx.AddHome(store.Home{ID: h, Name: "Home " + h, TZ: "UTC", KeepLog: 30, KeepMessages: 30}); err != nil {
+				return err
+			}
+		}
+		for _, p := range []store.Person{f.dad, f.juniper, f.gran, f.mum, f.milo} {
+			if err := tx.AddPerson(p); err != nil {
+				return err
+			}
+			if err := tx.AddDevice(store.Device{ID: p.ID + "-1", PersonID: p.ID, Name: "phone", Kind: "app"}, p.ID+"-1"); err != nil {
+				return err
+			}
+		}
+		for _, e := range []struct {
+			a, b   store.Person
+			always bool
+		}{{f.juniper, f.dad, true}, {f.juniper, f.gran, true}, {f.juniper, f.milo, false}, {f.milo, f.mum, true}} {
+			if err := befriend(tx, e.a, e.b, e.always); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	return f
+}
+
+func (f *family) do(change func(*store.Tx) error) {
+	f.t.Helper()
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	if err := f.s.save("test", change); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+// tester is a phone in a test. It remembers what the server told it.
+type tester struct {
+	f    *family
+	p    *phone
+	who  store.Person
+	got  []protocol.Down
+	call string
+}
+
+func (f *family) phone(who store.Person, device string) *tester {
+	t := &tester{f: f, who: who}
+	t.p = &phone{device: store.Device{ID: device, PersonID: who.ID}, person: who.ID, home: who.HomeID, kick: func() {}}
+	t.p.send = func(m protocol.Down) {
+		if m.Type == protocol.PhoneIs || m.Type == protocol.HelmIs {
+			return
+		}
+		if m.Call != "" {
+			t.call = m.Call
+		}
+		t.got = append(t.got, m)
+	}
+	f.s.attach(t.p)
+	t.up(protocol.Up{Type: protocol.Hello, Tab: "tab-" + device})
+	return t
+}
+
+func (t *tester) up(m protocol.Up) { t.f.s.handle(t.p, m) }
+func (t *tester) say(kind string)  { t.up(protocol.Up{Type: kind, Call: t.call}) }
+func (t *tester) media(state string) {
+	t.up(protocol.Up{Type: protocol.Media, Call: t.call, State: state})
+}
+
+func (t *tester) dial(to store.Person) {
+	c, ok := t.f.s.mustWorld().Knows(t.who.ID, to.ID)
+	if !ok {
+		t.f.t.Fatalf("%s does not know %s", t.who.Name, to.Name)
+	}
+	t.up(protocol.Up{Type: protocol.Dial, Ref: "r", To: &protocol.Target{Contact: c.ID}})
+}
+
+func (s *Server) mustWorld() *store.World {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.world()
+}
+
+// last returns and forgets everything heard so far, but checks the newest kind.
+func (t *tester) last(kind string) protocol.Down {
+	t.f.t.Helper()
+	if len(t.got) == 0 {
+		t.f.t.Fatalf("%s heard nothing, want %q", t.who.Name, kind)
+	}
+	m := t.got[len(t.got)-1]
+	if m.Type != kind {
+		t.f.t.Fatalf("%s heard %q (%s %s), want %q", t.who.Name, m.Type, m.Why, m.Say, kind)
+	}
+	t.got = nil
+	return m
+}
+
+func (t *tester) quiet() {
+	t.f.t.Helper()
+	if len(t.got) > 0 {
+		t.f.t.Fatalf("%s heard %q (%s), want nothing", t.who.Name, t.got[0].Type, t.got[0].Why)
+	}
+}
+
+// afternoon moves the test's clock to Wednesday 5 January 2000, 4 pm.
+func afternoon() { time.Sleep(4*24*time.Hour + 16*time.Hour) }
+
+func (f *family) log() []store.Call {
+	var list []store.Call
+	f.do(func(tx *store.Tx) (err error) { list, err = tx.Calls("a", 50); return err })
+	return list
+}
+
+// talk puts two phones in a running call.
+func talk(from, to *tester) {
+	from.dial(to.who)
+	to.last(protocol.Ring)
+	to.say(protocol.Answer)
+	to.media("connected")
+	from.media("connected")
+	from.last(protocol.Live)
+	to.last(protocol.Live)
+}
+
+func TestACall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{ICE: func(string) []protocol.ICEServer { return []protocol.ICEServer{{URLs: []string{"stun:x"}}} }})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		j.dial(f.milo)
+		if c := j.last(protocol.Calling); c.State != "trying" || c.Peer.Name != "Milo" || c.Ref != "r" {
+			t.Errorf("caller heard %+v", c)
+		}
+		if r := m.last(protocol.Ring); r.Peer.Name != "Juniper" {
+			t.Errorf("callee sees %+v", r.Peer)
+		}
+		m.media("ringing")
+		if c := j.last(protocol.Calling); c.State != "ringing" {
+			t.Errorf("state %q, want ringing", c.State)
+		}
+		m.say(protocol.Answer)
+		a, b := j.last(protocol.Join), m.last(protocol.Join)
+		if a.Offer || !b.Offer || len(a.ICE) != 1 {
+			t.Errorf("the phone that answers makes the offer: caller %+v callee %+v", a, b)
+		}
+		m.up(protocol.Up{Type: protocol.Signal, Call: m.call, Signal: &protocol.SignalData{Kind: "offer", SDP: "sdp"}})
+		if s := j.last(protocol.Signal); s.Signal.SDP != "sdp" {
+			t.Errorf("signal %+v", s.Signal)
+		}
+		m.media("connected")
+		m.quiet()
+		j.media("connected")
+		if l := j.last(protocol.Live); l.Limit != 30*60 {
+			t.Errorf("limit %d s, want the 30 minutes friends get", l.Limit)
+		}
+		m.last(protocol.Live)
+		time.Sleep(90 * time.Second)
+		j.up(protocol.Up{Type: protocol.Sound, Call: j.call, Sound: "horn"})
+		if s := m.last(protocol.Sound); s.Sound != "horn" {
+			t.Errorf("sound %q", s.Sound)
+		}
+		j.say(protocol.HangUp)
+		if s := m.last(protocol.Stop); s.Why != protocol.WhyHungUp {
+			t.Errorf("why %q", s.Why)
+		}
+		if l := f.log(); len(l) != 1 || l[0].Seconds != 90 || !l[0].FromCounts || !l[0].ToCounts {
+			t.Errorf("log %+v", l)
+		}
+		if used := f.s.friendTimeOf(f.juniper); used != 90*time.Second {
+			t.Errorf("friend time %v, want 90 s", used)
+		}
+	})
+}
+
+func (s *Server) friendTimeOf(p store.Person) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.friendTime(p)
+}
+
+func TestStrangersNeverRing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		m, d := f.phone(f.mum, "mum"), f.phone(f.dad, "dad")
+		j := f.phone(f.juniper, "j1")
+		juniperDad, _ := f.s.mustWorld().Knows(f.juniper.ID, f.dad.ID)
+		// Mum has never met Dad. She guesses the id of somebody else's contact.
+		for _, to := range []protocol.Target{{Contact: juniperDad.ID}, {Contact: "Dad"}, {Digits: "5550142"}, {Digits: "9"}, {}} {
+			m.up(protocol.Up{Type: protocol.Dial, To: &to})
+			if r := m.last(protocol.Refused); r.Why != string(rules.NotInCrew) {
+				t.Errorf("%+v: why %q", to, r.Why)
+			}
+		}
+		d.quiet()
+		j.quiet()
+	})
+}
+
+func TestTheOtherFamilyDecidesToo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		f.do(func(tx *store.Tx) error {
+			p, _ := tx.Person(f.milo.ID)
+			p.Rules.HushUntil = time.Now().Add(time.Hour)
+			return tx.SavePerson(p)
+		})
+		j.dial(f.milo)
+		r := j.last(protocol.Refused)
+		if r.Why != protocol.WhyTheirRest || r.Until != nil || r.Message != messageLong {
+			t.Errorf("another family's hours stay private, but a message is fine: %+v", r)
+		}
+		m.quiet()
+		// Milo's family takes its yes back.
+		f.do(func(tx *store.Tx) error {
+			c, err := tx.ContactOf(f.milo.ID, f.juniper.ID)
+			if err != nil {
+				return err
+			}
+			return tx.DeleteContact(c.ID)
+		})
+		j.dial(f.milo)
+		if r := j.last(protocol.Refused); r.Why != string(rules.NotYet) || r.Message != 0 {
+			t.Errorf("got %+v", r)
+		}
+		m.quiet()
+	})
+}
+
+func TestBedtime(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		time.Sleep(4*24*time.Hour + 21*time.Hour) // 9 pm on a school night
+		j, g, m := f.phone(f.juniper, "j1"), f.phone(f.gran, "g1"), f.phone(f.milo, "m1")
+		m.dial(f.juniper)
+		if r := m.last(protocol.Refused); r.Why != string(rules.ClosedHour) || r.Say != "It’s bedtime. You can call Juniper tomorrow at 7 am." {
+			t.Errorf("got %q %q", r.Why, r.Say)
+		}
+		j.quiet()
+		talk(g, j)
+		time.Sleep(3 * time.Hour)
+		j.quiet() // gran has no limit
+		g.say(protocol.HangUp)
+		j.last(protocol.Stop)
+	})
+}
+
+func TestTimeRunsOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		talk(j, m)
+		time.Sleep(29*time.Minute + time.Second)
+		if w := j.last(protocol.Warn); w.Limit < 59 || w.Limit > 61 {
+			t.Errorf("warned with %d s left", w.Limit)
+		}
+		m.last(protocol.Warn)
+		more := func(home string) {
+			f.s.mu.Lock()
+			defer f.s.mu.Unlock()
+			f.s.more(f.s.calls[j.call], home, 5*time.Minute)
+		}
+		more("a")
+		if l := m.last(protocol.Live); l.Limit > 61 {
+			t.Errorf("one family gave %d s although the other's limit is up", l.Limit)
+		}
+		more("b")
+		if l := m.last(protocol.Live); l.Limit < 350 || l.Limit > 361 {
+			t.Errorf("five more minutes gives %d s", l.Limit)
+		}
+		j.got = nil
+		time.Sleep(4 * time.Minute)
+		j.quiet()
+		time.Sleep(3 * time.Minute)
+		for _, p := range []*tester{j, m} {
+			if s := p.last(protocol.Stop); s.Why != protocol.WhyTimeUp || s.Say == "" {
+				t.Errorf("got %+v", s)
+			}
+		}
+	})
+}
+
+func TestNobodyAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j := f.phone(f.juniper, "j1")
+		j.dial(f.milo)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyOffline || s.Message != messageLong {
+			t.Errorf("a phone that is off: %+v", s)
+		}
+		m := f.phone(f.milo, "m1")
+		m.quiet()
+		j.dial(f.milo)
+		m.last(protocol.Ring)
+		time.Sleep(ringFor + time.Second)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyNoAnswer {
+			t.Errorf("got %+v", s)
+		}
+		m.last(protocol.Stop)
+		if len(f.s.calls) != 0 {
+			t.Error("the call is still there")
+		}
+		m.say(protocol.Answer) // too late
+		if s := m.last(protocol.Stop); s.Why != protocol.WhyHungUp {
+			t.Errorf("a late answer hears %+v", s)
+		}
+	})
+}
+
+func TestTwoPhonesOnePerson(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, kitchen, hall := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1"), f.phone(f.milo, "m2")
+		j.dial(f.milo)
+		kitchen.last(protocol.Ring)
+		hall.last(protocol.Ring)
+		kitchen.say(protocol.Answer)
+		if s := hall.last(protocol.Stop); s.Why != protocol.WhyElsewhere {
+			t.Errorf("the other phone hears %q", s.Why)
+		}
+		hall.say(protocol.HangUp) // must not end a call it is not in
+		hall.say(protocol.Answer)
+		kitchen.last(protocol.Join)
+		if len(f.s.calls) != 1 {
+			t.Fatal("the call has gone")
+		}
+		kitchen.media("connected")
+		j.media("connected")
+		// Milo is on a call now, so his gran-equivalent hears busy.
+		mum := f.phone(f.mum, "mum")
+		mum.dial(f.milo)
+		if s := mum.last(protocol.Stop); s.Why != protocol.WhyBusy {
+			t.Errorf("got %q", s.Why)
+		}
+		hall.dial(f.mum)
+		if r := hall.last(protocol.Refused); r.Why != protocol.WhyBusy {
+			t.Errorf("one person, one call: got %q", r.Why)
+		}
+	})
+}
+
+func TestNotNow(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, kitchen, hall := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1"), f.phone(f.milo, "m2")
+		j.dial(f.milo)
+		kitchen.last(protocol.Ring)
+		hall.last(protocol.Ring)
+		hall.say(protocol.HangUp)
+		kitchen.last(protocol.Stop)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyDeclined || s.Message == 0 {
+			t.Errorf("got %+v", s)
+		}
+		j.dial(f.milo)
+		kitchen.last(protocol.Ring)
+		j.say(protocol.HangUp) // the caller changes their mind
+		if s := kitchen.last(protocol.Stop); s.Why != protocol.WhyHungUp {
+			t.Errorf("got %+v", s)
+		}
+	})
+}
+
+func TestDadsPhoneRingsAlong(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		f.do(func(tx *store.Tx) error {
+			p, _ := tx.Person(f.juniper.ID)
+			p.AlsoRing = true
+			return tx.SavePerson(p)
+		})
+		j, d, m := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1"), f.phone(f.milo, "m1")
+		m.dial(f.juniper)
+		j.last(protocol.Ring)
+		if r := d.last(protocol.Ring); r.For == nil || r.For.Name != "Juniper" || r.Peer.Name != "Milo" {
+			t.Errorf("dad sees %+v for %+v", r.Peer, r.For)
+		}
+		d.say(protocol.HangUp) // dad says not now for himself; Juniper's phone rings on
+		j.quiet()
+		j.say(protocol.Answer)
+		j.last(protocol.Join)
+		m.last(protocol.Join)
+		m.say(protocol.HangUp)
+		j.got, m.got, d.got = nil, nil, nil
+
+		m.dial(f.juniper)
+		j.last(protocol.Ring)
+		d.last(protocol.Ring)
+		d.say(protocol.Answer)
+		j.last(protocol.Stop)
+		m.last(protocol.Join)
+		d.media("connected")
+		m.media("connected")
+		time.Sleep(time.Minute)
+		d.say(protocol.HangUp)
+		if used := f.s.friendTimeOf(f.juniper); used != 0 {
+			t.Errorf("dad's talk used %v of Juniper's friend time", used)
+		}
+	})
+}
+
+func TestHelpRingsEveryCaptain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		time.Sleep(4*24*time.Hour + 2*time.Hour) // two in the morning
+		f.do(func(tx *store.Tx) error {
+			p, _ := tx.Person(f.juniper.ID)
+			p.Rules.HushUntil = time.Now().Add(time.Hour)
+			return tx.SavePerson(p)
+		})
+		j, d, g := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1"), f.phone(f.gran, "g1")
+		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		if r := d.last(protocol.Ring); !r.Peer.Help {
+			t.Error("dad should see that this is a call for help")
+		}
+		g.quiet() // a guest is not in charge
+		d.say(protocol.Answer)
+		j.last(protocol.Join)
+	})
+}
+
+func TestNo911(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		time.Sleep(4*24*time.Hour + 2*time.Hour)
+		j, d := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1")
+		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: "9-1-1"}})
+		if r := j.last(protocol.Refused); r.Why != protocol.WhyEmergency || r.Say != "This phone can’t call 911. Find a grown-up or another phone." {
+			t.Errorf("got %+v", r)
+		}
+		if b := d.last(protocol.Bell); b.Say != "Juniper tried to call 911. This phone can’t." {
+			t.Errorf("dad hears %q", b.Say)
+		}
+	})
+}
+
+func TestAPhoneDropsOff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		talk(j, m)
+		f.s.detach(m.p)
+		time.Sleep(10 * time.Second)
+		j.quiet()
+		back := f.phone(f.milo, "m1") // same phone, same tab
+		if d := back.last(protocol.Join); !d.Offer {
+			t.Errorf("the phone that came back should make a new offer: %+v", d)
+		}
+		j.last(protocol.Join)
+		back.media("connected")
+		j.media("connected")
+		time.Sleep(time.Minute)
+		f.s.detach(back.p)
+		time.Sleep(comeBackIn + time.Second)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyLost {
+			t.Errorf("got %+v", s)
+		}
+		if l := f.log(); len(l) != 1 || l[0].Seconds < 70 {
+			t.Errorf("the time before the drop still counts: %+v", l)
+		}
+	})
+}
+
+func TestSoundNeverConnects(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		j.dial(f.milo)
+		m.say(protocol.Answer)
+		m.media("connected")
+		time.Sleep(connectIn + time.Second)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyFailed || s.Say == "" {
+			t.Errorf("got %+v", s)
+		}
+		m.last(protocol.Stop)
+		if used := f.s.friendTimeOf(f.juniper); used != 0 {
+			t.Errorf("a call without sound used %v", used)
+		}
+	})
+}
+
+func TestAWakingPhoneStartsToRing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		j.dial(f.milo)
+		m.last(protocol.Ring)
+		late := f.phone(f.milo, "m2")
+		late.last(protocol.Ring)
+		late.say(protocol.Answer)
+		j.last(protocol.Join)
+	})
+}
+
+// fakeTrunk stands in for the SIP side.
+type fakeTrunk struct {
+	number string
+	up     func(protocol.Up)
+	got    []protocol.Down
+}
+
+func (f *fakeTrunk) Dial(_ store.Line, number string, up func(protocol.Up)) func(protocol.Down) {
+	f.number, f.up = number, up
+	return func(m protocol.Down) { f.got = append(f.got, m) }
+}
+func (f *fakeTrunk) Lines([]store.Line)            {}
+func (f *fakeTrunk) State(string) (string, string) { return "ready", "" }
+
+func TestLines(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		trunk := &fakeTrunk{}
+		f := newFamily(t, Config{Trunk: trunk})
+		f.do(func(tx *store.Tx) error {
+			if err := tx.AddLine(store.Line{ID: "l", HomeID: "a", Name: "Phone company", Server: "sip.example.com", Transport: "udp", User: "u", Country: "1", Rings: []string{f.juniper.ID}}); err != nil {
+				return err
+			}
+			return tx.AddContact(store.Contact{ID: "rose", OwnerID: f.juniper.ID, Number: "15055550142", LineID: "l", Name: "Aunt Rose", Grown: true, In: true, Out: true})
+		})
+		afternoon()
+		j, d := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1")
+
+		// Out, by dialing the number without a country code.
+		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: "505-555-0142"}})
+		if j.last(protocol.Calling); trunk.number != "15055550142" {
+			t.Fatalf("dialed %q", trunk.number)
+		}
+		trunk.up(protocol.Up{Type: protocol.Media, State: "ringing"})
+		if c := j.last(protocol.Calling); c.State != "ringing" {
+			t.Errorf("got %+v", c)
+		}
+		trunk.up(protocol.Up{Type: protocol.HangUp, State: protocol.WhyBusy})
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyBusy || s.Say != "Aunt Rose is on another call." || s.Message != 0 {
+			t.Errorf("got %+v", s)
+		}
+
+		// In, from a number in the crew.
+		var line []protocol.Down
+		up, err := f.s.FromLine("l", "+1 (505) 555-0142", "ROSE", func(m protocol.Down) { line = append(line, m) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r := j.last(protocol.Ring); r.Peer.Name != "Aunt Rose" {
+			t.Errorf("rings as %+v", r.Peer)
+		}
+		j.say(protocol.Answer)
+		if line[len(line)-1].Type != protocol.Join {
+			t.Errorf("the line heard %+v", line[len(line)-1])
+		}
+		up(protocol.Up{Type: protocol.HangUp})
+		j.last(protocol.Stop)
+
+		// In, from anybody else.
+		if _, err := f.s.FromLine("l", "15055559999", "", func(protocol.Down) {}); err == nil {
+			t.Error("a stranger's number got through")
+		}
+		if _, err := f.s.FromLine("l", "", "Aunt Rose", func(protocol.Down) {}); err == nil {
+			t.Error("a hidden number got through on its name")
+		}
+		j.quiet()
+
+		// 911 needs a line with a confirmed address, and then no rule stops it.
+		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: "911"}})
+		j.last(protocol.Refused)
+		d.got = nil
+		f.do(func(tx *store.Tx) error {
+			l, _ := tx.Line("l")
+			l.Emergency = true
+			if err := tx.SaveLine(l); err != nil {
+				return err
+			}
+			p, _ := tx.Person(f.juniper.ID)
+			p.Rules.HushUntil = time.Now().Add(time.Hour)
+			return tx.SavePerson(p)
+		})
+		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: "911"}})
+		if j.last(protocol.Calling); trunk.number != "911" {
+			t.Errorf("dialed %q", trunk.number)
+		}
+		d.last(protocol.Bell)
+	})
+}
