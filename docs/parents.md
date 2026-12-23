@@ -1,9 +1,10 @@
 # Ahoy for parents
 
-**Your kid wants to call their friends. That doesn't have to mean a smartphone.**
+**An ordinary home phone, with controls for you.**
 
-Ahoy turns an ordinary home phone into one that only rings for people you've said yes to. You decide who can call, when, and for how
-long, and you can change your mind whenever you like. You and your kid set it up together, and you both find out how a phone works.
+Ahoy is an alternative to handing your kid a smartphone with a screen. They pick up, press a key, and call their friends and the
+people you trust. You decide who, when and for how long, and you can change your mind whenever you like. You and your kid set it up
+together, and you both find out how a phone works.
 
 ![The hours of a kid, a question from them, and the first page of your controls](img/parents.png)
 
