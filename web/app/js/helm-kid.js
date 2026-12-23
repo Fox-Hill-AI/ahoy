@@ -157,7 +157,7 @@ async function save(p, c, x, done) {
 }
 const both = (p, c, on) => save(p, c, { in: on, out: on }, on ? `${c.name} and ${p.name} can call each other` : `${c.name} is paused`);
 
-const contactLine = (p, c) => c.waiting ? (c.digits ? `${c.home || 'Their family'} still has to confirm` : 'Their family took their yes back')
+const contactLine = (p, c) => c.waiting ? (c.digits ? 'Their family still has to confirm' : 'Their family took their yes back')
   : [!c.in && !c.out ? 'Paused' : !c.in ? `Only ${p.name} can call` : !c.out ? `Can only call ${p.name}` : c.always ? 'Any time, day and night' : '', c.break && `${p.name} is taking a break`,
     c.grown ? !c.always && 'Grown-up' : c.family ? 'Family' : c.home ? `Friend, ${c.home}` : 'Friend', c.via === 'number' && c.number, c.max && `${long(c.max)} a call`].filter(Boolean).join(', ');
 
@@ -167,7 +167,7 @@ function contact(p, id) {
   const c = p.crew.find(c => c.id === id), name = h('input', { type: 'text', maxlength: 30, value: c.name }), tel = c.via === 'number' && h('input', { type: 'tel', maxlength: 24, value: c.number });
   let f = c.flag;
   sheet(c.name, close => [
-    c.waiting && h('p.warnbox', c.digits ? `The family ${c.home || ''} still has to confirm that it was you. If they ask for the numbers, say ${[...c.digits].join(' ')}.` : `${c.name}’s family took their yes back, so neither can call the other.`),
+    c.waiting && h('p.warnbox', c.digits ? `${c.name}’s family still has to confirm that it was you. If they ask for the numbers, say ${[...c.digits].join(' ')}.` : `${c.name}’s family took their yes back, so neither can call the other.`),
     c.break && h('p.warnbox', `${p.name} is taking a break from ${c.name}. Only ${p.name} can end it.`),
     toggle(`${c.name} can call ${p.name}`, c.in, v => save(p, c, { in: v })),
     toggle(`${p.name} can call ${c.name}`, c.out, v => save(p, c, { out: v })),

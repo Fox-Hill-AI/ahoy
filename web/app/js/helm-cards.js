@@ -35,7 +35,7 @@ const ASK = {
       me && h('button.btn', { onclick: () => { calls.dial({ contact: me.id }, { name: me.name, flag: me.flag, contact: me.id, via: me.via }); } }, icon('phone-call'), `Call ${p.name}`),
       h('button.btn.q', { onclick: () => drop(a) }, 'I’ve seen it')] };
   },
-  met: (p, a) => ({ title: `Was it really ${a.name}’s family?`, text: `${a.home ? `The family ${a.home}` : 'Somebody'} opened the link for ${a.name}. If you’re not sure it was them, ask for the four numbers on their screen. These have to be the same:`, digits: a.digits, buttons: [
+  met: (p, a) => ({ title: `Was it really ${a.name}’s family?`, text: `Somebody opened the link for ${a.name}${a.home ? ` and named their home “${a.home}”` : ''}. If you’re not sure who it was, ask ${a.name}’s parents for the four numbers on their screen. These have to be the same:`, digits: a.digits, buttons: [
     h('button.btn', { onclick: async e => { if (await busy(e.currentTarget, () => yes(a, `${a.name} is in ${p.name}’s crew`)) && closed(p)) first(p, a.name); } }, 'Yes, that’s them'),
     h('button.btn.q', { onclick: () => drop(a) }, 'Not them')] }),
   time: (p, a) => { const sib = kids().find(k => k.id !== p.id && k.name === a.name && closed(k)); return { title: a.name ? `${p.name} would like to call ${a.name} now` : `${p.name} would like more time`, text: sib && !closed(p) ? `${sib.name}’s phone is closed. ${sentence(sib)}` : sentence(p), buttons: [
@@ -71,7 +71,7 @@ export function waiting() {
   for (const p of kids()) {
     for (const c of p.crew) {
       if (!c.waiting) continue;
-      if (c.digits) list.push(h('section.card.ask', h('h3', `Almost there: ${p.name} and ${c.name}`), h('p', `${c.home ? `The family ${c.home}` : `${c.name}’s family`} still has to confirm that it was you who said yes. If they ask for the four numbers, these are they:`), h('div.four', { 'aria-label': `The numbers ${[...c.digits].join(' ')}` }, [...c.digits].map(d => h('b', d)))));
+      if (c.digits) list.push(h('section.card.ask', h('h3', `Almost there: ${p.name} and ${c.name}`), h('p', `${c.name}’s family still has to confirm that it was you who said yes. If they ask for four numbers, tell them these:`), h('div.four', { 'aria-label': `The numbers ${[...c.digits].join(' ')}` }, [...c.digits].map(d => h('b', d)))));
       else list.push(h('section.card.ask', h('h3', `${c.name}’s family took their yes back`), h('p', `${p.name} and ${c.name} can’t call each other until they say yes again.`), h('div.pair', h('button.btn', { onclick: () => invite('friend', p, c.name) }, 'Send a new link'), h('button.btn.q', { onclick: () => act(api('DELETE', 'crew/' + c.id)) }, 'Take out'))));
     }
   }

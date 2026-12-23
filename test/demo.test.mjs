@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
 
-test('the try-out page: a call, a message, hush and a new friend', async t => {
+test('the try-out page: every step it suggests', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ahoy-demo-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   execFileSync('sh', [new URL('../demo/build.sh', import.meta.url).pathname, dir]);
@@ -39,6 +39,7 @@ test('the try-out page: a call, a message, hush and a new friend', async t => {
   await mia.getByRole('button', { name: 'Answer' }).click();
   await juniper.locator('.over.live').waitFor();
   await dad.getByText('Juniper is talking with Mia').waitFor();
+  await juniper.getByRole('group', { name: 'Sounds you both hear' }).getByRole('button').first().click();
   await mia.getByRole('button', { name: 'Hang up' }).click();
   await juniper.locator('.over').waitFor({ state: 'detached' });
 
@@ -50,14 +51,34 @@ test('the try-out page: a call, a message, hush and a new friend', async t => {
   await juniper.locator('.over').waitFor({ state: 'detached' });
 
   await dad.getByRole('button', { name: 'Hush', exact: true }).click();
-  await dad.getByRole('button', { name: 'For an hour' }).click();
-  await dad.getByRole('button', { name: 'Crew and hours' }).click();
-  await dad.getByRole('button', { name: 'Add to the crew' }).click();
-  await dad.getByRole('button', { name: /^A friend/ }).click();
-  await dad.locator('dialog input').first().fill('Leo');
-  await dad.getByRole('button', { name: 'Make the link' }).click();
+  await dad.getByRole('button', { name: /^For an hour/ }).click();
+  await juniper.getByText(/^Dad hushed your phone until/).waitFor();
+  await dad.getByRole('button', { name: 'Let it ring' }).click();
+
+  // At night friends have to wait, unless Dad opens the phone.
+  await page.getByLabel('Time of day').selectOption('Night');
+  await dad.getByText(/^Night until 7/).waitFor();
+  await juniper.locator('.dial').getByRole('button', { name: /^Theo/ }).click();
+  await juniper.getByRole('button', { name: 'Ask to call Theo' }).click();
+  await dad.getByRole('heading', { name: 'Juniper would like to call Theo now' }).waitFor();
+  await dad.getByRole('button', { name: 'Yes, open it' }).click();
+  await dad.getByRole('button', { name: /Half an hour/ }).click();
+  await juniper.locator('.act').getByRole('button', { name: 'Call Theo', exact: true }).click();
+  await juniper.locator('.over.live').waitFor();
+  await juniper.getByRole('button', { name: 'Hang up' }).click();
+  await juniper.locator('.over').waitFor({ state: 'detached' });
+
+  // A new friend: the kid asks, the parent makes a link, the other family says yes, and the parent has the last word.
+  await juniper.getByRole('button', { name: 'You', exact: true }).click();
+  await juniper.getByRole('button', { name: 'Somebody new' }).click();
+  await juniper.locator('dialog input').fill('Leo');
+  await juniper.locator('dialog').getByRole('button', { name: 'Ask' }).click();
+  await dad.getByRole('button', { name: 'Say yes' }).click();
   await dad.getByRole('button', { name: 'Done' }).click();
-  await dad.getByText('Leo', { exact: true }).first().waitFor({ timeout: 20000 });
+  await dad.getByRole('heading', { name: 'Was it really Leo’s family?' }).waitFor({ timeout: 20000 });
+  await dad.getByRole('button', { name: 'Yes, that’s them' }).click();
+  await juniper.getByText('Leo is in your crew now. You can call each other.').waitFor();
+  await page.getByText('All done').waitFor();
 
   assert.deepEqual(errors, []);
   assert.deepEqual(missing.filter(at => at !== '/favicon.ico'), []);

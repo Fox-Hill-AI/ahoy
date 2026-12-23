@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Try Ahoy</title>
-<meta name="claude:search" content="A working try-out of Ahoy, a free, open-source phone platform for kids between 8 and 15 and their families. Two kids' phones and a parent's controls run side by side on a pink page: call from one phone to the other, play sounds, leave messages, ask for more time, and change the hours. Also: softphone demo, private calling app, parental controls, pirate look, rotary dial.">
+<meta name="claude:search" content="A working try-out of Ahoy, a free, open-source phone platform for kids between 8 and 15 and their families. Two kids' phones and a parent's controls run side by side on a pink page: call from one phone to the other, play sounds, leave messages, ask a parent for something, hush a phone, and add a friend. Also: softphone demo, private calling app, parental controls, pirate look, rotary dial.">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 :root{color-scheme:light;--dusk:#FFB3A1;--deep:#F59A86;--rum:#2A0C18;--night:#1C0810;--sail:#FFF6EE;--flare:#E8402A;--lagoon:#0F6B6E;
@@ -79,28 +79,29 @@ dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(
     <button id="about" type="button">About</button>
   </div>
 </header>
-<div class="next"><b id="count">1 of 6</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
+<div class="next"><b id="count">1 of 7</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
 <nav aria-label="Which phone to show"></nav>
 <main></main>
 <dialog id="info" aria-labelledby="info-title">
   <h2 id="info-title">What’s real here</h2>
   <p>This is the Ahoy app itself, running three times. What’s missing is the server: this page plays that part, so nothing you do leaves it, and everything is back to the start when you load it again.</p>
   <p>A page like this can’t use your microphone. Calls are silent, apart from the sounds you play, and messages you leave are hummed by the page.</p>
-  <p>Mia, Juniper and Dad have a phone here. Theo, Zoe, Grandma and Uncle Mo are played by the page. All of them are made up.</p>
+  <p>Juniper, Mia and Dad have a phone here. Everybody else is played by the page, also the people who open the links you make. All of them are made up.</p>
   <button type="button" id="close">Back to the phones</button>
 </dialog>
 <script src="harbor.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
-const PHONES = [['juniper', 'Juniper', 'the kid’s phone'], ['mia', 'Mia', 'a friend, in another home'], ['dad', 'Dad', 'the Helm, for parents']];
+const PHONES = [['juniper', 'Juniper', 'the kid’s phone'], ['mia', 'Mia', 'a friend, in another home'], ['dad', 'Dad', 'a parent’s phone']];
 const TASKS = [
   ['call', 'On Juniper’s phone, tap Mia’s yellow cat, then Call. Mia’s phone rings, and you can answer it there.'],
   ['sound', 'While they talk, tap one of the sounds. Both phones play it.'],
   ['message', 'Call Zoe, the ghost. She doesn’t pick up, so leave her a message.'],
-  ['more', 'On Juniper’s phone, open You and ask for more time. Then say yes on Dad’s phone.'],
+  ['hush', 'Now be the parent. On Dad’s phone, tap Hush and choose for how long.'],
   ['hour', 'Set the time at the top to Night. Look who Juniper can still call.'],
-  ['hush', 'On Dad’s phone, hush Juniper’s phone for a while.'],
+  ['open', 'Friends have to wait for the morning, unless Dad says yes. On Juniper’s phone, tap Theo, the octopus, and ask to call. Then answer on Dad’s phone.'],
+  ['friend', 'On Juniper’s phone, open You and ask for somebody new. Say yes on Dad’s phone, and see what a new friend needs.'],
 ];
 const done = new Set(), frames = {};
 let shown = 'juniper', hide;
@@ -125,7 +126,7 @@ function say(text) {
 function next() {
   const i = TASKS.findIndex(([k]) => !done.has(k));
   $('#count').textContent = i < 0 ? 'All done' : `${done.size + 1} of ${TASKS.length}`;
-  if (!hide) $('#next').textContent = i < 0 ? 'That’s most of it. The rest is yours to explore: flags, looks, hours, new friends.' : TASKS[i][1];
+  if (!hide) $('#next').textContent = i < 0 ? 'That’s most of it. The rest is yours to explore: hours, days off, flags, looks.' : TASKS[i][1];
   $('#skip').hidden = i < 0;
 }
 const did = k => { if (TASKS.some(t => t[0] === k) && !done.has(k)) { done.add(k); setTimeout(next, 600); } };
