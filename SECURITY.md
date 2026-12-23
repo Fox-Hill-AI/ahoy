@@ -1,0 +1,33 @@
+# Security
+
+Ahoy is for kids, so please tell us quietly first. On GitHub, open **Security**, then **Report a vulnerability**. Don't open a
+public issue for it, and don't try things out on somebody else's server.
+
+Only the newest version gets fixes. There is no release yet, and nobody outside the project has reviewed the code.
+
+## What Ahoy promises
+
+- Nobody outside a kid's crew can make their phone ring or leave a message. The server decides, not the app.
+- Two families are connected only after a grown-up in both has said yes. Either can end it at any time, at once.
+- The server can't hear calls between Ahoy phones, and it has no way to record them.
+- One family can't see another's kids, hours, log or settings, apart from the friends they share.
+- A phone that a captain removes stops working at once.
+- Strangers who find the server see a welcome page. They can't list who is on it. Guessing codes and links is slowed down.
+
+If you can break one of these, that is a security problem.
+
+## What it can't do
+
+- **Call 911 by itself.** See the [front page](README.md).
+- Prove who holds a phone. Whoever has an unlocked phone of a captain is that captain.
+- Stop somebody with a fake caller ID on an ordinary [phone line](docs/lines.md).
+- Protect you from the person who runs the server. See [Who knows what](docs/how-it-works.md#who-knows-what).
+- Hide your internet address from a family you call.
+- Encrypt the file with your data. Protect the computer and the backups. The passwords of phone lines are in there, too.
+
+## For people who run a server
+
+- Set `AHOY_BEHIND_PROXY` only when a web server of yours really is in front.
+- Open only the [two ports](docs/install.md#the-two-ports).
+- Prefer phone lines that sign in, and TLS. A line that doesn't sign in trusts every packet that carries the provider's address.
+- Keep the setup link from the log to yourself until you have used it.

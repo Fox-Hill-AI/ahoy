@@ -1,0 +1,84 @@
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  program:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: A real phone system to test against
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq asterisk
+          sudo systemctl disable --now asterisk
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      - run: GOOS=windows go vet ./cmd/ahoy && GOOS=darwin go vet ./cmd/ahoy
+      - run: go test ./...
+
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: A real phone system and a real browser
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq asterisk libnss3-tools
+          sudo systemctl disable --now asterisk
+          npm install --prefix test --no-audit --no-fund
+          (cd test && npx playwright install --with-deps chromium)
+      - run: go build -o ahoy ./cmd/ahoy
+      - name: Families call each other
+        working-directory: test
+        run: AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
+
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: deploy/release.sh 0.0.1 dist
+      - name: Install the package and start the service
+        run: |
+          sudo apt-get install -yq ./dist/ahoyphone_0.0.1_amd64.deb
+          sudo systemctl enable --now ahoy
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost:8080/
+          grep -qi ahoy page.html
+          sudo journalctl -u ahoy --no-pager | grep -q '#setup='
+          systemctl show ahoy -p User --value | grep -qx ahoy
+          sudo ahoy backup "$RUNNER_TEMP/copy.db"
+          sudo systemctl stop ahoy
+          sudo journalctl -u ahoy --no-pager | tail -20
+      - name: Build the image and start it as the guide says
+        run: |
+          sed -i 's/AHOY_DOMAIN: ahoy.example.com/AHOY_LISTEN: ":8080"/' compose.yaml
+          docker compose up -d --build
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost:8080/
+          grep -qi ahoy page.html
+          docker compose logs ahoy | grep -q '#setup='
+          docker compose exec -T ahoy /ahoy backup /data/backup.db
+          docker compose cp ahoy:/data/backup.db copy.db
+          test -s copy.db
+          docker compose down

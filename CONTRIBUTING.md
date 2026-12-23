@@ -1,0 +1,41 @@
+# Contributing
+
+The most useful thing right now is **trying it on real things** and telling us what happened, good or bad: an iPhone, an old tablet,
+Safari, your router, your phone company, a phone from the attic. Open an issue with what you used and what you saw. Please leave
+out names, phone numbers and addresses, and look through a log before you paste it.
+
+Kids' ideas count. Say so if one of them had it.
+
+## Change something
+
+You need Go 1.27 or newer. The app is plain JavaScript without a build step.
+
+```sh
+go run ./cmd/ahoy serve --data /tmp/ahoy     # a server to play with, at http://localhost:8080
+go run ./cmd/ahoy bridge --pretend --server http://localhost:8080   # an old phone made of text
+go vet ./... && go test ./...
+```
+
+Some tests talk to a real Asterisk of their own. They need the program, not a running one:
+`sudo apt install asterisk && sudo systemctl disable --now asterisk`. The browser tests need Node, and `certutil` from `libnss3-tools`:
+
+```sh
+go build -o ahoy ./cmd/ahoy
+cd test && npm install && npx playwright install chromium
+AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
+```
+
+## What we look for
+
+- **It must stay simple enough for one parent to run.** One program, one file, no other services. New dependencies need a very good reason.
+- **The rules decide on the server.** An app can be changed by whoever holds it.
+- **Phones ring, people call.** No feeds, no streaks, no counters that make kids come back.
+- **Plain words.** An 8-year-old should understand the app, and a 15-year-old shouldn't find it childish. Tell people what happened and what
+  they can do.
+- Say what you tested, and what you didn't.
+- Code from elsewhere must allow Apache-2.0. We can't take code under the GPL or AGPL.
+
+Sign off your commits (`git commit -s`). That says you wrote it or may pass it on, as in the
+[Developer Certificate of Origin](https://developercertificate.org). You keep your copyright.
+
+By taking part you agree to be kind. Kids read here, too.
