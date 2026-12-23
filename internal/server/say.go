@@ -48,9 +48,9 @@ func sayMine(d rules.Decision, name string, now time.Time) string {
 	case rules.Hushed:
 		return "This phone is hushed. Try again at " + from + "."
 	case rules.NoMinutes:
-		return "That’s all the friend time for today. More tomorrow."
+		return "That’s all the friend time for today. You can ask a captain for more."
 	case rules.ClosedHour:
-		what := map[rules.Mode]string{rules.School: "It’s school hours", rules.Quiet: "It’s quiet time", rules.Bed: "It’s bedtime"}[d.Mode]
+		what := map[rules.Mode]string{rules.School: "It’s school hours", rules.Quiet: "It’s quiet time", rules.Bed: "It’s night"}[d.Mode]
 		if what == "" {
 			what = "It’s not calling time"
 		}

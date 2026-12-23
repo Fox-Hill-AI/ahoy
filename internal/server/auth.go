@@ -238,7 +238,7 @@ func (s *Server) newHome(tx *store.Tx, home, tz, name string, flag protocol.Flag
 	if err := tx.AddHome(h); err != nil {
 		return store.Person{}, err
 	}
-	p := store.Person{ID: store.NewID(), HomeID: h.ID, Name: name, Flag: cleanFlag(flag), Grown: true, Captain: true, Rules: rules.AlwaysOpen(), TakesMessages: true}
+	p := store.Person{ID: store.NewID(), HomeID: h.ID, Name: name, Flag: cleanFlag(flag), ChoseFlag: true, Grown: true, Captain: true, Rules: rules.AlwaysOpen(), TakesMessages: true}
 	if err := tx.AddPerson(p); err != nil {
 		return p, err
 	}
@@ -427,6 +427,7 @@ const (
 func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct {
 		Kind, Person, Name string
+		Ask                string // the question this link answers
 	}
 	if !read(w, r, &in) {
 		return
@@ -454,6 +455,9 @@ func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Devic
 	if err := s.save("make an invite", func(tx *store.Tx) error { return tx.AddInvite(i, token) }); err != nil {
 		s.oops(w, err)
 		return
+	}
+	if in.Ask != "" && in.Kind == inviteFriend {
+		s.settleAsk(me, in.Ask, func(a store.Ask) bool { return a.Kind == askFriend && a.PersonID == in.Person }, "yes", me.Name+" said yes to "+i.Name+". Now "+i.Name+"’s family gets a link.")
 	}
 	s.refreshSoon()
 	// The token goes behind the #, which browsers never send to a server, so it
@@ -539,7 +543,7 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 		if err := tx.DeleteInvite(i.ID); err != nil { // first, so that a link works once
 			return err
 		}
-		person := store.Person{ID: store.NewID(), HomeID: i.HomeID, Name: cleanName(in.Name), Flag: cleanFlag(in.Flag), Grown: true, Rules: rules.AlwaysOpen(), TakesMessages: true}
+		person := store.Person{ID: store.NewID(), HomeID: i.HomeID, Name: cleanName(in.Name), Flag: cleanFlag(in.Flag), ChoseFlag: true, Grown: true, Rules: rules.AlwaysOpen(), TakesMessages: true}
 		if person.Name == "" {
 			person.Name = i.Name
 		}

@@ -12,7 +12,10 @@ const { chromium } = createRequire(import.meta.url)('playwright'); // also finds
 // A proxy from the surroundings must not get between the phones and the server.
 const direct = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
 
-export const phone = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York', permissions: ['microphone'] };
+// The tests live where it is between three and four in the afternoon right now,
+// because the hours a home starts with let friends call at that time every day.
+const ahead = 15 - new Date().getUTCHours(), zone = ahead > 14 ? 'Etc/GMT+9' : `Etc/GMT${ahead > 0 ? '-' : '+'}${Math.abs(ahead)}`;
+export const phone = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: zone, permissions: ['microphone'] };
 
 // certificate makes a certificate for ahoy.test and a home folder for a browser
 // that trusts it.
@@ -79,17 +82,17 @@ export async function setUp(v, name = 'Dad', home = 'Fox Hill', o) {
   return page;
 }
 
-export async function addChild(captain, name, flag) {
+export async function addKid(captain, name) {
   await captain.goto(new URL('#helm', captain.url()).href);
-  await captain.getByRole('button', { name: 'Add a child' }).click();
+  await captain.getByRole('button', { name: 'Add a kid' }).click();
   await captain.getByLabel('First name').fill(name);
-  if (flag) await captain.getByRole('radio', { name: flag, exact: true }).click();
   await press(captain, 'Add to this home');
   await captain.getByRole('heading', { name, level: 1 }).waitFor();
 }
 
-// pair signs a new phone in for the child whose page the captain has open.
-export async function pair(v, captain, name, o) {
+// pair signs a new phone in for the kid whose page the captain has open. A kid's
+// first phone asks for a flag before anything else.
+export async function pair(v, captain, name, { flag, first = true, ...o } = {}) {
   const page = await v.open('', o);
   page.who = name;
   await press(page, 'This is a new phone');
@@ -99,7 +102,8 @@ export async function pair(v, captain, name, o) {
   await captain.getByLabel('The six numbers on the new phone').fill(code);
   await press(captain, 'Next');
   await press(captain, 'Yes, add it');
-  await press(page, 'Switch on');
+  if (flag) await page.getByRole('radio', { name: flag, exact: true }).click();
+  await press(page, first ? 'That’s my flag' : 'Switch on');
   await page.locator('.home').waitFor();
   return page;
 }
@@ -117,8 +121,8 @@ export async function link(captain, kind, name) {
 
 // ring picks somebody on the dial and calls.
 export async function ring(page, name) {
-  await page.locator('.plate').getByRole('button', { name, exact: true }).click();
-  await page.locator('.home').getByRole('button', { name: 'Call', exact: true }).click();
+  await page.locator('.dial').getByRole('button', { name, exact: true }).click();
+  await page.locator('.act').getByRole('button', { name: 'Call ' + name }).click();
 }
 export const answer = page => page.locator('.over.ringing.in').getByRole('button', { name: 'Answer' }).click();
 export const hangUp = page => page.locator('.over').getByRole('button', { name: 'Hang up' }).click();

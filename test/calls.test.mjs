@@ -1,7 +1,7 @@
 // Two families, real browsers, a real server, and real sound between them.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { addChild, answer, hangUp, hears, link, live, pair, press, ring, setUp, start } from './family.mjs';
+import { addKid, answer, hangUp, hears, link, live, pair, press, ring, setUp, start } from './family.mjs';
 
 let v, dad, juniper, gran, kim, leo;
 before(async () => { v = await start(); });
@@ -15,9 +15,9 @@ const sound = async (page, what) => {
 
 test('a captain sets up a home, a child and a phone', async () => {
   dad = await setUp(v);
-  await addChild(dad, 'Juniper', 'cat');
+  await addKid(dad, 'Juniper');
   juniper = await pair(v, dad, 'Juniper');
-  await juniper.locator('.plate').getByRole('button', { name: 'Dad' }).waitFor();
+  await juniper.locator('.dial').getByRole('button', { name: 'Dad' }).waitFor();
 });
 
 test('a grandparent joins with a link, and both hear each other', async () => {
@@ -67,7 +67,7 @@ test('a missed call can leave a message', async () => {
   await press(juniper, 'Leave a message');
   await juniper.waitForTimeout(2600);
   await press(juniper, 'Send');
-  await gran.getByRole('button', { name: /Messages/ }).click();
+  await gran.locator('.tabs').getByRole('button', { name: /Calls/ }).click();
   const play = gran.getByRole('button', { name: 'Play the message from Juniper' });
   await play.click();
   await gran.locator('.msg.old').waitFor(); // heard to the end
@@ -78,8 +78,8 @@ test('help rings the captains, even when the phone is hushed', async () => {
   await dad.getByRole('button', { name: 'Hush' }).click();
   await press(dad, 'For an hour');
   await juniper.getByRole('heading', { name: 'Hushed' }).waitFor();
-  await leo.locator('.plate').getByRole('button', { name: /Juniper/ }).click();
-  await leo.locator('.home').getByRole('button', { name: 'Call', exact: true }).click();
+  await leo.locator('.dial').getByRole('button', { name: /Juniper/ }).click();
+  await leo.locator('.act').getByRole('button', { name: /^Call/ }).click();
   await leo.getByRole('heading', { name: 'No luck' }).waitFor();
   await press(leo, 'Done');
   await press(juniper, 'Help');
@@ -88,6 +88,36 @@ test('help rings the captains, even when the phone is hushed', async () => {
   await sound(dad, 'Dad hears Juniper');
   await hangUp(juniper);
   await dad.getByText('Bye!').waitFor();
+});
+
+test('somebody asks for a friend and for more time, and a captain says yes', async () => {
+  await juniper.locator('.tabs').getByRole('button', { name: 'You' }).click();
+  await press(juniper, 'More time');
+  await dad.goto(v.url + '#helm');
+  await press(dad, 'Give more');
+  await press(dad, '15 minutes');
+  await juniper.getByText('75 minutes').waitFor(); // the hour of every day, and the present
+  await press(juniper, 'A new friend');
+  await juniper.getByLabel('Who would you like to call?').fill('Max');
+  await press(juniper, 'Ask');
+  await dad.getByRole('heading', { name: 'Juniper would like to call Max' }).waitFor();
+  await press(dad, 'Say yes');
+  assert.match(await dad.locator('.linkbox').textContent(), /#join=/);
+  await press(dad, 'Done');
+  await juniper.getByText('Waiting for a captain').waitFor({ state: 'detached' });
+  await juniper.goto(v.url + '#');
+});
+
+test('a new flag shows on the phones of friends', async () => {
+  const emblem = leo.locator('.dial').getByRole('button', { name: /Juniper/ }).locator('.flag path'), before = await emblem.getAttribute('d');
+  await juniper.locator('.tabs').getByRole('button', { name: 'You' }).click();
+  await press(juniper, 'Change');
+  await juniper.getByRole('radio', { name: 'crown', exact: true }).click();
+  await press(juniper, 'Fly this flag');
+  await juniper.getByText('You fly a new flag').waitFor();
+  await leo.waitForTimeout(300);
+  assert.notEqual(await emblem.getAttribute('d'), before);
+  await juniper.goto(v.url + '#');
 });
 
 test('a phone that is taken away stops at once', async () => {

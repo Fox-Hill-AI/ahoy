@@ -20,6 +20,7 @@ CREATE TABLE people (
   grown          INTEGER NOT NULL,
   captain        INTEGER NOT NULL,
   rules          TEXT NOT NULL,
+  chose_flag     INTEGER NOT NULL DEFAULT 0,
   look           TEXT NOT NULL DEFAULT '{}',
   also_ring      INTEGER NOT NULL DEFAULT 0,
   takes_messages INTEGER NOT NULL DEFAULT 1,
@@ -118,7 +119,18 @@ CREATE TABLE messages (
   mime      TEXT NOT NULL,
   sound     BLOB NOT NULL,
   seconds   INTEGER NOT NULL,
+  wave      TEXT NOT NULL DEFAULT '',
   created   INTEGER NOT NULL,
   heard     INTEGER NOT NULL DEFAULT 0
 ) STRICT;
 CREATE INDEX messages_person ON messages(person_id, created);
+
+-- What a kid asked the captains for and nobody has answered yet.
+CREATE TABLE asks (
+  id        TEXT PRIMARY KEY,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  kind      TEXT NOT NULL,
+  name      TEXT NOT NULL DEFAULT '',
+  created   INTEGER NOT NULL
+) STRICT;
+CREATE INDEX asks_person ON asks(person_id);

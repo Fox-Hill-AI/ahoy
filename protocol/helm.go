@@ -45,6 +45,7 @@ type Person struct {
 	Crew          []Contact         `json:"crew"`
 	Devices       []Device          `json:"devices"`
 	Messages      []Message         `json:"messages"`
+	Asks          []Ask             `json:"asks"`
 }
 
 // Contact is one person in somebody's crew, with the switches a captain sets.

@@ -275,16 +275,17 @@ func now() int64 { return time.Now().UnixMilli() }
 type Person struct {
 	ID, HomeID, Name        string
 	Flag                    protocol.Flag
+	ChoseFlag               bool // picked it themselves
 	Grown, Captain          bool
 	Rules                   rules.Rules
 	Look                    map[string]string
 	AlsoRing, TakesMessages bool
 }
 
-const personCols = "id, home_id, name, flag, grown, captain, rules, look, also_ring, takes_messages"
+const personCols = "id, home_id, name, flag, chose_flag, grown, captain, rules, look, also_ring, takes_messages"
 
 func scanPerson(p *Person, scan func(...any) error) error {
-	return scan(&p.ID, &p.HomeID, &p.Name, js{&p.Flag}, &p.Grown, &p.Captain, js{&p.Rules}, js{&p.Look}, &p.AlsoRing, &p.TakesMessages)
+	return scan(&p.ID, &p.HomeID, &p.Name, js{&p.Flag}, &p.ChoseFlag, &p.Grown, &p.Captain, js{&p.Rules}, js{&p.Look}, &p.AlsoRing, &p.TakesMessages)
 }
 
 // Person finds one person.
@@ -302,12 +303,12 @@ func (t *Tx) AddPerson(p Person) error {
 	if p.Look == nil {
 		p.Look = map[string]string{}
 	}
-	return t.exec("INSERT INTO people("+personCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.HomeID, p.Name, enc(p.Flag), p.Grown, p.Captain, enc(p.Rules), enc(p.Look), p.AlsoRing, p.TakesMessages, now())
+	return t.exec("INSERT INTO people("+personCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", p.ID, p.HomeID, p.Name, enc(p.Flag), p.ChoseFlag, p.Grown, p.Captain, enc(p.Rules), enc(p.Look), p.AlsoRing, p.TakesMessages, now())
 }
 
 // SavePerson stores a changed person. A person never moves to another home.
 func (t *Tx) SavePerson(p Person) error {
-	return t.exec("UPDATE people SET name=?, flag=?, grown=?, captain=?, rules=?, look=?, also_ring=?, takes_messages=? WHERE id=?", p.Name, enc(p.Flag), p.Grown, p.Captain, enc(p.Rules), enc(p.Look), p.AlsoRing, p.TakesMessages, p.ID)
+	return t.exec("UPDATE people SET name=?, flag=?, chose_flag=?, grown=?, captain=?, rules=?, look=?, also_ring=?, takes_messages=? WHERE id=?", p.Name, enc(p.Flag), p.ChoseFlag, p.Grown, p.Captain, enc(p.Rules), enc(p.Look), p.AlsoRing, p.TakesMessages, p.ID)
 }
 
 // DeletePerson removes a person with their devices, crew and messages.
@@ -520,6 +521,11 @@ func (t *Tx) Calls(home string, limit int) ([]Call, error) {
 	return all(t, scanCall, "SELECT "+callCols+" FROM calls WHERE from_id IN (SELECT id FROM people WHERE home_id = ?1) OR to_id IN (SELECT id FROM people WHERE home_id = ?1) ORDER BY started DESC LIMIT ?2", home, limit)
 }
 
+// CallsOf lists one person's newest calls.
+func (t *Tx) CallsOf(person string, limit int) ([]Call, error) {
+	return all(t, scanCall, "SELECT "+callCols+" FROM calls WHERE from_id = ?1 OR to_id = ?1 ORDER BY started DESC LIMIT ?2", person, limit)
+}
+
 // FriendTime adds up the time a person spent with friends since a moment.
 func (t *Tx) FriendTime(person string, since time.Time) (time.Duration, error) {
 	var s int64
@@ -535,14 +541,15 @@ type Message struct {
 	From         protocol.Peer
 	Mime         string
 	Seconds      int
+	Wave         string // how loud it is along the way, one digit for each piece
 	Created      time.Time
 	Heard        bool
 }
 
-const messageCols = "id, person_id, from_peer, mime, seconds, created, heard"
+const messageCols = "id, person_id, from_peer, mime, seconds, wave, created, heard"
 
 func scanMessage(m *Message, scan func(...any) error) error {
-	return scan(&m.ID, &m.PersonID, js{&m.From}, &m.Mime, &m.Seconds, unix{&m.Created}, &m.Heard)
+	return scan(&m.ID, &m.PersonID, js{&m.From}, &m.Mime, &m.Seconds, &m.Wave, unix{&m.Created}, &m.Heard)
 }
 
 // Message finds one message, without its sound.
@@ -566,7 +573,7 @@ func (t *Tx) Messages(person string) ([]Message, error) {
 
 // AddMessage stores a recording.
 func (t *Tx) AddMessage(m Message, sound []byte) error {
-	return t.exec("INSERT INTO messages("+messageCols+", sound) VALUES(?,?,?,?,?,?,?,?)", m.ID, m.PersonID, enc(m.From), m.Mime, m.Seconds, m.Created.UnixMilli(), m.Heard, sound)
+	return t.exec("INSERT INTO messages("+messageCols+", sound) VALUES(?,?,?,?,?,?,?,?,?)", m.ID, m.PersonID, enc(m.From), m.Mime, m.Seconds, m.Wave, m.Created.UnixMilli(), m.Heard, sound)
 }
 
 // HearMessage marks a message as listened to.
@@ -577,6 +584,40 @@ func (t *Tx) HearMessage(id string) error {
 // DeleteMessage removes a recording for good.
 func (t *Tx) DeleteMessage(id string) error { return t.exec("DELETE FROM messages WHERE id = ?", id) }
 
+/* ---------- asking the captains ---------- */
+
+// Ask is something a kid would like a captain to say yes to.
+type Ask struct {
+	ID, PersonID string
+	Kind         string // "friend" or "time"
+	Name         string // the friend's
+	Created      time.Time
+}
+
+const askCols = "id, person_id, kind, name, created"
+
+func scanAsk(a *Ask, scan func(...any) error) error {
+	return scan(&a.ID, &a.PersonID, &a.Kind, &a.Name, unix{&a.Created})
+}
+
+// Asks lists what a person has asked for, oldest first.
+func (t *Tx) Asks(person string) ([]Ask, error) {
+	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE person_id = ? ORDER BY created, id", person)
+}
+
+// Ask finds one question.
+func (t *Tx) Ask(id string) (Ask, error) {
+	return one(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE id = ?", id)
+}
+
+// AddAsk stores a question.
+func (t *Tx) AddAsk(a Ask) error {
+	return t.exec("INSERT INTO asks("+askCols+") VALUES(?,?,?,?,?)", a.ID, a.PersonID, a.Kind, a.Name, a.Created.UnixMilli())
+}
+
+// DeleteAsk removes a question that was answered or taken back.
+func (t *Tx) DeleteAsk(id string) error { return t.exec("DELETE FROM asks WHERE id = ?", id) }
+
 /* ---------- keeping house ---------- */
 
 // Tidy deletes whatever a home no longer wants to keep, and stale invites. A
@@ -585,11 +626,12 @@ func (t *Tx) Tidy() error {
 	const day = 24 * 60 * 60 * 1000
 	for _, q := range []string{
 		"DELETE FROM invites WHERE expires <= ?1",
+		"DELETE FROM asks WHERE created <= ?1 - 7 * 24 * 60 * 60 * 1000 OR (kind = 'time' AND created <= ?1 - 24 * 60 * 60 * 1000)",
 		`DELETE FROM messages WHERE created <= ?1 - ?2 * (SELECT h.keep_messages FROM people p JOIN homes h ON h.id = p.home_id WHERE p.id = messages.person_id)`,
 		`DELETE FROM calls WHERE started <= ?1 - ?2 * COALESCE((SELECT MAX(h.keep_log) FROM people p JOIN homes h ON h.id = p.home_id WHERE p.id IN (calls.from_id, calls.to_id)), 0)`,
 	} {
 		args := []any{now(), day}
-		if strings.Count(q, "?") == 1 {
+		if !strings.Contains(q, "?2") {
 			args = args[:1]
 		}
 		if err := t.exec(q, args...); err != nil && !errors.Is(err, ErrNotFound) {

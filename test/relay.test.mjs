@@ -1,7 +1,7 @@
 // Phones that find no direct way to each other talk through the server's relay.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { addChild, answer, hears, live, pair, ring, setUp, start } from './family.mjs';
+import { addKid, answer, hears, live, pair, ring, setUp, start } from './family.mjs';
 
 const way = page => page.evaluate(async () => {
   const all = [...(await window.lastCall.getStats()).values()], t = all.find(s => s.type === 'transport');
@@ -14,7 +14,7 @@ for (const [name, tls, only, want] of [['over UDP', false, 'udp', 'relay udp'], 
     const v = await start({ tls });
     try {
       const dad = await setUp(v, 'Dad', 'Fox Hill', { only });
-      await addChild(dad, 'Juniper');
+      await addKid(dad, 'Juniper');
       const juniper = await pair(v, dad, 'Juniper', { only });
       await ring(juniper, 'Dad');
       await answer(dad);

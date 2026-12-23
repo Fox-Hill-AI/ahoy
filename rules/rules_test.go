@@ -53,8 +53,8 @@ func TestDecide(t *testing.T) {
 		{name: "a grown-up at school time, until quiet time closes the door", c: uncle, dir: In, at: at("10:00"), limit: 7*time.Hour + 30*time.Minute},
 		{name: "a grown-up at quiet time", c: uncle, dir: In, at: at("18:00"), want: ClosedHour, until: "2026-05-06 18:30"},
 		{name: "gran at bedtime", c: gran, dir: In, at: at("23:30")},
-		{name: "a friend at bedtime waits past school too", c: friend, dir: In, at: at("20:00"), want: ClosedHour, until: "2026-05-07 07:00"},
-		{name: "friday bedtime ends at the weekend time", c: friend, dir: In, at: at("20:30", "2026-05-08"), want: ClosedHour, until: "2026-05-09 08:00"},
+		{name: "a friend at bedtime waits past school too", c: friend, dir: In, at: at("21:00"), want: ClosedHour, until: "2026-05-07 07:00"},
+		{name: "friday bedtime ends at the weekend time", c: friend, dir: In, at: at("21:30", "2026-05-08"), want: ClosedHour, until: "2026-05-09 08:00"},
 		{name: "a call that would run into quiet time ends there", c: friend, dir: Out, at: at("17:20"), limit: 10 * time.Minute},
 		{name: "friend minutes run out", c: friend, dir: Out, at: at("16:00"), used: time.Hour, want: NoMinutes, until: "2026-05-07 00:00"},
 		{name: "the last four minutes", c: friend, dir: Out, at: at("16:00"), used: 56 * time.Minute, limit: 4 * time.Minute},
@@ -115,6 +115,24 @@ func TestDayOff(t *testing.T) {
 	}
 }
 
+func TestExtraMinutes(t *testing.T) {
+	r := Default()
+	r.ExtraDay, r.Extra = "2026-05-06", 15
+	if d := r.Decide(friend, Out, at("16:00"), 70*time.Minute); !d.OK || d.Limit != 5*time.Minute {
+		t.Errorf("70 of 75 minutes used: %+v", d)
+	}
+	if d := r.Decide(friend, Out, at("16:00"), 75*time.Minute); d.Reason != NoMinutes {
+		t.Errorf("all 75 minutes used: %+v", d)
+	}
+	if n := r.MinutesOn(at("16:00", "2026-05-07")); n != 60 {
+		t.Errorf("the next day has %d minutes, want 60 again", n)
+	}
+	r.DailyMinutes = 0
+	if n := r.MinutesOn(at("16:00")); n != 0 {
+		t.Errorf("no limit plus something is still no limit, got %d", n)
+	}
+}
+
 func TestModeUntil(t *testing.T) {
 	for _, tc := range [][3]string{
 		{"2026-05-06", "15:30", "2026-05-06 17:30"},
@@ -155,6 +173,7 @@ func TestCheck(t *testing.T) {
 		"unknown mode":              func(r *Rules) { r.Week = []Block{{0, "party"}} },
 		"a mode with nobody":        func(r *Rules) { r.Who = map[Mode]Who{Open: Everyone} },
 		"negative minutes":          func(r *Rules) { r.DailyMinutes = -1 },
+		"negative extra minutes":    func(r *Rules) { r.Extra = -1 },
 		"a date that is not a date": func(r *Rules) { r.DayOff = "tomorrow" },
 	} {
 		r := Default()

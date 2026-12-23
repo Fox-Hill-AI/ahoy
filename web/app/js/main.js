@@ -1,5 +1,5 @@
 // Decides what is on the screen.
-import { api, connect, on, state, watchHelm } from './link.js';
+import { act, api, connect, on, state, watchHelm } from './link.js';
 import { $, closeSheets, h, icon, setZone, toast } from './ui.js';
 import * as calls from './call.js';
 import * as helm from './helm.js';
@@ -9,6 +9,7 @@ import * as start from './start.js';
 import * as wake from './wake.js';
 
 const app = $('#app');
+if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light';
 let isOn = false, last = '';
 
 function show(view, name) {
@@ -24,12 +25,17 @@ function show(view, name) {
   document.body.style.background = sky;
 }
 
-const views = { '': phone.home, keypad: phone.keypad, messages: phone.messages, look: phone.dress };
+const views = { '': phone.home, keypad: phone.keypad, calls: phone.callsPage, you: phone.you };
 
 function draw() {
   const me = state.phone;
   if (!me) return;
-  if (!isOn && !(isOn = sound.unlocked())) { show(start.switchOn(me, switchOn), 'off'); return; }
+  if (!isOn && !(isOn = sound.unlocked())) {
+    const first = !me.you.grown && !me.you.chose && !me.look?.lock;
+    if (last === 'first' && first) return; // somebody is busy with it
+    show(first ? start.firstFlag(me, fly) : start.switchOn(me, switchOn), first ? 'first' : 'off');
+    return;
+  }
   let at = location.hash.slice(1);
   if (/^(join|setup)=/.test(at)) return;
   const deep = at.split('/');
@@ -41,11 +47,17 @@ function draw() {
   show(deep[1] === 'log' ? helm.log() : deep[1] === 'home' ? helm.homePage() : deep[1] === 'p' ? (deep[3] === 'hours' ? helm.hours(deep[2]) : helm.person(deep[2])) : helm.helm(), at);
 }
 
+// fly saves the first flag. The press also switches the phone on.
+async function fly(flag) {
+  sound.unlock();
+  if (await act(api('PUT', 'me/flag', flag))) await switchOn();
+}
+
 async function switchOn() {
   sound.unlock();
   isOn = true;
   sound.clunk();
-  if (state.phone.look?.names !== 'no') sound.say(''); // wakes the voices up
+  if (state.phone.look?.names === 'yes') sound.say(''); // wakes the voices up
   draw();
   wake.stayAwake();
   try { await calls.openMic(); if (!calls.current()) calls.closeMic(); } catch (e) {

@@ -270,13 +270,18 @@ func toJSON(v any) string {
 // shout tells every captain of a home something they must know now.
 func (s *Server) shout(home, say string) {
 	for _, c := range s.world().Captains(home) {
-		for p := range s.phones {
-			if p.person == c.ID && p.tab != "" {
-				p.send(protocol.Down{Type: protocol.Bell, Say: say, Why: "alert"})
-			}
-		}
-		s.pushTo(c.ID, push{Kind: "alert", Title: say}, time.Hour)
+		s.word(c.ID, "alert", say)
 	}
+}
+
+// word sends a sentence to every phone of one person.
+func (s *Server) word(person, why, say string) {
+	for p := range s.phones {
+		if p.person == person && p.tab != "" {
+			p.send(protocol.Down{Type: protocol.Bell, Say: say, Why: why})
+		}
+	}
+	s.pushTo(person, push{Kind: "alert", Title: say}, time.Hour)
 }
 
 func (s *Server) iceServers(user string) []protocol.ICEServer {
@@ -452,7 +457,8 @@ func (s *Server) nowFor(p store.Person) protocol.Now {
 		h := p.Rules.HushUntil.In(now.Location())
 		n.Hushed = &h
 	}
-	if m := p.Rules.DailyMinutes; m > 0 {
+	if m := p.Rules.MinutesOn(now); m > 0 {
+		n.OfMinutes = m
 		n.FriendMinutes = max(0, m-int(s.friendTime(p)/time.Minute))
 	}
 	return n

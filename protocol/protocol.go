@@ -63,7 +63,9 @@ const (
 	Warn = "warn"
 	// Stop ends the ringing or the call. Call, Why, Say, Message.
 	Stop = "stop"
-	// Bell is the supper bell. Say.
+	// Bell is a word from the captains. Say, and Why: nothing for the supper bell,
+	// "alert" for something they must know now, "ask" when a kid asks them for
+	// something, "yes" or "no" for their answer.
 	Bell = "bell"
 	// Unpaired says this phone was removed. It must forget its key.
 	Unpaired = "unpaired"
@@ -171,7 +173,8 @@ type ICEServer struct {
 	Credential string   `json:"credential,omitempty"`
 }
 
-// Flag is how someone who cannot read yet knows a person: a pattern and two colors.
+// Flag is what a person flies: an emblem, the color behind it and its own color.
+// It fills the whole screen of whoever they call.
 type Flag struct {
 	P string `json:"p"`
 	A string `json:"a"`
@@ -200,6 +203,8 @@ type Phone struct {
 		Flag    Flag   `json:"flag"`
 		Grown   bool   `json:"grown"`
 		Captain bool   `json:"captain,omitempty"`
+		// Chose is false until they have picked their flag themselves.
+		Chose bool `json:"chose,omitempty"`
 	} `json:"you"`
 	Device   string            `json:"device"`
 	Home     string            `json:"home"`
@@ -208,6 +213,9 @@ type Phone struct {
 	Now      Now               `json:"now"`
 	Crew     []Mate            `json:"crew"`
 	Messages []Message         `json:"messages"`
+	Calls    []Recent          `json:"calls"` // the newest first
+	Today    []Slot            `json:"today"` // the plan for today
+	Asks     []Ask             `json:"asks"`  // what they asked the captains for
 	// Emergency is set when this phone can call an emergency number.
 	Emergency bool `json:"emergency"`
 	// PushKey is what a browser needs so that it can be woken while it is closed.
@@ -223,6 +231,33 @@ type Now struct {
 	Hushed *time.Time `json:"hushed,omitempty"`
 	// FriendMinutes left today, or -1 for no limit.
 	FriendMinutes int `json:"friendMinutes"`
+	// OfMinutes is how many there were at the start of the day.
+	OfMinutes int `json:"ofMinutes,omitempty"`
+}
+
+// Slot starts a stretch of the day, Start minutes after midnight.
+type Slot struct {
+	Start int        `json:"start"`
+	Mode  rules.Mode `json:"mode"`
+	Who   rules.Who  `json:"who"`
+}
+
+// Recent is a call this phone made or got.
+type Recent struct {
+	ID      string    `json:"id"`
+	Peer    Peer      `json:"peer"` // with Contact while they are in the crew
+	Out     bool      `json:"out,omitempty"`
+	At      time.Time `json:"at"`
+	Seconds int       `json:"seconds,omitempty"` // 0 when nobody talked
+	Why     string    `json:"why,omitempty"`
+}
+
+// Ask is something a kid would like a captain to say yes to.
+type Ask struct {
+	ID   string    `json:"id"`
+	Kind string    `json:"kind"`           // "friend", or "time" for more friend minutes today
+	Name string    `json:"name,omitempty"` // the friend's
+	At   time.Time `json:"at"`
 }
 
 // Mate is one person this phone may know.
@@ -248,5 +283,7 @@ type Message struct {
 	From    Peer      `json:"from"`
 	At      time.Time `json:"at"`
 	Seconds int       `json:"seconds"`
-	Heard   bool      `json:"heard,omitempty"`
+	// Wave is how loud it is along the way: one digit, 0 to 9, for each piece.
+	Wave  string `json:"wave,omitempty"`
+	Heard bool   `json:"heard,omitempty"`
 }

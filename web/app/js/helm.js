@@ -1,16 +1,17 @@
 // The Ahoy Helm: where grown-ups decide who, when and how.
 import { act, api, state } from './link.js';
 import { $, ask, busy, clock, count, dateNow, day, field, flag, flagPicker, freeFlag, h, icon, long, mark, minutesNow, names, pick, sheet, spell, toast, toggle, until, weekdayNow } from './ui.js';
-import { dressUp } from './looks.js';
+import { lookForm } from './looks.js';
+import { strip } from './phone.js';
 import { ringing, turnOnRinging } from './wake.js';
 
 const go = where => { location.hash = where; };
-const MODES = { open: 'Open hours', school: 'School hours', quiet: 'Quiet time', bed: 'Bedtime' };
+const MODES = { open: 'Open hours', school: 'School hours', quiet: 'Quiet time', bed: 'Night' };
 const WHO = { crew: 'the whole crew', grown: 'grown-ups only', none: 'only “any time” people' };
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const REASONS = {
   'hung-up': '', declined: 'Not now', 'no-answer': 'Nobody answered', busy: 'Busy', offline: 'Phone was off', 'answered-elsewhere': 'Answered on another phone', 'time-up': 'Time was up', lost: 'Connection broke', failed: 'Sound didn’t connect',
-  'no-line': 'No phone line', 'no-such-number': 'The number doesn’t work', 'no-emergency': 'This phone can’t call for emergency help', 'ended-by-captain': 'Ended from the Helm', removed: 'Taken out of the crew', 'their-hours': 'Their phone was resting', 'not-in-crew': 'Not in the crew', waiting: 'Their family hasn’t said yes', 'in-off': 'Not allowed to ring in', 'out-off': 'Not allowed to call out', hushed: 'Hushed', hours: 'Outside the hours', minutes: 'Friend time was used up',
+  'no-line': 'No phone line', 'no-such-number': 'The number doesn’t work', 'no-emergency': 'This phone can’t call for emergency help', 'ended-by-captain': 'Ended from the Helm', removed: 'Taken out of the crew', 'their-hours': 'Their phone was resting', 'not-in-crew': 'Not in the crew', waiting: 'Their family hasn’t said yes', 'in-off': 'Not allowed to call', 'out-off': 'Not allowed to call out', hushed: 'Hushed', hours: 'Outside the hours', minutes: 'Friend time was used up',
 };
 
 const find = id => state.helm.people.find(p => p.id === id);
@@ -57,7 +58,7 @@ function sentence(p) {
   const n = p.now, u = n.until ? ` until ${until(n.until)}` : '';
   if (n.hushed) return `Hushed until ${until(n.hushed)}`;
   if (!p.crew.length) return 'Nobody in the crew yet';
-  if (n.who === 'crew') return n.friendMinutes === 0 ? `Friend time is used up. Grown-ups can still call${u}` : `Rings for the whole crew${u}`;
+  if (n.who === 'crew') return n.friendMinutes === 0 ? `Friend time is used up. Grown-ups can still call${u}` : `The whole crew can call${u}`;
   const a = always(p);
   return `${n.label}${u}. ${n.who === 'grown' ? 'Grown-ups can call.' : a.length ? `Only ${names(a.slice(0, 3))} can call.` : 'Nobody can call.'}`;
 }
@@ -75,17 +76,18 @@ export function helm() {
   const s = state.helm, list = kids();
   return frame('helm', 'At the helm', h('div.grid',
     once(s.live).map(live),
+    asks(list),
     waiting(),
     !s.server.secure && location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname) && h('section.card.ask', h('h3', 'Phones can’t use their microphone yet'), h('p', 'Browsers only allow it when Ahoy is opened with https. The guide shows how to switch that on.')),
     list.map(p => h('section.card.kidcard',
       row(flag(p.flag), p.name, sentence(p), null, () => go('helm/p/' + p.id)),
       bar(today(p.rules), p.rules.who, true),
-      p.now.friendMinutes >= 0 && p.rules.dailyMinutes > 0 && h('p.min', `${p.now.friendMinutes} of ${p.rules.dailyMinutes} friend minutes left today`),
+      p.now.friendMinutes >= 0 && h('p.min', `${p.now.friendMinutes} of ${p.now.ofMinutes} friend minutes left today`),
       h('div.pair', hushButton(p), h('button.btn.q', { onclick: () => go('helm/p/' + p.id) }, 'Crew and hours')))),
     h('section.card', { class: list.length ? '' : 'ask' },
-      h('h3', list.length ? 'Another child?' : 'Who gets the first phone?'),
-      h('p', list.length ? 'Each child has their own crew, hours and flag.' : 'Add a child. Then you choose who may call, and when.'),
-      h('button.btn', { class: list.length ? 'q' : '', onclick: addChild }, icon('user-plus'), 'Add a child')),
+      h('h3', list.length ? 'Another kid?' : 'Who gets the first phone?'),
+      h('p', list.length ? 'Everybody has their own crew, hours and flag.' : 'Add a kid. Then you choose who can call, and when.'),
+      h('button.btn', { class: list.length ? 'q' : '', onclick: addChild }, icon('user-plus'), 'Add a kid')),
     list.length > 0 && h('section.card.bell', h('h3', 'Supper bell'), h('p', 'Rings once on every phone in this home.'), h('button.btn.q', { onclick: bell }, icon('bell'), 'Ring the bell')),
     warn911()));
 }
@@ -97,10 +99,23 @@ const warn911 = () => state.helm.lines.some(l => l.emergency)
 function live(c) {
   const p = find(c.person), talking = c.state === 'live';
   return h('section.card.live',
-    h('div.item', flag(c.peer.flag), h('span', h('b', talking ? `${p.name} is talking with ${c.peer.name}` : c.out ? `${p.name} is calling ${c.peer.name}` : `${c.peer.name} is ringing ${p.name}`),
+    h('div.item', flag(c.peer.flag), h('span', h('b', talking ? `${p.name} is talking with ${c.peer.name}` : c.out ? `${p.name} is calling ${c.peer.name}` : `${c.peer.name} is calling ${p.name}`),
       h('small', talking ? [h('span', { 'data-since': +new Date(c.started) }, count((Date.now() - new Date(c.started)) / 1000)), c.ends && `, ends at ${clock(c.ends)}`] : 'Ringing now'))),
     h('div.pair', talking && c.ends && h('button.btn.q', { onclick: e => busy(e.currentTarget, () => act(api('POST', `calls/${c.id}/more`, { minutes: 10 }), '10 minutes more')) }, icon('plus'), '10 minutes'),
       h('button.btn.bad', { onclick: () => act(api('POST', `calls/${c.id}/end`, {})) }, icon('phone-disconnect'), 'End call')));
+}
+
+// asks shows what the kids would like. The answer goes to their phones.
+const asks = list => list.flatMap(p => p.asks.map(a => h('section.card.ask',
+  h('h3', a.kind === 'time' ? `${p.name} asks for more friend time` : `${p.name} would like to call ${a.name}`),
+  h('p', a.kind === 'time' ? `${p.now.friendMinutes} of ${p.now.ofMinutes} minutes are left today.` : `If you say yes, you get a link for ${a.name}’s family. They have to say yes too.`),
+  h('div.pair',
+    a.kind === 'time' ? h('button.btn', { onclick: () => minutes(p) }, 'Give more') : h('button.btn', { onclick: async e => { const r = await busy(e.currentTarget, () => act(api('POST', 'invites', { kind: 'friend', person: p.id, name: a.name, ask: a.id }))); if (r) shareLink(a.name, r, 'friend'); } }, 'Say yes'),
+    h('button.btn.q', { onclick: () => act(api('DELETE', 'asks/' + a.id)) }, 'Not now')))));
+
+function minutes(p) {
+  sheet(`More time for ${p.name}`, close => [h('p', 'With friends, today only. The usual hours still count.'),
+    h('div.choices', [15, 30, 60].map(m => h('button.btn.q.wide', { onclick: async () => { if (await act(api('POST', `people/${p.id}/minutes`, { minutes: m }), `${p.name} has ${m} more minutes`)) close(); } }, `${m} minutes`)))]);
 }
 
 function waiting() {
@@ -139,15 +154,14 @@ const takenFlags = p => p.crew.map(c => c.flag.p);
 
 function addChild() {
   const name = h('input', { type: 'text', maxlength: 30, required: true, autocomplete: 'off' });
-  let f = freeFlag(state.helm.people.map(p => p.flag.p));
-  sheet('Add a child', close => h('form', {
+  sheet('Add a kid', close => h('form', {
     onsubmit: async e => {
       e.preventDefault();
-      const r = await busy(e.submitter, () => act(api('POST', 'people', { name: name.value, flag: f })));
+      const r = await busy(e.submitter, () => act(api('POST', 'people', { name: name.value })));
       if (r) { close(); go('helm/p/' + r.id); }
     },
-  }, field('First name', name), h('h3', 'Their flag'), h('p.fine', 'A flag helps friends who can’t read yet.'), flagPicker(f, v => { f = v; }, state.helm.people.map(p => p.flag.p)),
-  h('p.fine', 'They start with ordinary school-day hours and one hour of friend time. You can change all of it.'), h('button.btn.wide', { type: 'submit' }, 'Add to this home')));
+  }, field('First name', name),
+  h('p.fine', 'They pick their own flag, first thing on their phone. They start with school-day hours, nights off from 9 pm, and an hour a day with friends. You can change all of it.'), h('button.btn.wide', { type: 'submit' }, 'Add to this home')));
 }
 
 function editPerson(p) {
@@ -195,10 +209,10 @@ export function person(id) {
     h('section.card', h('h3', 'How it works'),
       !p.grown && field('Friend time each day', chooser([[0, 'No limit'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours']], r.dailyMinutes, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dailyMinutes: v }), 'Saved')), 'Calls with grown-ups never use it up.'),
       !p.grown && toggle('Ring my phone too', p.alsoRing, v => patch({ alsoRing: v }), `When somebody calls ${p.name}, the captains’ phones ring along`),
-      toggle('Take messages', p.takesMessages, v => patch({ takesMessages: v }), 'Up to a minute, when a call is missed'),
-      h('button.btn.q.wide', { onclick: () => dress(p) }, icon('paint-brush'), 'Dress up this phone')),
+      toggle('Take messages', p.takesMessages, v => patch({ takesMessages: v }), 'Up to a minute, when they miss a call. You can play them too'),
+      h('button.btn.q.wide', { onclick: () => dress(p) }, icon('paint-brush'), 'How this phone looks')),
 
-    p.messages.length > 0 && h('section.card', h('h3', 'Messages'), h('p', p.grown ? '' : 'Listening here doesn’t mark them as heard.'), h('div.items', [...p.messages].reverse().slice(0, 12).map(m => h('div.item', flag(m.from.flag), h('span', h('b', m.from.name), h('small', `${day(m.at)}, ${clock(m.at)}${m.heard ? '' : ', new'}`)), h('audio', { controls: true, preload: 'none', src: `api/v1/messages/${m.id}/sound` }))))),
+    p.messages.length > 0 && h('section.card', h('h3', 'Messages'), h('p', p.grown ? '' : 'Listening here doesn’t mark them as heard.'), h('div.stack', [...p.messages].reverse().slice(0, 12).map(m => strip(m, { mark: false })))),
   ), 'helm');
 }
 
@@ -219,7 +233,7 @@ function contact(p, id) {
     c.waiting && h('p.warnbox', `${c.name}’s family hasn’t said yes, so neither can call the other.`),
     toggle(`${c.name} can call ${p.name}`, c.in, v => save({ in: v })),
     toggle(`${p.name} can call ${c.name}`, c.out, v => save({ out: v })),
-    c.grown && toggle('Any time', c.always, v => save({ always: v }), 'Also in quiet time, at bedtime and when the phone is hushed'),
+    c.grown && toggle('Any time', c.always, v => save({ always: v }), 'Also in quiet time, at night and when the phone is hushed'),
     field('Longest call', chooser([[0, 'No limit'], [10, '10 minutes'], [20, '20 minutes'], [30, '30 minutes'], [60, '1 hour']], c.max, v => save({ max: v }, 'Saved'))),
     h('details', h('summary', `What ${p.name}’s phone shows`), field('Name', name, `Only on ${p.name}’s phone`), flagPicker(f, v => { f = v; }, takenFlags(p).filter(x => x !== c.flag.p)),
       h('button.btn.wide.q', { onclick: () => save({ name: name.value, flag: f }, 'Saved') }, 'Save name and flag')),
@@ -247,7 +261,7 @@ function addToCrew(p) {
     return h('div.items',
       inside.map(q => h('button.item', { onclick: async () => { if (await act(api('POST', `people/${p.id}/crew`, { person: q.id }), `${q.name} is in the crew`)) close(); } }, flag(q.flag), h('span', h('b', q.name), h('small', 'Has a phone in this home')), icon('plus'))),
       h('button.item', { onclick: pickOne(() => invite('guest', p)) }, h('span.disc', icon('user-plus')), h('span', h('b', 'A grown-up'), h('small', 'Grandparents, an uncle, a neighbor. You send them a link.')), icon('caret-right')),
-      h('button.item', { onclick: pickOne(() => invite('friend', p)) }, h('span.disc', icon('users')), h('span', h('b', 'A friend from another family'), h('small', 'Their grown-up gets a link and has to say yes too.')), icon('caret-right')),
+      h('button.item', { onclick: pickOne(() => invite('friend', p)) }, h('span.disc', icon('users')), h('span', h('b', 'A friend from another family'), h('small', 'Their family gets a link and has to say yes too.')), icon('caret-right')),
       h('button.item', { onclick: pickOne(() => addNumber(p)) }, h('span.disc', icon('numpad')), h('span', h('b', 'A phone number'), h('small', state.helm.lines.length ? 'An ordinary phone, called over your phone line.' : 'Needs a phone line. You can connect one under Home.')), icon('caret-right')));
   });
 }
@@ -263,7 +277,7 @@ function addNumber(p) {
 /* ---------- links ---------- */
 
 export function invite(kind, p, known) {
-  const who = { guest: ['Invite a grown-up', 'Their name', `They get their own little phone app. It can only reach ${p?.name}.`], friend: ['Invite a friend', 'The friend’s name', `Send the link to the friend’s grown-up. ${p?.name} and the friend can call each other once they say yes, and both families’ hours count.`], captain: ['Add a captain', 'Their name', 'They can use this Helm and change everything, just like you.'] }[kind];
+  const who = { guest: ['Invite a grown-up', 'Their name', `They get the phone app too. It can only reach ${p?.name}.`], friend: ['Invite a friend', 'The friend’s name', `Send the link to a parent of the friend. ${p?.name} and the friend can call each other once they say yes, and both families’ hours count.`], captain: ['Add a captain', 'Their name', 'They can use this Helm and change everything, just like you.'] }[kind];
   const name = h('input', { type: 'text', maxlength: 30, required: true, value: known || '' });
   sheet(who[0], close => h('form', { onsubmit: async e => {
     e.preventDefault();
@@ -326,7 +340,7 @@ export function addPhone(p) {
 function dress(p) {
   let timer;
   const save = l => { clearTimeout(timer); timer = setTimeout(() => act(api('PATCH', 'people/' + p.id, { look: l })), 400); };
-  sheet(`Dress up ${p.name}’s phone`, () => dressUp(p.look, save, { grown: true }));
+  sheet(`${p.name}’s phone`, () => lookForm(p.look, save, { helm: true }));
 }
 
 /* ---------- hours ---------- */
@@ -388,9 +402,10 @@ export function homePage() {
   const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [s.home.tz], keep = [[0, 'Keep nothing'], [7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'A year']], ring = ringing();
   return frame('helm/home', 'Home', h('div.grid',
     card('Captains', h('p', 'Grown-ups who can use this Helm.'), h('div.items', captains().map(p => row(flag(p.flag), p.name, p.id === state.phone.you.id ? 'You' : '', null, () => go('helm/p/' + p.id)))), h('button.btn.q.wide', { onclick: () => invite('captain') }, icon('user-plus'), 'Add a captain')),
-    guests().length > 0 && card('Guests', h('p', 'Grown-ups you invited for one child.'), h('div.items', guests().map(p => row(flag(p.flag), p.name, `Can reach ${names(p.crew.map(c => c.name)) || 'nobody'}`, null, () => go('helm/p/' + p.id))))),
+    guests().length > 0 && card('Guests', h('p', 'Grown-ups you invited for one of the kids.'), h('div.items', guests().map(p => row(flag(p.flag), p.name, `Can reach ${names(p.crew.map(c => c.name)) || 'nobody'}`, null, () => go('helm/p/' + p.id))))),
     s.invites.length > 0 && card('Links you sent', h('div.items', s.invites.map(i => h('div.item', h('span.disc', icon('link')), h('span', h('b', i.name), h('small', `Not opened yet, works until ${until(i.expires)}`)), h('button.round', { 'aria-label': `Cancel the link for ${i.name}`, onclick: () => act(api('DELETE', 'invites/' + i.id), 'That link no longer works') }, icon('trash')))))),
-    card('This phone', ring.why ? h('p', ring.why) : toggle('Tell me about calls when Ahoy is closed', ring.on, async v => { const r = await turnOnRinging(v); if (r.say) toast(r.say, { bad: !r.ok }); return r.ok; }, 'A notification, not a ringing phone. Keep Ahoy open on a child’s phone.')),
+    card('This phone', ring.why ? h('p', ring.why) : toggle('Tell me about calls when Ahoy is closed', ring.on, async v => { const r = await turnOnRinging(v); if (r.say) toast(r.say, { bad: !r.ok }); return r.ok; }, 'A notification, not a ringing phone. Keep Ahoy open on a kid’s phone.'),
+      toggle('Light colors', document.documentElement.dataset.theme === 'light', v => { document.documentElement.dataset.theme = v ? 'light' : 'dark'; localStorage.setItem('theme', v ? 'light' : 'dark'); dispatchEvent(new HashChangeEvent('hashchange')); }, 'For the Helm on this phone')),
     card('Phone lines', h('p', 'Call ordinary numbers, or connect Ahoy to another phone system. Works with anything that speaks SIP.'), h('div.items', s.lines.map(l => row(h('span.disc', { class: l.state === 'ready' ? 'on' : '' }, icon('plugs-connected')), l.name, l.state === 'ready' ? `Ready${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting' : l.problem || 'Not working', null, () => lineForm(l)))), h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a line')),
     card('House', field('Name', h('div.line', name, h('button.btn.q', { onclick: () => patch({ name: name.value }, 'Saved') }, 'Save'))), field('Time zone', chooser(zones.map(z => [z, z.replaceAll('_', ' ')]), s.home.tz, v => patch({ tz: v }, 'Saved'))), field('Keep the call log', chooser(keep, s.home.keepLog, v => patch({ keepLog: v }, 'Saved'))), field('Keep messages', chooser(keep.slice(0, 4).map(([v, t]) => [v, v ? t : 'Take no messages']), s.home.keepMessages, v => patch({ keepMessages: v }, 'Saved')))),
     card('This server', h('ul.facts', h('li', icon(s.server.secure ? 'lock' : 'lock-open'), s.server.secure ? 'Opened with https' : 'Not opened with https, so other phones can’t use their microphone'), h('li', icon(s.server.relay ? 'check' : 'warning-circle'), s.server.relay ? 'Can carry calls that find no direct way' : 'No relay: some calls away from home won’t connect'), h('li', icon('shield-check'), 'Calls between Ahoy phones are encrypted all the way'), h('li', icon('info'), `Ahoy ${s.server.version}`))),

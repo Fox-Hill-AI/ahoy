@@ -18,8 +18,8 @@ type Mode string
 const (
 	Open   Mode = "open"   // Open hours
 	School Mode = "school" // School hours
-	Quiet  Mode = "quiet"  // Dinner, homework, a nap
-	Bed    Mode = "bed"    // Bedtime
+	Quiet  Mode = "quiet"  // Dinner, homework, practice
+	Bed    Mode = "bed"    // Night
 )
 
 // Modes lists every mode in the order people read them.
@@ -35,7 +35,7 @@ func (m Mode) Label() string {
 	case Quiet:
 		return "Quiet time"
 	case Bed:
-		return "Bedtime"
+		return "Night"
 	}
 	return string(m)
 }
@@ -71,16 +71,19 @@ type Rules struct {
 	// DailyMinutes caps the minutes with friends each day. 0 means no cap.
 	// Grown-ups never use it up.
 	DailyMinutes int `json:"dailyMinutes"`
+	// ExtraDay, as 2006-01-02, is a date with Extra more of them.
+	ExtraDay string `json:"extraDay,omitempty"`
+	Extra    int    `json:"extra,omitempty"`
 	// HushUntil silences the phone for a while. HushFriends silences friends only.
 	HushUntil   time.Time `json:"hushUntil,omitzero"`
 	HushFriends bool      `json:"hushFriends,omitempty"`
 }
 
-// Default is a sensible start for a school-age child.
+// Default is a sensible start for somebody between 8 and 15.
 func Default() Rules {
 	return Rules{
-		Week:         []Block{{0, Bed}, {7 * 60, Open}, {8*60 + 15, School}, {15 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {20 * 60, Bed}},
-		End:          []Block{{0, Bed}, {8 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {21 * 60, Bed}},
+		Week:         []Block{{0, Bed}, {7 * 60, Open}, {8*60 + 15, School}, {15 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {21 * 60, Bed}},
+		End:          []Block{{0, Bed}, {8 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {22 * 60, Bed}},
 		SchoolDays:   [7]bool{false, true, true, true, true, true, false},
 		Who:          map[Mode]Who{Open: Everyone, School: GrownUps, Quiet: OnlyAlways, Bed: OnlyAlways},
 		DailyMinutes: 60,
@@ -122,15 +125,27 @@ func (r Rules) Check() error {
 	if r.DailyMinutes < 0 || r.DailyMinutes > 24*60 {
 		return fmt.Errorf("%w: daily minutes must be 0 to 1440", ErrInvalid)
 	}
-	if r.DayOff != "" {
-		if _, err := time.Parse(time.DateOnly, r.DayOff); err != nil {
-			return fmt.Errorf("%w: day off must look like 2026-12-24", ErrInvalid)
+	if r.Extra < 0 || r.Extra > 24*60 {
+		return fmt.Errorf("%w: extra minutes must be 0 to 1440", ErrInvalid)
+	}
+	for _, d := range []string{r.DayOff, r.ExtraDay} {
+		if _, err := time.Parse(time.DateOnly, d); d != "" && err != nil {
+			return fmt.Errorf("%w: a date must look like 2026-12-24", ErrInvalid)
 		}
 	}
 	return nil
 }
 
-func (r Rules) day(t time.Time) []Block {
+// MinutesOn is how many friend minutes the day of t has. 0 means no limit.
+func (r Rules) MinutesOn(t time.Time) int {
+	if r.DailyMinutes > 0 && r.ExtraDay == t.Format(time.DateOnly) {
+		return r.DailyMinutes + r.Extra
+	}
+	return r.DailyMinutes
+}
+
+// Day is the plan for the day of t.
+func (r Rules) Day(t time.Time) []Block {
 	if !r.SchoolDays[t.Weekday()] || r.DayOff == t.Format(time.DateOnly) {
 		return r.End
 	}
@@ -140,7 +155,7 @@ func (r Rules) day(t time.Time) []Block {
 // ModeAt is the mode at t, read in t's own time zone.
 func (r Rules) ModeAt(t time.Time) Mode {
 	m, min := Bed, t.Hour()*60+t.Minute()
-	for _, b := range r.day(t) {
+	for _, b := range r.Day(t) {
 		if b.Start <= min {
 			m = b.Mode
 		}
@@ -155,7 +170,7 @@ func (r Rules) changes(t time.Time, f func(at time.Time, m Mode) bool) {
 	for i := range 9 {
 		// Noon, so that a clock change at midnight cannot move us to another date.
 		noon := time.Date(y, mo, d+i, 12, 0, 0, 0, t.Location())
-		for _, b := range r.day(noon) {
+		for _, b := range r.Day(noon) {
 			at := time.Date(y, mo, d+i, 0, b.Start, 0, 0, t.Location())
 			if at.After(t) && !f(at, b.Mode) {
 				return
@@ -282,8 +297,8 @@ func (r Rules) Decide(c Contact, dir Direction, t time.Time, used time.Duration)
 	if !turn.IsZero() {
 		limit(turn.Sub(t)) // a call that is still going at bedtime ends at bedtime
 	}
-	if r.DailyMinutes > 0 && !c.Grown {
-		left := time.Duration(r.DailyMinutes)*time.Minute - used
+	if all := r.MinutesOn(t); all > 0 && !c.Grown {
+		left := time.Duration(all)*time.Minute - used
 		if left <= 0 {
 			y, m, day := t.Date()
 			return no(NoMinutes, time.Date(y, m, day+1, 0, 0, 0, 0, t.Location()))

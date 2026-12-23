@@ -3,8 +3,10 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -65,6 +67,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	phone("GET /api/v1/phone", s.socket)
 	phone("POST /api/v1/me/renew", s.renew)
 	phone("PUT /api/v1/me/look", s.setLook)
+	phone("PUT /api/v1/me/flag", s.setFlag)
+	phone("POST /api/v1/me/asks", s.ask)
+	phone("DELETE /api/v1/me/asks/{id}", s.unask)
 	phone("PUT /api/v1/me/push", s.setPush)
 	phone("POST /api/v1/messages", s.leaveMessage)
 	phone("GET /api/v1/messages/{id}/sound", s.playMessage)
@@ -77,6 +82,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	captain("PATCH /api/v1/people/{id}", s.editPerson)
 	captain("DELETE /api/v1/people/{id}", s.deletePerson)
 	captain("PUT /api/v1/people/{id}/rules", s.setRules)
+	captain("POST /api/v1/people/{id}/minutes", s.moreMinutes)
+	captain("DELETE /api/v1/asks/{id}", s.sayNo)
 	captain("POST /api/v1/people/{id}/hush", s.hush)
 	captain("POST /api/v1/people/{id}/crew", s.addContact)
 	captain("PUT /api/v1/people/{id}/crew/order", s.orderCrew)
@@ -116,8 +123,8 @@ func (s *Server) oops(w http.ResponseWriter, err error) {
 		fail(w, http.StatusNotFound, "not-found", "That isn’t there any more.")
 		return
 	}
-	if errors.Is(err, errLocked) {
-		fail(w, http.StatusForbidden, "locked", "A grown-up has locked how this phone looks.")
+	if t, ok := errors.AsType[told](err); ok {
+		fail(w, t.code, t.why, t.say)
 		return
 	}
 	s.log.Error("request failed", "error", err)
@@ -157,7 +164,7 @@ func cleanName(v string) string {
 
 var word = regexp.MustCompile(`^[a-z0-9-]{1,20}$`)
 
-var flags = []protocol.Flag{{P: "teacup", A: "berry", B: "dusk"}, {P: "whale", A: "lagoon", B: "sail"}, {P: "cat", A: "doubloon", B: "rum"}, {P: "parrot", A: "shallows", B: "flare"}, {P: "crown", A: "rum", B: "doubloon"}, {P: "octopus", A: "dusk", B: "berry"}}
+var flags = []protocol.Flag{{P: "bolt", A: "lagoon", B: "doubloon"}, {P: "octopus", A: "flare", B: "sail"}, {P: "ghost", A: "berry", B: "sail"}, {P: "crown", A: "rum", B: "dusk"}, {P: "key", A: "doubloon", B: "berry"}, {P: "fishbone", A: "dusk", B: "rum"}, {P: "moon", A: "rum", B: "doubloon"}, {P: "whale", A: "shallows", B: "rum"}, {P: "anchor", A: "lagoon", B: "sail"}, {P: "ship", A: "dusk", B: "lagoon"}}
 
 func nextFlag(n int) protocol.Flag { return flags[n%len(flags)] }
 
@@ -176,10 +183,14 @@ func flagBesides(w *store.World, person string, more ...protocol.Flag) protocol.
 }
 
 func cleanFlag(f protocol.Flag) protocol.Flag {
-	if !word.MatchString(f.P) || !word.MatchString(f.A) || !word.MatchString(f.B) {
+	if !goodFlag(f) {
 		return nextFlag(0)
 	}
 	return f
+}
+
+func goodFlag(f protocol.Flag) bool {
+	return word.MatchString(f.P) && word.MatchString(f.A) && word.MatchString(f.B) && f.A != f.B
 }
 
 var number = regexp.MustCompile(`^\+?[0-9 ().*#-]{2,24}$`)
@@ -226,7 +237,15 @@ func (s *Server) setLook(w http.ResponseWriter, r *http.Request, _ store.Device,
 	})
 }
 
-var errLocked = errors.New("this look is locked")
+// told is an error with its own words for the person who asked.
+type told struct {
+	code     int
+	why, say string
+}
+
+func (t told) Error() string { return t.say }
+
+var errLocked = told{http.StatusForbidden, "locked", "A captain has locked how this phone looks."}
 
 func goodLook(m map[string]string) bool {
 	if len(m) > 60 {
@@ -309,7 +328,7 @@ func (s *Server) leaveMessage(w http.ResponseWriter, r *http.Request, d store.De
 		fail(w, http.StatusInsufficientStorage, "full", "Their messages are full. Try calling again later.")
 		return
 	}
-	m := store.Message{ID: store.NewID(), PersonID: t.person, From: t.from, Mime: "audio/wav", Seconds: seconds, Created: time.Now()}
+	m := store.Message{ID: store.NewID(), PersonID: t.person, From: t.from, Mime: "audio/wav", Seconds: seconds, Wave: wave(sound), Created: time.Now()}
 	if err := s.save("keep a message", func(tx *store.Tx) error { return tx.AddMessage(m, sound) }); err != nil {
 		s.oops(w, err)
 		return
@@ -392,6 +411,210 @@ func wavSeconds(b []byte) (int, bool) {
 	return n, n > 0
 }
 
+const waveLong = 48 // pieces in the picture of a message
+
+// wave draws a recording as digits, 0 for silence and 9 for its loudest piece.
+func wave(b []byte) string {
+	x := b[44:]
+	loud := func(i int) int { // mu-law: three bits of size, four of detail
+		u := ^x[i]
+		return (int(u&15)<<3+132)<<(u>>4&7) - 132
+	}
+	n := len(x)
+	if b[20] == 1 { // plain 16-bit sound
+		n /= 2
+		loud = func(i int) int { return int(int16(uint16(x[2*i]) | uint16(x[2*i+1])<<8)) }
+	}
+	if n == 0 {
+		return ""
+	}
+	var piece [waveLong]float64
+	top := 400.0 // so that a silent recording does not look like shouting
+	for i := range n {
+		v := float64(loud(i))
+		piece[i*waveLong/n] += v * v
+	}
+	for i := range piece {
+		piece[i] = math.Sqrt(piece[i] * waveLong / float64(n))
+		top = max(top, piece[i])
+	}
+	s := make([]byte, waveLong)
+	for i, v := range piece {
+		s[i] = '0' + byte(9*v/top+.5)
+	}
+	return string(s)
+}
+
+/* ---------- picking a flag, asking for something ---------- */
+
+func (s *Server) setFlag(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	var in protocol.Flag
+	if !read(w, r, &in) {
+		return
+	}
+	if !goodFlag(in) {
+		fail(w, http.StatusBadRequest, "flag", "That flag can’t be used. Pick two different colors.")
+		return
+	}
+	s.change(w, "save a flag", func(tx *store.Tx) error {
+		p, err := tx.Person(me.ID)
+		if err != nil {
+			return err
+		}
+		if p.Look["lock"] != "" {
+			return errLocked
+		}
+		home, err := tx.People(me.HomeID)
+		if err != nil {
+			return err
+		}
+		for _, o := range home {
+			if o.ID != me.ID && o.Flag.P == in.P {
+				return told{http.StatusConflict, "flag", o.Name + " already flies that one. Pick another."}
+			}
+		}
+		p.Flag, p.ChoseFlag = in, true
+		return tx.SavePerson(p)
+	})
+}
+
+// What a kid can ask the captains for.
+const (
+	askFriend = "friend"
+	askTime   = "time"
+	maxAsks   = 5
+)
+
+func (s *Server) ask(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	var in struct{ Kind, Name string }
+	if !read(w, r, &in) {
+		return
+	}
+	a := store.Ask{ID: store.NewID(), PersonID: me.ID, Kind: in.Kind, Name: cleanName(in.Name), Created: time.Now()}
+	say := me.Name + " would like to call " + a.Name + "."
+	switch {
+	case me.Grown || (a.Kind != askFriend && a.Kind != askTime):
+		fail(w, http.StatusBadRequest, "ask", "That can’t be asked here.")
+		return
+	case a.Kind == askFriend && a.Name == "":
+		fail(w, http.StatusBadRequest, "name", "Please fill in a name.")
+		return
+	case a.Kind == askTime:
+		a.Name, say = "", me.Name+" asks for more friend time today."
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	open := s.asksFor(me.ID)
+	if slices.ContainsFunc(open, func(o protocol.Ask) bool { return o.Kind == a.Kind && strings.EqualFold(o.Name, a.Name) }) {
+		fail(w, http.StatusConflict, "asked", "You already asked. A captain sees it at the Helm.")
+		return
+	}
+	if len(open) >= maxAsks {
+		fail(w, http.StatusConflict, "asked", "Wait until a captain has answered the other ones.")
+		return
+	}
+	if err := s.save("ask the captains", func(tx *store.Tx) error { return tx.AddAsk(a) }); err != nil {
+		s.oops(w, err)
+		return
+	}
+	for _, c := range s.world().Captains(me.HomeID) {
+		s.word(c.ID, "ask", say)
+	}
+	s.refreshSoon()
+	reply(w, map[string]string{"id": a.ID})
+}
+
+func (s *Server) unask(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	s.change(w, "take a question back", func(tx *store.Tx) error {
+		a, err := tx.Ask(r.PathValue("id"))
+		if err != nil {
+			return err
+		}
+		if a.PersonID != me.ID {
+			return store.ErrNotFound
+		}
+		return tx.DeleteAsk(a.ID)
+	})
+}
+
+// settleAsk closes a question from the captain's own home and tells the kid.
+func (s *Server) settleAsk(me store.Person, id string, fits func(store.Ask) bool, why, say string) bool {
+	var a store.Ask
+	if s.db.Do(func(tx *store.Tx) (err error) { a, err = tx.Ask(id); return err }) != nil {
+		return false
+	}
+	if p := s.world().People[a.PersonID]; p.HomeID != me.HomeID || !fits(a) {
+		return false
+	}
+	if s.save("answer a question", func(tx *store.Tx) error { return tx.DeleteAsk(id) }) != nil {
+		return false
+	}
+	if say == "" {
+		say = me.Name + " said not now to " + a.Name + "."
+		if a.Kind == askTime {
+			say = me.Name + " said no more friend time today."
+		}
+	}
+	s.word(a.PersonID, why, say)
+	s.refreshSoon()
+	return true
+}
+
+func (s *Server) sayNo(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.settleAsk(me, r.PathValue("id"), func(store.Ask) bool { return true }, "no", "") {
+		s.oops(w, store.ErrNotFound)
+		return
+	}
+	reply(w, map[string]bool{"ok": true})
+}
+
+// moreMinutes gives somebody more friend time, for today only.
+func (s *Server) moreMinutes(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	var in struct{ Minutes int }
+	if !read(w, r, &in) {
+		return
+	}
+	if in.Minutes < 1 || in.Minutes > 240 {
+		fail(w, http.StatusBadRequest, "minutes", "Give between 1 minute and 4 hours.")
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	today := time.Now().In(s.world().Loc(me)).Format(time.DateOnly)
+	if err := s.save("give more friend time", func(tx *store.Tx) error {
+		p, err := tx.Person(id)
+		if err != nil {
+			return err
+		}
+		if p.HomeID != me.HomeID || p.Rules.DailyMinutes == 0 {
+			return store.ErrNotFound
+		}
+		if p.Rules.ExtraDay != today {
+			p.Rules.ExtraDay, p.Rules.Extra = today, 0
+		}
+		p.Rules.Extra = min(p.Rules.Extra+in.Minutes, 24*60)
+		return tx.SavePerson(p)
+	}); err != nil {
+		s.oops(w, err)
+		return
+	}
+	say := fmt.Sprintf("%s gave you %d more minutes with friends today.", me.Name, in.Minutes)
+	answered := false
+	for _, a := range s.asksFor(id) {
+		if a.Kind == askTime {
+			answered = s.settleAsk(me, a.ID, func(store.Ask) bool { return true }, "yes", say) || answered
+		}
+	}
+	if !answered {
+		s.word(id, "yes", say)
+	}
+	s.refreshSoon()
+	reply(w, map[string]bool{"ok": true})
+}
+
 /* ---------- the Helm ---------- */
 
 func (s *Server) editHome(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
@@ -456,12 +679,12 @@ func (s *Server) bell(w http.ResponseWriter, r *http.Request, _ store.Device, me
 func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct {
 		Name string
-		Flag protocol.Flag
+		Flag *protocol.Flag // left out: they pick it on their own phone
 	}
 	if !read(w, r, &in) {
 		return
 	}
-	p := store.Person{ID: store.NewID(), HomeID: me.HomeID, Name: cleanName(in.Name), Flag: cleanFlag(in.Flag), Rules: rules.Default(), AlsoRing: true, TakesMessages: true}
+	p := store.Person{ID: store.NewID(), HomeID: me.HomeID, Name: cleanName(in.Name), Rules: rules.Default(), AlsoRing: true, TakesMessages: true}
 	if p.Name == "" {
 		fail(w, http.StatusBadRequest, "name", "Please fill in a name.")
 		return
@@ -473,6 +696,17 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 		return
 	}
 	wd := s.world()
+	if in.Flag != nil {
+		p.Flag = cleanFlag(*in.Flag)
+	} else {
+		var near []protocol.Flag
+		for _, o := range wd.People {
+			if o.HomeID == me.HomeID {
+				near = append(near, o.Flag)
+			}
+		}
+		p.Flag = flagBesides(wd, me.ID, near...)
+	}
 	if err := s.save("add a child", func(tx *store.Tx) error { return s.addPerson(tx, wd, p) }); err != nil {
 		s.oops(w, err)
 		return
@@ -596,6 +830,7 @@ func (s *Server) setRules(w http.ResponseWriter, r *http.Request, _ store.Device
 	}
 	s.mine(w, r, me, "save the hours", func(tx *store.Tx, p store.Person) error {
 		in.HushUntil, in.HushFriends = p.Rules.HushUntil, p.Rules.HushFriends
+		in.ExtraDay, in.Extra = p.Rules.ExtraDay, p.Rules.Extra
 		p.Rules = in
 		return tx.SavePerson(p)
 	})

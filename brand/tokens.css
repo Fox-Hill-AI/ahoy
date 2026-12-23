@@ -1,4 +1,4 @@
-/* Ahoy tokens, v2 "Red sky at night" (2026-12-23). Load fonts/fonts.css first; no network needed.
+/* Ahoy tokens, v2.1 "Red sky at night" (2026-12-23). Load fonts/fonts.css first; no network needed.
    Use the role names in interfaces. The palette names are for pictures, flags and marketing pages. */
 :root{
   color-scheme:light dark;
@@ -12,6 +12,8 @@
   --sail:#FFF6EE;      /* warm white */
   --shallows:#9ED8CC;  /* flags and pictures only */
   --berry:#8C2F5B;     /* flags and pictures only */
+
+  --night:#1C0810;     /* v2.1: the first ground. The app and the site open dark */
 
   /* roles */
   --ground:light-dark(#FFF6EE,#1C0810);

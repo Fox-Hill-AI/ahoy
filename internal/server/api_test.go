@@ -619,3 +619,140 @@ func TestLimiterRefills(t *testing.T) {
 		t.Error("the allowance does not come back")
 	}
 }
+
+func TestOwnFlag(t *testing.T) {
+	v := newSite(t, Config{})
+	dad := v.setup("Fox Hill", "Dad")
+	id := dad.do("POST", "/api/v1/people", answer{"name": "Juniper"}, 200)["id"].(string)
+	h := dad.helm()
+	j, d := person(t, h, "Juniper"), person(t, h, "Dad")
+	if j.Flag.P == "" || j.Flag.P == d.Flag.P {
+		t.Fatalf("Juniper starts with %+v, Dad has %+v", j.Flag, d.Flag)
+	}
+	tablet := dad.pair(id, "app")
+	w := tablet.open(false)
+	defer w.close()
+	if w.until(protocol.PhoneIs).Phone.You.Chose {
+		t.Error("nobody has picked a flag yet")
+	}
+	mine := protocol.Flag{P: "ghost", A: "lagoon", B: "sail"}
+	tablet.do("PUT", "/api/v1/me/flag", d.Flag, 409) // Dad flies that one
+	tablet.do("PUT", "/api/v1/me/flag", protocol.Flag{P: "ghost", A: "sail", B: "sail"}, 400)
+	tablet.do("PUT", "/api/v1/me/flag", protocol.Flag{P: "<b>", A: "sail", B: "rum"}, 400)
+	tablet.do("PUT", "/api/v1/me/flag", mine, 200)
+	if you := w.until(protocol.PhoneIs).Phone.You; !you.Chose || you.Flag != mine {
+		t.Errorf("got %+v", you)
+	}
+	dad.do("PATCH", "/api/v1/people/"+id, answer{"look": answer{"lock": "yes"}}, 200)
+	tablet.do("PUT", "/api/v1/me/flag", mine, 403)
+}
+
+func TestAskingTheCaptains(t *testing.T) {
+	v := newSite(t, Config{})
+	dad, other := v.setup("Fox Hill", "Dad"), v.browser()
+	id := dad.child("Juniper")
+	tablet := dad.pair(id, "app")
+	other.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("friend", id, "Milo"), "name": "Kim", "home": "Mill Lane", "child": "Milo"}, 200)
+	d, j := dad.open(false), tablet.open(false)
+	defer d.close()
+	defer j.close()
+
+	tablet.do("POST", "/api/v1/me/asks", answer{"kind": "pony"}, 400)
+	tablet.do("POST", "/api/v1/me/asks", answer{"kind": "friend"}, 400)
+	dad.do("POST", "/api/v1/me/asks", answer{"kind": "time"}, 400)
+	tablet.do("POST", "/api/v1/me/asks", answer{"kind": "friend", "name": "Zoe"}, 200)
+	tablet.do("POST", "/api/v1/me/asks", answer{"kind": "friend", "name": "zoe"}, 409)
+	tablet.do("POST", "/api/v1/me/asks", answer{"kind": "time"}, 200)
+	if m := d.until(protocol.Bell); m.Why != "ask" || m.Say != "Juniper would like to call Zoe." {
+		t.Errorf("got %+v", m)
+	}
+	asks := person(t, dad.helm(), "Juniper").Asks
+	if len(asks) != 2 || asks[0].Name != "Zoe" || asks[1].Kind != "time" {
+		t.Fatalf("got %+v", asks)
+	}
+	// Nobody but the captains of this home can answer.
+	other.do("DELETE", "/api/v1/asks/"+asks[0].ID, nil, 404)
+	other.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 404)
+	tablet.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 403)
+	tablet.do("DELETE", "/api/v1/asks/"+asks[0].ID, nil, 403)
+	other.do("DELETE", "/api/v1/me/asks/"+asks[0].ID, nil, 404)
+
+	dad.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 200)
+	if m := j.until(protocol.Bell); m.Why != "yes" || m.Say != "Dad gave you 15 more minutes with friends today." {
+		t.Errorf("got %+v", m)
+	}
+	h := person(t, dad.helm(), "Juniper")
+	if h.Now.FriendMinutes != 75 || h.Now.OfMinutes != 75 || len(h.Asks) != 1 {
+		t.Errorf("got %+v %+v", h.Now, h.Asks)
+	}
+	// Saving the hours does not take the minutes away again.
+	r := h.Rules
+	r.ExtraDay, r.Extra = "", 0
+	dad.do("PUT", "/api/v1/people/"+id+"/rules", r, 200)
+	if n := person(t, dad.helm(), "Juniper").Now.OfMinutes; n != 75 {
+		t.Errorf("%d minutes after saving the hours, want 75", n)
+	}
+
+	dad.do("POST", "/api/v1/invites", answer{"kind": "friend", "person": id, "name": "Zoe", "ask": asks[0].ID}, 200)
+	if m := j.until(protocol.Bell); m.Why != "yes" || !strings.HasPrefix(m.Say, "Dad said yes to Zoe.") {
+		t.Errorf("got %+v", m)
+	}
+	no := tablet.do("POST", "/api/v1/me/asks", answer{"kind": "friend", "name": "Max"}, 200)["id"].(string)
+	dad.do("DELETE", "/api/v1/asks/"+no, nil, 200)
+	if m := j.until(protocol.Bell); m.Why != "no" || m.Say != "Dad said not now to Max." {
+		t.Errorf("got %+v", m)
+	}
+	if left := person(t, dad.helm(), "Juniper").Asks; len(left) != 0 {
+		t.Errorf("still open: %+v", left)
+	}
+}
+
+func TestRecentCalls(t *testing.T) {
+	v := newSite(t, Config{})
+	dad := v.setup("Fox Hill", "Dad")
+	id := dad.child("Juniper")
+	open, _ := json.Marshal(rules.AlwaysOpen())
+	dad.do("PUT", "/api/v1/people/"+id+"/rules", json.RawMessage(open), 200)
+	tablet := dad.pair(id, "app")
+	j := tablet.open(false)
+	defer j.close()
+	crew := j.until(protocol.PhoneIs).Phone.Crew
+	j.up(protocol.Up{Type: protocol.Dial, Ref: "1", To: &protocol.Target{Contact: crew[0].ID}})
+	j.until(protocol.Stop) // his phone is off
+	j.up(protocol.Up{Type: protocol.Dial, Ref: "2", To: &protocol.Target{Digits: "5551234"}})
+	j.until(protocol.Refused) // nobody they know
+	now := j.when(func(m protocol.Down) bool { return m.Type == protocol.PhoneIs && len(m.Phone.Calls) > 0 }).Phone
+	if len(now.Calls) != 1 || !now.Calls[0].Out || now.Calls[0].Peer.Contact != crew[0].ID || now.Calls[0].Why != protocol.WhyOffline {
+		t.Errorf("Juniper sees %+v", now.Calls)
+	}
+	if len(now.Today) != 1 || now.Today[0].Who != rules.Everyone {
+		t.Errorf("today is %+v", now.Today)
+	}
+	d := dad.open(false)
+	defer d.close()
+	if c := d.until(protocol.PhoneIs).Phone.Calls; len(c) != 1 || c[0].Out || c[0].Peer.Name != "Juniper" {
+		t.Errorf("Dad sees %+v", c)
+	}
+}
+
+func TestWave(t *testing.T) {
+	b := wav(2) // silence, 16 kHz
+	n := (len(b) - 44) / 2
+	for i := n / 2; i < n; i++ {
+		b[44+2*i], b[45+2*i] = 0, byte(16*(i%2)) // the second half is loud
+	}
+	if w := wave(b); w != strings.Repeat("0", waveLong/2)+strings.Repeat("9", waveLong/2) {
+		t.Errorf("16-bit sound looks like %s", w)
+	}
+	b[20], b[21] = 7, 0
+	x := b[44:]
+	for i := range x {
+		x[i] = 0xff // silence in mu-law
+		if i < len(x)/2 {
+			x[i] = 0x80 | byte(i%2)<<7 // as loud as it gets
+		}
+	}
+	if w := wave(b); w != strings.Repeat("9", waveLong/2)+strings.Repeat("0", waveLong/2) {
+		t.Errorf("mu-law sound looks like %s", w)
+	}
+}

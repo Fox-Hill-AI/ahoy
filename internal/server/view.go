@@ -10,13 +10,16 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/rules"
 )
 
-const logLines = 100 // how much of the call log the Helm shows
+const (
+	logLines    = 100 // how much of the call log the Helm shows
+	recentCalls = 30  // and how much of it a phone
+)
 
 // phoneView is everything one phone may know.
 func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 	w := s.world()
-	v := &protocol.Phone{V: protocol.Version, Server: s.cfg.Version, Device: d.ID, Home: w.Homes[me.HomeID].Name, TZ: w.Homes[me.HomeID].TZ, Look: me.Look, Now: s.nowFor(me), Crew: []protocol.Mate{}, Messages: s.messagesFor(me.ID)}
-	v.You.ID, v.You.Name, v.You.Flag, v.You.Grown, v.You.Captain = me.ID, me.Name, me.Flag, me.Grown, me.Captain
+	v := &protocol.Phone{V: protocol.Version, Server: s.cfg.Version, Device: d.ID, Home: w.Homes[me.HomeID].Name, TZ: w.Homes[me.HomeID].TZ, Look: me.Look, Now: s.nowFor(me), Crew: []protocol.Mate{}, Messages: s.messagesFor(me.ID), Calls: s.callsFor(me), Today: s.today(me), Asks: s.asksFor(me.ID)}
+	v.You.ID, v.You.Name, v.You.Flag, v.You.Grown, v.You.Captain, v.You.Chose = me.ID, me.Name, me.Flag, me.Grown, me.Captain, me.ChoseFlag
 	if s.cfg.Push != nil {
 		v.PushKey = s.cfg.Push.PublicKey()
 	}
@@ -57,7 +60,52 @@ func (s *Server) messagesFor(person string) []protocol.Message {
 	var ms []store.Message
 	_ = s.db.Do(func(tx *store.Tx) (err error) { ms, err = tx.Messages(person); return err })
 	for _, m := range ms {
-		list = append(list, protocol.Message{ID: m.ID, From: m.From, At: m.Created, Seconds: m.Seconds, Heard: m.Heard})
+		list = append(list, protocol.Message{ID: m.ID, From: m.From, At: m.Created, Seconds: m.Seconds, Wave: m.Wave, Heard: m.Heard})
+	}
+	return list
+}
+
+// callsFor lists a phone's newest calls. Strangers who tried stay out of it; a
+// captain finds them in the Helm's log.
+func (s *Server) callsFor(me store.Person) []protocol.Recent {
+	w, list := s.world(), []protocol.Recent{}
+	var cs []store.Call
+	_ = s.db.Do(func(tx *store.Tx) (err error) { cs, err = tx.CallsOf(me.ID, recentCalls); return err })
+	for _, c := range cs {
+		r := protocol.Recent{ID: c.ID, Peer: c.To, Out: c.FromID == me.ID, At: c.Started, Seconds: c.Seconds, Why: c.Why}
+		other := c.ToID
+		if !r.Out {
+			r.Peer, other = c.From, c.FromID
+		}
+		r.Peer.Contact = ""
+		now, known := w.Knows(me.ID, other)
+		if other == "" && r.Peer.Number != "" {
+			now, known = w.KnowsNumber(me.ID, r.Peer.Number)
+		}
+		if known {
+			r.Peer = w.Peer(now)
+		}
+		if known || c.Seconds > 0 {
+			list = append(list, r)
+		}
+	}
+	return list
+}
+
+func (s *Server) today(me store.Person) []protocol.Slot {
+	list := []protocol.Slot{}
+	for _, b := range me.Rules.Day(time.Now().In(s.world().Loc(me))) {
+		list = append(list, protocol.Slot{Start: b.Start, Mode: b.Mode, Who: me.Rules.Who[b.Mode]})
+	}
+	return list
+}
+
+func (s *Server) asksFor(person string) []protocol.Ask {
+	list := []protocol.Ask{}
+	var as []store.Ask
+	_ = s.db.Do(func(tx *store.Tx) (err error) { as, err = tx.Asks(person); return err })
+	for _, a := range as {
+		list = append(list, protocol.Ask{ID: a.ID, Kind: a.Kind, Name: a.Name, At: a.Created})
 	}
 	return list
 }
@@ -100,7 +148,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	inHome := map[string]bool{}
 	for _, p := range people {
 		inHome[p.ID] = true
-		pv := protocol.Person{ID: p.ID, Name: p.Name, Flag: p.Flag, Grown: p.Grown, Captain: p.Captain, Rules: p.Rules, AlsoRing: p.AlsoRing, TakesMessages: p.TakesMessages, Look: p.Look, Now: s.nowFor(p), Crew: []protocol.Contact{}, Devices: []protocol.Device{}, Messages: []protocol.Message{}}
+		pv := protocol.Person{ID: p.ID, Name: p.Name, Flag: p.Flag, Grown: p.Grown, Captain: p.Captain, Rules: p.Rules, AlsoRing: p.AlsoRing, TakesMessages: p.TakesMessages, Look: p.Look, Now: s.nowFor(p), Crew: []protocol.Contact{}, Devices: []protocol.Device{}, Messages: []protocol.Message{}, Asks: s.asksFor(p.ID)}
 		now := time.Now().In(h.Loc())
 		for _, c := range w.Crew[p.ID] {
 			peer, ask := w.Peer(c), w.Ask(c)

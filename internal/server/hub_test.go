@@ -275,7 +275,7 @@ func TestBedtime(t *testing.T) {
 		time.Sleep(4*24*time.Hour + 21*time.Hour) // 9 pm on a school night
 		j, g, m := f.phone(f.juniper, "j1"), f.phone(f.gran, "g1"), f.phone(f.milo, "m1")
 		m.dial(f.juniper)
-		if r := m.last(protocol.Refused); r.Why != string(rules.ClosedHour) || r.Say != "It’s bedtime. You can call Juniper tomorrow at 7 am." {
+		if r := m.last(protocol.Refused); r.Why != string(rules.ClosedHour) || r.Say != "It’s night. You can call Juniper tomorrow at 7 am." {
 			t.Errorf("got %q %q", r.Why, r.Say)
 		}
 		j.quiet()

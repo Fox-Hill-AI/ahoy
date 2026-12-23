@@ -2,7 +2,7 @@
 // one; the box software behind it, the server and the sound are real.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { addChild, answer, hangUp, hears, live, oldPhone, press, ring, setUp, start, toneShare } from './family.mjs';
+import { addKid, answer, hangUp, hears, live, oldPhone, press, ring, setUp, start, toneShare } from './family.mjs';
 
 let v, dad, kitchen;
 before(async () => { v = await start(); });
@@ -10,7 +10,7 @@ after(async () => { kitchen?.stop(); await v.stop(); });
 
 test('a captain adds the old telephone with the numbers it reads out', async () => {
   dad = await setUp(v);
-  await addChild(dad, 'Juniper', 'cat');
+  await addKid(dad, 'Juniper');
   kitchen = oldPhone(v);
   kitchen.type('lift');
   const [, a, b] = await kitchen.says(/numbers="(\d+) (\d+)"/);

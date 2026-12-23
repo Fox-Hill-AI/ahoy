@@ -110,15 +110,16 @@ export const ask = (title, body, yes, { danger } = {}) => new Promise(done => {
 });
 
 let toasts;
-export function toast(text, { bad } = {}) {
+export function toast(text, { bad, onclick } = {}) {
   if (!text) return;
   if (!toasts) toasts = h('div.toasts', { role: 'status', 'aria-live': 'polite', popover: 'manual' });
   document.body.append(toasts);
-  const t = h('div.toast', { class: bad ? 'bad' : '' }, icon(bad ? 'warning-circle-fill' : 'check'), h('span', text));
+  const t = h(onclick ? 'button.toast' : 'div.toast', { class: bad ? 'bad' : '', onclick: onclick && (() => { t.remove(); onclick(); }) }, icon(bad ? 'warning-circle-fill' : onclick ? 'hand-waving' : 'check'), h('span', text));
   toasts.append(t);
   try { toasts.hidePopover(); toasts.showPopover(); } catch { /* an old browser shows it in the page */ }
-  setTimeout(() => t.classList.add('gone'), bad ? 6000 : 3200);
-  setTimeout(() => t.remove(), bad ? 6400 : 3600);
+  const stay = bad || onclick ? 6000 : 3200;
+  setTimeout(() => t.classList.add('gone'), stay);
+  setTimeout(() => t.remove(), stay + 400);
 }
 
 /* ---------- form pieces ---------- */
@@ -155,23 +156,69 @@ export function pick(label, choices, value, change) {
   return box;
 }
 
-// flagPicker lets somebody choose an emblem. taken are flags nobody else should repeat.
+// flagPicker lets a captain choose an emblem for somebody. taken are flags nobody
+// else should repeat.
 export function flagPicker(value, change, taken = []) {
   let now = value;
-  const box = h('div.flags', { role: 'radiogroup', 'aria-label': 'Flag' });
-  for (const [p, f] of Object.entries(FLAGS)) {
-    const v = { p, a: f.a, b: f.b };
+  return emblems(now?.p, p => { now = { p, a: FLAGS[p].a, b: FLAGS[p].b }; change(now); }, taken, p => flag(p === value?.p ? value : { p, a: FLAGS[p].a, b: FLAGS[p].b }));
+}
+
+function emblems(value, change, taken, draw) {
+  const box = h('div.flags', { role: 'radiogroup', 'aria-label': 'Emblem' });
+  for (const p of ORDER) {
     box.append(h('button', {
-      role: 'radio', 'aria-checked': String(p === now?.p), 'aria-label': p, disabled: taken.includes(p) && p !== value?.p, onclick: e => {
-        now = v;
+      role: 'radio', 'aria-checked': String(p === value), 'aria-label': p, disabled: taken.includes(p) && p !== value, onclick: e => {
         for (const b of box.children) b.setAttribute('aria-checked', String(b === e.currentTarget));
-        change(v);
+        change(p);
       },
-    }, flag(v)));
+    }, draw(p)));
   }
   return box;
 }
-export const freeFlag = (taken = []) => { const [p, f] = Object.entries(FLAGS).find(([p]) => !taken.includes(p)) || Object.entries(FLAGS)[0]; return { p, a: f.a, b: f.b }; };
+
+const ORDER = ['bolt', 'octopus', 'ghost', 'crown', 'key', 'fishbone', ...Object.keys(FLAGS).filter(p => !['bolt', 'octopus', 'ghost', 'crown', 'key', 'fishbone'].includes(p))];
+// It leaves the first six for the kids, because grown-ups set up their phones first.
+export const freeFlag = (taken = []) => { const p = [...ORDER.slice(7), ...ORDER].find(p => !taken.includes(p)); return { p, a: FLAGS[p].a, b: FLAGS[p].b }; };
+
+// Two colors go together when somebody can still make out the emblem.
+const light = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(COLORS[c].slice(i, i + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+const together = (a, b) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05) > 2.2;
+
+// screenOf is a small phone on which this flag is calling.
+export function screenOf(f, name) {
+  const c = flagColors(f);
+  return h('div.small-phone', { 'aria-hidden': 'true', style: { '--fg0': c.ground, '--fg1': c.emblem } }, emblem(f), h('b', name || 'You'), h('span', h('i'), h('i')));
+}
+
+// flagMaker is where somebody makes their own flag: an emblem and two colors. It
+// shows how it looks on the phone of the person they call.
+export function flagMaker(value, change, { name = () => '', taken = [], screen = 'Your friend’s screen' } = {}) {
+  let f = { ...value };
+  const root = h('div.maker'), stage = h('div.stage'), grid = h('div'), colors = h('div.dyes');
+  const set = x => { f = { ...f, ...x }; change({ ...f }); paint(); };
+  // fit keeps the chosen color and moves the other one only if it has to.
+  const fit = (k, c) => { const o = k === 'a' ? 'b' : 'a'; set({ [k]: c, ...(together(c, f[o]) ? {} : { [o]: Object.keys(COLORS).find(x => together(c, x)) }) }); };
+  const dyes = (label, k) => h('div.dye', h('span', label), h('div', { role: 'radiogroup', 'aria-label': label }, Object.keys(COLORS).map(c => h('button', { role: 'radio', 'aria-checked': String(f[k] === c), 'aria-label': c, style: { '--c': COLORS[c] }, onclick: () => fit(k, c) }))));
+  const paint = () => {
+    stage.replaceChildren(screenOf(f, name()), h('p', h('b', screen), 'This fills it when you call.'));
+    const at = document.activeElement?.closest('.maker') === root && document.activeElement.getAttribute('aria-label'), row = document.activeElement?.closest('[role=radiogroup]')?.getAttribute('aria-label');
+    grid.replaceChildren(emblems(f.p, p => set({ p }), taken, p => flag({ ...f, p })));
+    colors.replaceChildren(dyes('Background', 'a'), dyes('Emblem', 'b'));
+    if (at) root.querySelector(`[role=radiogroup][aria-label="${row}"] [aria-label="${at}"]`)?.focus({ preventScroll: true });
+  };
+  paint();
+  root.append(stage, grid, colors);
+  root.rename = paint;
+  return root;
+}
+
+// waveOf draws a message: one bar for each digit the server measured. at, from
+// 0 to 1, is how much of it was played.
+export function waveOf(digits, at = 0) {
+  const d = digits || '3'.repeat(48);
+  return svg('svg', { class: 'wave', viewBox: `0 0 ${d.length * 5 - 2} 30`, preserveAspectRatio: 'none', 'aria-hidden': 'true' },
+    [...d].map((n, i) => { const t = 3 + n * 3; return svg('rect', { x: i * 5, y: 15 - t / 2, width: 3, height: t, rx: 1.5, class: i / d.length < at ? 'past' : '' }); }));
+}
 
 // busy keeps a button from being pressed twice while its work runs.
 export async function busy(button, work) {

@@ -1,175 +1,244 @@
-// The phone itself: the dial, the ringing screen, the call and the messages.
+// The phone itself: the crew on a dial, calls and messages, your own page, and
+// the screen that a call fills.
 import { act, api, on, state } from './link.js';
-import { $, clock, clockFull, count, day, emblem, flag, flagColors, h, icon, long, mark, names, sheet, until, ask } from './ui.js';
+import { $, ask, busy, clock, clockFull, count, day, emblem, field, flag, flagColors, flagMaker, h, icon, long, minutesNow, names, screenOf, sheet, spell, svg, toast, until, waveOf } from './ui.js';
 import * as calls from './call.js';
 import * as sound from './sound.js';
-import { dressUp, figure, look, saveMine, shell, SKIES } from './looks.js';
+import { ground, look, lookForm, saveMine } from './looks.js';
 
-let chosen = null, page = 0, typed = '';
-const go = where => { location.hash = where; };
+let chosen = null, page = 0, typed = '', turning = false;
+const go = where => { made = null; making = false; location.hash = where; };
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-/* ---------- the sky ---------- */
+/* ---------- the frame ---------- */
 
-function sky(me) {
-  const l = look(me.look), [, bg, ink] = SKIES[l.sky] || SKIES.dusk;
-  if (me.now.mode === 'bed') return { style: {}, class: 'night' };
-  return bg ? { style: { '--sky': bg, '--sky-ink': ink }, class: (ink === '#2A0C18' ? 'day ' : 'deep ') + l.sky } : { style: {}, class: '' };
+const unheard = me => me.messages.filter(m => !m.heard);
+const missed = me => me.calls.filter(c => !c.out && !c.seconds && c.peer.contact && c.why !== 'declined' && +new Date(c.at) > +(localStorage.getItem('seen') || 0));
+
+function scene(me, at, cls, ...inside) {
+  const g = ground(me.look), l = look(me.look), news = unheard(me).length + missed(me).length;
+  const tabs = [['', 'users', 'Crew'], l.messages === 'yes' && ['calls', 'clock', 'Calls'], (l.keypad === 'yes' || me.emergency) && ['keypad', 'numpad', 'Keys'], ['you', 'flag', 'You']].filter(Boolean);
+  return h('main.scr.kid', { class: `${cls} ${g.dark ? 'deep' : 'day'} ${look(me.look).ground}`, style: { '--sky': g.color } },
+    h('header.top',
+      h('button.me', { 'aria-label': 'Your flag and settings', onclick: () => go('you') }, flag(me.you.flag), h('span', h('b', me.you.name), h('small', hours(me)))),
+      h('time', { 'data-clock': '' }, clockFull(Date.now())),
+      me.you.captain && h('button.round', { 'aria-label': 'Open the Helm', onclick: () => go('helm') }, icon('steering-wheel'))),
+    inside,
+    h('nav.tabs', { 'aria-label': 'Phone' }, tabs.map(([to, i, name]) => h('button', { 'aria-current': to === at ? 'page' : null, onclick: () => go(to) }, icon(to === at ? i + '-fill' : i), name, to === 'calls' && news > 0 && h('span.n', { 'aria-label': `${news} new` }, news)))));
 }
 
-const scene = (me, cls, ...inside) => { const s = sky(me); return h('main.scr.kid', { class: `${cls} ${s.class}`, style: s.style }, ...inside); };
-
-function top(me, back) {
-  return h('header.top',
-    back ? h('button.round', { 'aria-label': 'Back', onclick: () => go('') }, icon('arrow-left')) : mark(),
-    h('b', back || me.you.name),
-    h('time', { 'data-clock': '' }, clockFull(Date.now())),
-    !back && me.you.captain && h('button.round', { 'aria-label': 'Open the Helm', onclick: () => go('helm') }, icon('steering-wheel')));
+// hours says in a few words what the house rules are doing right now.
+function hours(me) {
+  const n = me.now, to = n.until ? ` until ${until(n.until)}` : '';
+  if (n.hushed) return `Hushed until ${until(n.hushed)}`;
+  if (n.mode === 'open') return n.until ? 'Open' + to : me.home;
+  return ({ bed: 'Night', school: 'School hours', quiet: 'Quiet time' }[n.mode] || '') + to;
 }
 
-/* ---------- home ---------- */
+/* ---------- the crew ---------- */
 
+const AROUND = 'Who’s around?';
 function headline(me) {
-  const n = me.now, can = me.crew.filter(m => m.can).map(m => m.name);
-  const still = can.length ? ` ${names(can.slice(0, 3))} can still call.` : '';
-  if (n.hushed) return ['Hushed', `Until ${until(n.hushed)}.${still}`];
-  if (!me.crew.length) return ['No crew yet', me.you.captain ? 'Add somebody at the helm.' : 'A grown-up can add people at the helm.'];
-  if (n.mode === 'bed') return ['Good night', `This phone rests until ${n.until ? until(n.until) : 'morning'}.${still}`];
-  if (n.mode === 'school') return ['School hours', `Until ${n.until ? until(n.until) : 'later'}.${still}`];
-  if (n.mode === 'quiet') return ['Quiet time', `Until ${n.until ? until(n.until) : 'later'}.${still}`];
-  if (n.friendMinutes === 0) return ['Who do we call?', `That’s all the friend time for today.${still}`];
-  if (n.friendMinutes > 0 && n.friendMinutes <= 15) return ['Who do we call?', `${n.friendMinutes} friend minutes left today.`];
-  return ['Who do we call?', ''];
+  const n = me.now, can = me.crew.filter(m => m.can), here = can.filter(m => m.here).map(m => m.name), kid = !me.you.grown;
+  const through = can.length ? `You can still call ${names(can.slice(0, 3).map(m => m.name))}.` : 'Help still works.';
+  if (!me.crew.length) return ['No crew yet', kid ? 'Ask for somebody you’d like to call. A captain has to say yes.' : me.you.captain ? 'Add somebody at the Helm.' : ''];
+  if (n.hushed) return ['Hushed', through];
+  if (n.mode === 'bed') return ['Good night', through];
+  if (n.mode === 'school') return ['School hours', through];
+  if (n.mode === 'quiet') return ['Quiet time', through];
+  if (n.friendMinutes === 0) return ['Time’s up today', `That was all your time with friends. ${through}`];
+  const left = n.friendMinutes > 0 && n.friendMinutes <= 15 ? ` You have ${n.friendMinutes} friend minutes left.` : '';
+  if (!here.length) return [AROUND, 'No other phone is switched on. You can call and leave a message.' + left];
+  return [AROUND, (here.length > 3 ? `${names([...here.slice(0, 3), `${here.length - 3} more`])} are.` : `${names(here)} ${here.length > 1 ? 'are' : 'is'}.`) + left];
 }
 
-const status = m => m.can ? (m.via === 'number' ? 'a phone number' : m.here ? 'ready to talk' : 'phone may be off') : m.until ? `at ${until(m.until)}` : 'not now';
+const status = m => m.can ? (m.via === 'number' ? 'phone number' : m.here ? 'around now' : 'phone is off') : m.until ? `from ${until(m.until)}` : 'not right now';
 
 export function home() {
   const me = state.phone, l = look(me.look), [title, sub] = headline(me);
   if (!me.crew.some(m => m.id === chosen)) chosen = null;
-  const unheard = me.messages.filter(m => !m.heard);
-  const aid = l.help === 'yes' && !me.you.grown; // grown-ups don't need to call a grown-up
-  const words = l.keypad === 'yes' || me.emergency;
-  return scene(me, 'home',
-    top(me),
-    h('h1', title),
-    sub && h('p.sub', sub),
+  const now = me.crew.find(m => m.id === chosen), aid = l.help === 'yes' && !me.you.grown; // grown-ups don't need to call a grown-up
+  return scene(me, '', 'home',
+    h('h1', title), sub && h('p.sub', { class: title === AROUND ? 'names' : '' }, sub),
     me.crew.length > 0 && (l.layout === 'list' ? list(me) : l.layout === 'keys' ? keys(me) : dial(me)),
-    l.messages === 'yes' && news(unheard),
+    !me.crew.length && !me.you.grown && h('div.askrow', askButton(me)),
+    l.messages === 'yes' && news(me),
     h('div.rest'),
-    h('div.side',
-      words && h('button.pill', { onclick: () => go('keypad') }, icon('numpad'), 'Number keys'),
-      !me.look?.lock && h('button.pill', { onclick: () => go('look') }, icon('paint-brush'), 'Dress up')),
-    h('div.row', { class: 'n' + (1 + (l.messages === 'yes') + aid) },
-      l.messages === 'yes' && h('button.big', { onclick: () => go('messages') }, icon('cassette-tape'), 'Messages', unheard.length > 0 && h('span.n', { 'aria-label': `${unheard.length} new` }, unheard.length)),
-      h('button.big.call', { 'aria-disabled': String(!chosen), onclick: () => ringChosen() }, icon('phone-call-fill'), 'Call'),
-      aid && h('button.big.help', { onclick: help }, icon('lifebuoy'), 'Help')),
+    h('div.act',
+      me.crew.length > 0 && h('button.go', { 'aria-disabled': String(!now), onclick: ringChosen }, icon('phone-call-fill'), h('span', now ? `Call ${now.name}` : l.tap === 'one' ? 'Tap a flag' : 'Call')),
+      aid && h('button.go.help', { onclick: help }, icon('lifebuoy'), 'Help')),
     !me.emergency && h('p.note', 'This phone can’t call 911.'));
 }
 
-// news shows the newest message right on the front page.
-function news(unheard) {
-  const m = unheard.at(-1);
-  return m && h('div.msg.news', h('button.play', { 'aria-label': `Play the message from ${m.from.name}`, onclick: () => play(m) }, icon(tape?.id === m.id ? 'pause-fill' : 'play-fill')),
-    h('span', h('b', `${m.from.name} left you a message`), h('small', `${day(m.at)} at ${clock(m.at)}, ${long(m.seconds)}`)));
+// news shows what is new right under the dial: a message, or a call you missed.
+function news(me) {
+  const m = unheard(me)[0], c = missed(me)[0];
+  if (m && !(c && new Date(c.at) > new Date(m.at))) return strip(m);
+  const mate = c && me.crew.find(m => m.id === c.peer.contact);
+  return mate && h('div.missed', flag(mate.flag), h('span', h('b', `You missed ${mate.name}`), h('small', when(c.at))), h('button.round.call', { 'aria-label': `Call ${mate.name} back`, onclick: () => call(mate) }, icon('phone-call-fill')));
 }
 
-function help() {
-  const me = state.phone;
-  calls.dial({ help: true }, { name: 'A grown-up', help: true, flag: me.crew.find(m => m.grown)?.flag });
-}
+const help = () => { const me = state.phone; calls.dial({ help: true }, { name: 'A grown-up', help: true, flag: me.crew.find(m => m.grown)?.flag }); };
+const call = m => { sound.clunk(); calls.dial({ contact: m.id }, { name: m.name, flag: m.flag, grown: m.grown, contact: m.id, via: m.via }); };
 
 function choose(m) {
   const l = look(state.phone.look), again = chosen === m.id;
   sound.tick();
   chosen = m.id;
+  redraw();
   if (l.tap === 'one' || again) { ringChosen(); return; }
   if (l.names === 'yes') sound.say(m.can ? m.name : m.say || m.name);
-  redraw();
 }
 
-function ringChosen() {
+async function ringChosen() {
   const m = state.phone.crew.find(m => m.id === chosen);
+  if (turning) return;
   if (!m) { const d = $('.dial,.keys,.list'); d?.classList.remove('nudge'); void d?.offsetWidth; d?.classList.add('nudge'); return; }
-  sound.clunk();
-  calls.dial({ contact: m.id }, { name: m.name, flag: m.flag, grown: m.grown, contact: m.id });
-}
-
-const mate = (m, inside) => h('button', {
-  'aria-pressed': String(m.id === chosen), 'aria-label': m.name + (m.can ? '' : ', not now'), class: m.can ? '' : 'asleep', onclick: () => choose(m),
-}, inside);
-
-// dial puts the crew in the finger holes of an old telephone dial, from the
-// upper right and around, the way the numbers ran.
-function dial(me) {
-  const s = shell(me.look), many = me.crew.length > 9, size = many ? 8 : 9, pages = Math.ceil(me.crew.length / size);
-  page = Math.min(page, pages - 1);
-  const crew = me.crew.slice(page * size, page * size + size), now = me.crew.find(m => m.id === chosen);
-  const place = i => { const a = (62 + i * 40) * Math.PI / 180; return { left: `${50 + 35.6 * Math.cos(a)}%`, top: `${50 - 35.6 * Math.sin(a)}%` }; };
-  const wheel = h('div.plate');
-  for (let i = 0; i < 9; i++) {
-    const m = crew[i];
-    const b = m ? mate(m, flag(m.flag)) : many && i === 8 ? h('button.more', { 'aria-label': 'More of the crew', onclick: () => { sound.tick(); page = (page + 1) % pages; redraw(); } }, icon('dots-three')) : h('i');
-    b.style.left = place(i).left; b.style.top = place(i).top;
-    wheel.append(b);
+  const wheel = $('.wheel');
+  if (wheel && !still.matches) {
+    turning = true;
+    const far = AT(+wheel.dataset.at) - STOP, out = 160 + far * .9, back = 160 + far * 1.1;
+    sound.whir(out, back, +wheel.dataset.at + 1);
+    wheel.animate([{ rotate: '0deg', easing: 'ease-out' }, { rotate: `${far}deg`, offset: out / (out + back), easing: 'linear' }, { rotate: '0deg' }], out + back);
+    await new Promise(ok => setTimeout(ok, out + back));
+    turning = false;
   }
-  wheel.append(h('div.hub', { 'aria-live': 'polite' }, now
-    ? [h('b', { class: now.name.length > 9 ? 'long' : '' }, now.name), h('span', now.can ? status(now) : now.say)]
-    : [h('span', 'Choose a flag')]));
-  return h('div.dial', { style: { '--up': s.up / 400 } }, figure(s), wheel);
+  call(m);
 }
 
-const keys = me => h('div.keys', me.crew.map(m => mate(m, [flag(m.flag), h('span', m.name)])));
-const list = me => h('div.list', me.crew.map(m => mate(m, [flag(m.flag), h('span', h('b', m.name), h('small', m.can ? status(m) : m.say))])));
+const mate = (m, inside, x) => h('button', { 'aria-pressed': String(m.id === chosen), 'aria-label': m.name + (m.can ? '' : ', not now'), class: (m.can ? '' : 'asleep') + (m.can && m.here ? ' here' : ''), onclick: () => choose(m), ...x }, inside);
+
+// The dial is an old rotary one. The flags lie still under a wheel with nine
+// holes. They run around from the upper right, the way the numbers did, and stop
+// short of the finger stop.
+const AT = i => 58 + i * 33.5, STOP = -14; // degrees, counted like on a compass turned left
+const spot = (i, r) => [50 + r * Math.cos(AT(i) * Math.PI / 180), 50 - r * Math.sin(AT(i) * Math.PI / 180)];
+const ring = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
+
+function dial(me) {
+  const many = me.crew.length > 9, size = many ? 8 : 9, pages = Math.ceil(me.crew.length / size);
+  page = Math.min(page, pages - 1);
+  const crew = me.crew.slice(page * size, page * size + size), at = crew.findIndex(m => m.id === chosen), now = me.crew.find(m => m.id === chosen);
+  const put = (i, el) => { const [x, y] = spot(i, 37.4); el.style.left = x + '%'; el.style.top = y + '%'; return el; };
+  const wheel = svg('svg', { class: 'wheel', viewBox: '0 0 100 100', 'aria-hidden': 'true', 'data-at': at },
+    svg('path', { class: 'plate', 'fill-rule': 'evenodd', d: ring(50, 50, 50) + [...Array(9)].map((_, i) => ring(...spot(i, 37.4), 9.7)).join('') }),
+    at >= 0 && svg('circle', { class: 'picked', cx: spot(at, 37.4)[0], cy: spot(at, 37.4)[1], r: 10.6 }));
+  return h('div.dial',
+    h('div.under', [...Array(9)].map((_, i) => crew[i] ? put(i, mate(crew[i], flag(crew[i].flag)))
+      : many && i === 8 ? put(i, h('button.more', { 'aria-label': 'More of the crew', onclick: () => { sound.tick(); page = (page + 1) % pages; redraw(); } }, icon('dots-three'))) : null)),
+    wheel,
+    crew.map((m, i) => m.can && m.here && h('i.on', { style: { left: spot(i, 46.6)[0] + '%', top: spot(i, 46.6)[1] + '%' } })),
+    h('i.stop'),
+    h('div.hub', { 'aria-live': 'polite' }, now ? [h('b', { class: now.name.length > 9 ? 'long' : '' }, now.name), h('span', status(now))] : h('span', 'Pick a flag')));
+}
+
+const keys = me => h('div.keys', me.crew.map(m => mate(m, [flag(m.flag), h('span', m.name), h('small', status(m))])));
+const list = me => h('div.list', me.crew.map(m => mate(m, [flag(m.flag), h('span', h('b', m.name), h('small', status(m)))])));
 
 /* ---------- number keys ---------- */
 
 export function keypad() {
-  const me = state.phone, screen = h('output.digits', { 'aria-live': 'polite' }, typed || 'Dial a number');
+  const me = state.phone, screen = h('output.digits', { 'aria-live': 'polite' });
   const show = () => { screen.textContent = typed || 'Dial a number'; screen.classList.toggle('empty', !typed); };
-  screen.classList.toggle('empty', !typed);
   const press = d => { sound.key(d); typed = (typed + d).slice(0, 24); show(); };
-  return scene(me, 'pad', top(me, 'Number keys'), screen,
+  show();
+  return scene(me, 'keypad', 'pad', screen,
     h('div.twelve', [...'123456789*0#'].map((d, i) => h('button', { onclick: () => press(d) }, h('b', d), h('small', ['', 'ABC', 'DEF', 'GHI', 'JKL', 'MNO', 'PQRS', 'TUV', 'WXYZ', '', '', ''][i])))),
-    h('div.rest'),
-    h('div.row.n3',
-      h('span'),
-      h('button.big.call', { onclick: () => { if (!typed) return; const d = typed; typed = ''; calls.dial({ digits: d }, me.crew[d.length === 1 ? d - 1 : -1] || { name: d, via: 'number' }); } }, icon('phone-call-fill'), 'Call'),
-      h('button.big', { 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); show(); } }, icon('backspace'))),
+    h('div.act',
+      h('button.go', { onclick: () => { if (!typed) return; const d = typed; typed = ''; calls.dial({ digits: d }, me.crew[d.length === 1 ? d - 1 : -1] || { name: d, via: 'number' }); } }, icon('phone-call-fill'), 'Call'),
+      h('button.go.quiet', { 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); show(); } }, icon('backspace'))),
     h('p.note', me.emergency ? 'This phone can call 911.' : 'This phone can’t call 911.'));
 }
 
-/* ---------- messages ---------- */
+/* ---------- calls and messages ---------- */
+
+const when = d => day(d) === 'Today' ? clock(d) : `${day(d)}, ${clock(d)}`;
+const LOST = { 'no-answer': 'No answer', busy: 'Was on another call', offline: 'Their phone was off', declined: 'Couldn’t talk', 'their-hours': 'Their phone was resting', hours: 'Outside the hours', hushed: 'Hushed', minutes: 'No friend time left', 'hung-up': 'You hung up' };
+const CAME = { hours: 'Called while your phone was resting', hushed: 'Called while your phone was hushed', minutes: 'Called after your friend time was used up', declined: 'You couldn’t talk', 'answered-elsewhere': 'Answered on another phone' };
+const what = c => c.seconds ? `${c.out ? 'You called' : 'Called you'}, ${long(c.seconds)}` : c.out ? LOST[c.why] || 'Didn’t go through' : CAME[c.why] || 'Missed call';
 
 let tape = null;
-export function messages() {
-  const me = state.phone, all = [...me.messages].reverse();
-  return scene(me, 'tapes', top(me, 'Messages'),
-    h('h1', all.length ? 'Messages' : 'No messages'),
-    !all.length && h('p.sub', 'When you miss a call, somebody can leave one here.'),
-    h('div.stack', all.map(m => h('div.msg', { class: m.heard ? 'old' : '' },
-      h('button.play', { 'aria-label': `Play the message from ${m.from.name}`, onclick: e => play(m, e.currentTarget) }, icon(tape?.id === m.id ? 'pause-fill' : 'play-fill')),
-      flag(m.from.flag),
-      h('span', h('b', m.from.name), h('small', `${day(m.at)}, ${clock(m.at)}, ${long(m.seconds)}`)),
-      h('button.round.bin', { 'aria-label': 'Throw this message away', onclick: async () => { if (await ask('Throw it away?', `The message from ${m.from.name} will be gone for good.`, 'Throw away', { danger: true })) { stopTape(); act(api('DELETE', 'messages/' + m.id)); } } }, icon('trash'))))));
+export function callsPage() {
+  const me = state.phone, from = +(localStorage.getItem('seen') || 0);
+  localStorage.setItem('seen', Date.now());
+  return scene(me, 'calls', 'tapes',
+    h('h1', 'Calls'),
+    !me.messages.length && !me.calls.length && h('p.sub', 'Nothing yet. Calls and messages show up here.'),
+    me.messages.length > 0 && [h('h2.small', 'Messages'), h('div.stack', me.messages.map(m => strip(m, { bin: true })))],
+    me.calls.length > 0 && [h('h2.small', 'Recent'), h('div.recent', me.calls.map(c => {
+      const mate = me.crew.find(m => m.id === c.peer.contact), lost = !c.out && !c.seconds && !CAME[c.why];
+      return h('div.call', { class: lost ? 'lost' + (+new Date(c.at) > from ? ' new' : '') : '' }, flag(c.peer.flag), h('span', h('b', c.peer.name), h('small', h('em', what(c)), ` · ${when(c.at)}`)),
+        mate && h('button.round.call', { 'aria-label': `Call ${mate.name}`, onclick: () => call(mate) }, icon('phone-call')));
+    }))]);
+}
+
+// strip is a message, like a piece of tape: play, the picture of its sound, who.
+// At the Helm nobody marks it as heard.
+export function strip(m, { bin, mark = true } = {}) {
+  const on = tape?.id === m.id;
+  return h('div.msg', { class: m.heard ? 'old' : '' },
+    h('button.play', { 'aria-label': `Play the message from ${m.from.name}`, onclick: () => play(m, mark) }, icon(on ? 'pause-fill' : 'play-fill')),
+    h('div.tape', h('span', h('b', m.from.name), h('small', `${when(m.at)}`)), h('div', { 'data-wave': m.id }, waveOf(m.wave, on ? tape.audio.currentTime / m.seconds : 0)), h('small', count(m.seconds))),
+    bin && h('button.round.bin', { 'aria-label': 'Delete this message', onclick: async () => { if (await ask('Delete it?', `The message from ${m.from.name} will be gone for good.`, 'Delete', { danger: true })) { stopTape(); act(api('DELETE', 'messages/' + m.id)); } } }, icon('trash')));
 }
 
 function stopTape() { tape?.audio.pause(); tape = null; }
-function play(m) {
+function play(m, mark) {
   if (tape?.id === m.id) { stopTape(); redraw(); return; }
   stopTape();
   const audio = new Audio(`api/v1/messages/${m.id}/sound`);
   tape = { id: m.id, audio };
-  audio.onended = () => { tape = null; if (!m.heard) act(api('POST', `messages/${m.id}/heard`)); redraw(); };
+  audio.ontimeupdate = () => { if (tape?.audio === audio) $(`[data-wave="${m.id}"]`)?.replaceChildren(waveOf(m.wave, audio.currentTime / (audio.duration || m.seconds))); };
+  audio.onended = () => { tape = null; if (mark && !m.heard) act(api('POST', `messages/${m.id}/heard`)); redraw(); };
   audio.onerror = () => { tape = null; redraw(); };
   audio.play().catch(() => { tape = null; redraw(); });
   redraw();
 }
 
-/* ---------- dress up ---------- */
+/* ---------- you ---------- */
 
-export function dress() {
-  const me = state.phone;
-  return scene(me, 'room', top(me, 'Dress up'), dressUp(me.look, saveMine, { grown: me.you.grown }));
+let made = null; // a flag that is not saved yet
+let making = false;
+const WHO = { crew: 'Your whole crew can call', grown: 'Only grown-ups can call', none: 'Only the people who can always call' };
+
+export function you() {
+  const me = state.phone, locked = !!me.look?.lock, n = me.now;
+  const done = () => { made = null; making = false; redraw(); };
+  const save = async e => { if (!made || await busy(e.currentTarget, () => act(api('PUT', 'me/flag', made), 'You fly a new flag'))) done(); };
+  if (making && !locked) return scene(me, 'you', 'mine',
+    h('h1', 'Your flag'),
+    flagMaker(made || me.you.flag, f => { made = f; }, { name: () => me.you.name, taken: me.crew.map(m => m.flag.p) }),
+    h('div.pair', h('button.btn', { onclick: save }, 'Fly this flag'), h('button.btn.q', { onclick: done }, 'Leave it')));
+  return scene(me, 'you', 'mine',
+    h('h1', 'Your phone'),
+    h('section.card.flagcard', flag(me.you.flag), h('span', h('h3', 'Your flag'), h('p', locked ? 'A captain has locked the flag and the look.' : 'It fills your friend’s screen when you call.')),
+      !locked && h('button.btn.q', { onclick: () => { making = true; redraw(); scrollTo(0, 0); } }, 'Change')),
+    !me.you.grown && h('section.card', h('h3', 'Today'),
+      h('p', `${hours(me) === me.home ? '' : hours(me) + '. '}${WHO[n.who] || ''}.`),
+      plan(me.today),
+      n.friendMinutes >= 0 && [h('div.fuel', { 'aria-hidden': 'true' }, h('i', { style: { width: `${100 * n.friendMinutes / (n.ofMinutes || 1)}%` } })), h('p', h('b', `${n.friendMinutes} of ${n.ofMinutes} minutes`), ' with friends left. Grown-ups never use them up.')],
+      h('p', 'Ask a captain for'),
+      h('div.pair', askButton(me, 'A new friend'), n.friendMinutes >= 0 && h('button.btn.q', { disabled: me.asks.some(a => a.kind === 'time'), onclick: e => busy(e.currentTarget, () => act(api('POST', 'me/asks', { kind: 'time' }), 'You asked the captains')) }, icon('clock-countdown'), 'More time')),
+      me.asks.length > 0 && h('div.items', me.asks.map(a => h('div.item', h('span', h('b', a.kind === 'time' ? 'More time today' : a.name), h('small', 'Waiting for a captain')), h('button.round', { 'aria-label': 'Take it back', onclick: () => act(api('DELETE', 'me/asks/' + a.id)) }, icon('x')))))),
+    !locked && lookForm(me.look, l => { saveMine(l); redraw(); }),
+    h('section.card.how', h('h3', 'How it works'), h('ul.facts',
+      h('li', icon('phone-call'), 'When you call another Ahoy phone, your voice goes straight to it, encrypted. The server only introduces the two.'),
+      !me.you.grown && h('li', icon('eye'), 'Captains see who you call, when and for how long, and they can play messages people leave you. They can’t listen to your calls.'),
+      h('li', icon('house'), `${me.home} runs its own phone company: one small program on a computer at home. Ahoy ${me.server}.`))));
+}
+
+const askButton = (me, label = 'Ask for a friend') => h('button.btn', { class: me.crew.length ? 'q' : '', onclick: () => {
+  const name = h('input', { type: 'text', maxlength: 30, required: true, autocomplete: 'off' });
+  sheet('A new friend', close => h('form', { onsubmit: async e => { e.preventDefault(); if (await busy(e.submitter, () => act(api('POST', 'me/asks', { kind: 'friend', name: name.value }), 'You asked the captains'))) close(); } },
+    h('p', 'A captain sees it at the Helm. If they say yes, your friend’s family gets a link, and has to say yes too.'), field('Who would you like to call?', name), h('button.btn.wide', { type: 'submit' }, 'Ask')));
+} }, icon('user-plus'), label);
+
+// plan draws the hours of today, with a line for now.
+function plan(slots) {
+  const left = m => `${m / 14.4}%`;
+  return [h('div.daybar', { 'aria-hidden': 'true' }, slots.map((s, i) => h('i', { class: s.who, style: { left: left(s.start), width: left((slots[i + 1]?.start ?? 1440) - s.start) } })), h('u', { style: { left: left(minutesNow()) } })),
+    h('div.hrs', { 'aria-hidden': 'true' }, h('span', 'midnight'), h('span', 'noon'), h('span', 'midnight')),
+    h('p.unseen', slots.map(s => `From ${spell(s.start)}: ${WHO[s.who]}.`).join(' '))];
 }
 
 /* ---------- a call ---------- */
@@ -184,28 +253,31 @@ export function callView(c) {
   if (!box) { box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call' }); document.body.append(box); }
   if (phase === shown) return;
   shown = phase;
-  const p = c.peer || { name: '' }, f = p.help ? { p: 'heart', a: 'doubloon', b: 'rum' } : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, col = flagColors(f);
+  const p = c.peer || { name: '' }, f = p.help ? { p: 'heart', a: 'doubloon', b: 'rum' } : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, col = flagColors(f), me = state.phone?.you;
   box.style.setProperty('--fg0', col.ground);
   box.style.setProperty('--fg1', col.emblem);
   box.className = 'over ' + c.phase + (c.out ? ' out' : ' in');
   const round = (cls, name, label, onclick, x) => h('button.' + cls, { onclick, ...x }, h('i', icon(name)), label);
+  const who = (cls, ...under) => h('div.who' + cls, emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), under);
   let body;
   if (c.phase === 'over') body = overView(c, p);
   else if (!c.out && c.phase === 'ringing') {
-    body = [h('div.who', emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', p.help ? 'needs you' : c.over ? `is ringing ${c.over.name}` : 'is on the line')),
+    body = [who('', h('p', p.help ? 'needs you' : c.over ? `is calling ${c.over.name}` : 'is calling you')),
       h('div.ans', round('h', 'phone-disconnect-fill', 'Not now', calls.hangUp), round('a', 'phone-call-fill', 'Answer', calls.answer))];
   } else if (c.phase === 'live') {
-    body = [h('div.who.talk', emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', h('span', { 'data-count': '' }, count((Date.now() - c.since) / 1000))), h('p.left', { 'data-left': '' })),
-      h('div.toys', { 'aria-label': 'Sounds you both hear' }, Object.entries(sound.FUN).map(([k, s]) => h('button', { 'aria-label': s.name, onclick: () => calls.play(k) }, emblem({ p: s.flag })))),
-      h('div.ans', round('m', c.muted ? 'microphone-slash-fill' : 'microphone', c.muted ? 'They can’t hear' : 'They hear you', () => calls.mute(!c.muted), { 'aria-pressed': String(!!c.muted) }), round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
+    body = [who('.talk', h('p', h('span', { 'data-count': '' }, count((Date.now() - c.since) / 1000))), h('p.left', { 'data-left': '' })),
+      h('div.toys', { role: 'group', 'aria-label': 'Sounds you both hear' }, Object.entries(sound.FUN).map(([k, s]) => h('button', { onclick: () => calls.play(k) }, emblem({ p: s.flag }), h('span', s.name)))),
+      h('div.ans', round('m', c.muted ? 'microphone-slash-fill' : 'microphone', c.muted ? 'Muted' : 'Mute', () => calls.mute(!c.muted), { 'aria-pressed': String(!!c.muted) }), round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
   } else {
     const what = c.phase === 'joining' ? (c.again ? 'Looking for a better connection' : 'Connecting') : c.rings ? 'It’s ringing' : 'Calling';
-    body = [h('div.who', emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', what)),
+    body = [who(c.rings ? '.small' : '', h('p', what)),
+      c.rings && !p.help && p.via !== 'number' && me && h('div.sees', screenOf(me.flag, me.name), h('span', `${p.name}’s screen right now`)),
       h('div.ans.one', round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
   }
   box.replaceChildren(...[body].flat().filter(Boolean));
-  if (c.phase === 'ringing' && !c.out && look(state.phone?.look).names === 'yes') setTimeout(() => { if (calls.current() === c && c.phase === 'ringing') sound.say(`${p.name} ${p.help ? 'needs you' : c.over ? 'is ringing ' + c.over.name : 'is on the line'}`); }, 1500);
-  if (c.phase === 'over' && c.say) sound.say(c.say);
+  const loud = look(state.phone?.look).names === 'yes';
+  if (loud && c.phase === 'ringing' && !c.out) setTimeout(() => { if (calls.current() === c && c.phase === 'ringing') sound.say(`${p.name} ${p.help ? 'needs you' : c.over ? 'is calling ' + c.over.name : 'is calling you'}`); }, 1500);
+  if (loud && c.phase === 'over' && c.say) sound.say(c.say);
 }
 
 function overView(c, p) {
@@ -226,8 +298,8 @@ function overView(c, p) {
 
 // leave records a message for somebody who could not come to the phone.
 async function leave(c) {
-  let tape, left = c.message || 60, timer;
-  const p = c.peer, meter = h('div.meter', h('i')), time = h('b', count(0));
+  let tape, left = c.message || 60, timer, loud = '';
+  const p = c.peer, meter = h('div.meter'), time = h('b', count(0));
   const done = async keep => {
     clearInterval(timer);
     const wav = await tape?.stop();
@@ -237,17 +309,18 @@ async function leave(c) {
     else { shown = ''; callView(c); }
   };
   box.replaceChildren(h('div.who.talk', emblem(p.flag), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', time), meter),
-    h('div.ans', h('button.h', { onclick: () => done(false) }, h('i', icon('x')), 'Throw away'), h('button.a', { onclick: () => done(true) }, h('i', icon('check')), 'Send')));
+    h('div.ans', h('button.h', { onclick: () => done(false) }, h('i', icon('x')), 'Delete'), h('button.a', { onclick: () => done(true) }, h('i', icon('check')), 'Send')));
   try {
     sound.beep();
     await new Promise(r => setTimeout(r, 450));
     tape = await sound.record(await calls.openMic());
-  } catch { act(Promise.reject(new Error('Ahoy can’t hear you. Ask a grown-up to turn the microphone on.'))); shown = ''; callView(c); return; }
+  } catch { act(Promise.reject(new Error('Ahoy can’t hear you. Allow the microphone for this page.'))); shown = ''; callView(c); return; }
   const from = Date.now();
   timer = setInterval(() => {
     const s = (Date.now() - from) / 1000;
     time.textContent = count(s);
-    meter.firstChild.style.width = `${Math.min(100, tape.level() * 160)}%`;
+    loud = (loud + Math.min(9, Math.round(tape.level() * 14))).slice(-48);
+    meter.replaceChildren(waveOf(loud.padStart(48, '0'), 1));
     if (s >= left) { left = Infinity; done(true); }
   }, 120);
 }
@@ -265,21 +338,17 @@ setInterval(() => {
   }
 }, 500);
 
-/* ---------- the supper bell ---------- */
+/* ---------- a word from the captains, or to them ---------- */
 
 on('bell', m => {
-  if (m.why === 'alert') { tellAlert(m.say); return; }
+  if (m.why === 'alert') { sound.chime(); sheet('Look here', close => [h('p.say', m.say), h('button.btn.wide', { onclick: close }, 'Got it')]); return; }
+  if (m.why) { if (!calls.current()) sound.chime(); toast(m.say, m.why === 'ask' ? { onclick: () => go('helm') } : {}); return; }
   sound.supper();
   navigator.vibrate?.([200, 100, 200]);
   const c = sheet('Ahoy!', close => [h('div.bellview', h('span.swing', icon('bell-fill')), h('p.say', m.say)), h('button.btn.wide', { onclick: close }, 'Coming!')]);
   setTimeout(c, 60000);
   if (look(state.phone?.look).names === 'yes') setTimeout(() => sound.say(m.say), 1700);
 });
-
-function tellAlert(text) {
-  sound.chime();
-  sheet('Look here', close => [h('p.say', text), h('button.btn.wide', { onclick: close }, 'Got it')]);
-}
 
 let redraw = () => {};
 export const onRedraw = f => { redraw = f; };

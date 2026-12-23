@@ -77,6 +77,8 @@ const KEYS = { 1: [697, 1209], 2: [697, 1336], 3: [697, 1477], 4: [770, 1209], 5
 export const key = d => KEYS[d] && chord(KEYS[d], .16, { g: .1, hold: .8 });
 export const tick = () => { noise(0, .035, 2600, { q: 3, g: .5 }); tone(190, 0, .04, { type: 'square', g: .06 }); };
 export const clunk = () => { noise(0, .07, 420, { q: 1.5, g: .7 }); tone(120, 0, .09, { type: 'triangle', g: .25 }); };
+// whir is a rotary dial: it turns to the finger stop, and ticks on its way back.
+export const whir = (out, back, ticks) => { noise(0, out / 1000, 900, { q: .7, g: .1 }); for (let i = 0; i < ticks; i++) noise((out + back * (i + .5) / ticks) / 1000, .03, 2100, { q: 3, g: .35 }); };
 export const over = () => [0, .28, .56].forEach(t => tone(480, t, .16, { g: .1, hold: .8 }));
 export const chime = () => [784, 988, 1175].forEach((f, i) => tone(f, i * .14, .7, { type: 'triangle', g: .16 }));
 export const beep = () => tone(880, 0, .35, { g: .2, hold: .8 });

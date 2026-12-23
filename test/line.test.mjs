@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { here, startPBX } from './asterisk/asterisk.mjs';
-import { addChild, answer, hangUp, hears, live, pair, press, ring, setUp, start, toneShare } from './family.mjs';
+import { addKid, answer, hangUp, hears, live, pair, press, ring, setUp, start, toneShare } from './family.mjs';
 
 const o = { skip: here ? false : 'needs the package asterisk' };
 let v, pbx, dad, june;
@@ -12,7 +12,7 @@ after(async () => { await v?.stop(); pbx?.stop(); });
 
 test('the Helm says what is wrong with a line, and when it is ready', o, async () => {
   dad = await setUp(v);
-  await addChild(dad, 'June', 'cat');
+  await addKid(dad, 'June');
   june = await pair(v, dad, 'June', { only: 'tls' }); // she is far away: only the relay on the website’s own port reaches her
   await dad.goto(v.url + '#helm/home');
   await press(dad, 'Connect a line');
