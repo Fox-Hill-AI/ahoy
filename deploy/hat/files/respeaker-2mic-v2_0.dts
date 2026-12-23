@@ -7,8 +7,8 @@
  * bbear <bbear953308023@gmail.com>
  * MIT License
  *
- * respeaker-2mic-v2_0.dtbo is made from it, without -@: with that, the Raspberry Pi's own label "slave_overlay"
- * is missing on the Raspberry Pi 3 and the file is refused.
+ * respeaker-2mic-v2_0.dtbo is made from it, without -@. With -@ it also carries the label "slave_overlay", and
+ * fdtoverlay then refuses to put it into the description of a Raspberry Pi 3B.
  *   dtc -I dts -O dtb -o respeaker-2mic-v2_0.dtbo respeaker-2mic-v2_0.dts
  */
 /dts-v1/;

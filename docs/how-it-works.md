@@ -63,6 +63,12 @@ The [Ahoy Bridge](../deploy/bridge/README.md) runs `ahoy bridge`, the same progr
 any other. It speaks where an app would show words, and plays the tones an old phone expects. The adapter between box and
 telephone speaks SIP on a cable of its own, so nothing on your home network can reach it.
 
+A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
+one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. A speaker and microphones in
+the open need what a handset doesn't: `internal/hat` takes the speaker's sound out of what the microphones hear, so nobody
+hears their own echo. The microphones are on only while it rings, during a call, and for a check of the sound that somebody
+starts by holding the button before the telephone belongs to anybody.
+
 ## The parts
 
 | | |
@@ -76,5 +82,6 @@ telephone speaks SIP on a cable of its own, so nothing on your home network can 
 | `internal/sipua`, `internal/sipline` | SIP, and lines to other phone systems |
 | `internal/bridge`, `internal/media`, `line` | the client without a screen, and its sound |
 | `internal/ata`, `internal/light`, `deploy/bridge` | the box: the phone adapter, its light, its installation |
+| `internal/hat`, `deploy/hat` | the Raspberry Pi with a sound board on top |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

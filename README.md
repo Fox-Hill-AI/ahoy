@@ -31,6 +31,7 @@ Not for a family to rely on yet. This is what has been tried so far:
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
 | The client for old phones, with a simulated adapter | A real phone adapter, a real Raspberry Pi, a real old phone |
+| A Raspberry Pi with a 2-Mics Pi HAT, emulated, with a pretend sound card | The real board, its sound and its echo |
 | The Linux package, in a container | The Docker image, and home routers |
 
 If you try something from the right side, please [tell us how it went](CONTRIBUTING.md).
@@ -62,6 +63,7 @@ For other devices the server needs a secure address (https), because browsers do
 | A friend from another family | **Add to the crew**, then **A friend from another family**. A parent of theirs gets the link and says yes too |
 | Somebody with an ordinary phone | **Add to the crew**, then **A phone number**. Needs a [phone line](docs/lines.md) |
 | An old home phone | [Ahoy Bridge](deploy/bridge/README.md). Lift the handset and it reads out six numbers |
+| No old phone, but a Raspberry Pi and a sound board | [A 2-Mics Pi HAT](deploy/hat/README.md) with a button to call, answer and hang up |
 
 On an old phone the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
 any hour, and the star key plays messages.

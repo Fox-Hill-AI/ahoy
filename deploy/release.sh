@@ -26,5 +26,6 @@ done
 build windows amd64 "$work/ahoy.exe"
 (cd "$work" && rm -f "$out/ahoy_${version}_windows_amd64.zip" && zip -q -X "$out/ahoy_${version}_windows_amd64.zip" ahoy.exe LICENSE THIRD_PARTY.md)
 sh deploy/bridge/bundle.sh "$out"
+sh deploy/hat/bundle.sh "$out" "$version"
 (cd "$out" && rm -f SHA256SUMS && sha256sum ./* > SHA256SUMS)
 ls -l "$out"

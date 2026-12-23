@@ -133,6 +133,14 @@ func labelOf(id string) string {
 	return mac[6:8] + ":" + mac[8:10] + ":" + mac[10:]
 }
 
+// nameOf tells telephones apart in the Helm.
+func nameOf(id string) string {
+	if id == "hat" {
+		return "on the box"
+	}
+	return labelOf(id)
+}
+
 func stateOf(t bridge.Telephone) string {
 	switch {
 	case !t.Here:

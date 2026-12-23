@@ -480,7 +480,7 @@ func (b *box) owner() (h store.Home, ok bool) {
 // telephones looks after the family's old phones at one address and for one server.
 func (b *box) telephones(ctx context.Context, us netip.Prefix, at string) error {
 	own := at == localServer
-	conf := bridge.Config{Server: at, Dir: b.dir, Name: "Home phone", Label: labelOf, App: "Ahoy Box " + version, Log: b.log, Show: b.front.sign, Media: media.Config{Loopback: b.loopback}}
+	conf := bridge.Config{Server: at, Dir: b.dir, Name: "Home phone", Label: nameOf, App: "Ahoy Box " + version, Log: b.log, Show: b.front.sign, Media: media.Config{Loopback: b.loopback}}
 	if own {
 		conf.Secret, conf.Dial, conf.Welcome = b.secret, b.dialInside, b.greeting
 		conf.ICE = b.ways
