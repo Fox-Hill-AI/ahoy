@@ -1,20 +1,53 @@
 #!/bin/sh
 # Makes the memory card for an Ahoy box: one file that fits a Raspberry Pi 3B, 3B+, 4, 5 and Zero 2 W, and every family.
-# Usage: deploy/card/build.sh OUT
-# It needs Go, mke2fs (from e2fsprogs) and zip, and no special rights.
+# Usage: deploy/card/build.sh VERSION OUT, for example deploy/card/build.sh 0.2.0 /tmp/card
+# It needs Go, mke2fs and e2fsck (from e2fsprogs) and zip, and no special rights.
+# For a card that can get updates, set AHOY_UPDATES to the web address of the signed list and AHOY_UPDATE_KEY to the public
+# key of whoever makes releases, in base64.
 set -eu
+[ $# = 2 ] || { sed -n 3p "$0" >&2; exit 1; }
+version=$1 # an update has to know what it replaces, so it must be a plain number
+echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "the version has to look like 0.2.0" >&2; exit 1; }
 here=$(cd "$(dirname "$0")" && pwd)
-out=$(mkdir -p "$1" && cd "$1" && pwd)
+top=$(cd "$here/../.." && pwd)
+out=$(mkdir -p "$2" && cd "$2" && pwd)
+zip=$out/ahoy-box-$version.img.zip
+rm -f "$zip"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-size=1610612736 # 1.5 GB: writing it takes a few minutes, and 0.4 GB are left for the family's own data
+trap 'chmod -R u+w "$work"; rm -rf "$work"' EXIT
+trap 'exit 1' INT TERM HUP
+export TMPDIR="$work" TZ=UTC
+size=3758096384 # 3.5 GB: fits every card of 4 GB or more, and 2.4 GB are left for the family's own data
 img=$work/ahoy-box.img
 
-(cd "$here/ahoy/builddir" && CGO_ENABLED=0 go build -o "$work/gok" github.com/gokrazy/tools/cmd/gok)
-"$work/gok" --parent_dir "$here" -i ahoy overwrite --full "$img" --target_storage_bytes $size >"$work/log" 2>&1 ||
+# We build a copy, in a folder with a short name: what gok writes on the card names the folder it worked in.
+cp -r "$here/ahoy" "$work/ahoy"
+ln -s "$top" "$work/src"
+flags="-s -w -X main.version=$version"
+if [ -n "${AHOY_UPDATES:-}${AHOY_UPDATE_KEY:-}" ]; then
+	[ "$(printf %s "${AHOY_UPDATE_KEY:-}" | base64 -d | wc -c)" = 32 ] || { echo "AHOY_UPDATE_KEY isn't a public key" >&2; exit 1; }
+	echo "${AHOY_UPDATES:-}" | grep -Eq '^https?://[A-Za-z0-9./_~%:-]+$' || { echo "AHOY_UPDATES isn't a web address" >&2; exit 1; }
+	flags="$flags -X main.updates=$AHOY_UPDATES -X main.updateKey=$AHOY_UPDATE_KEY"
+fi
+sed -i "s|-s -w|$flags|" "$work/ahoy/config.json"
+[ "$(grep -c "main.version=$version" "$work/ahoy/config.json")" = 2 ] # Ahoy and the keeper
+cd "$work/ahoy/builddir"
+go mod edit -replace github.com/Fox-Hill-AI/ahoy=../../src
+# gok would copy the list of certificate authorities from the computer that builds, and with it those of a company or of a
+# virus scanner. Without the places to look for it, it takes Mozilla's, in the version that go.mod names.
+tools=$(go list -f '{{.Dir}}' github.com/gokrazy/tools/internal/packer)
+cp -r "${tools%/internal/packer}" "$work/tools"
+chmod -R u+w "$work/tools"
+printf 'package packer\n\nvar certFiles []string\n' >"$work/tools/internal/packer/cacerts_linux.go"
+go mod edit -replace github.com/gokrazy/tools=../../tools
+CGO_ENABLED=0 go build -o "$work/gok" github.com/gokrazy/tools/cmd/gok
+cd "$work"
+GOFLAGS=-trimpath ./gok --parent_dir . -i ahoy overwrite --full "$img" --target_storage_bytes $size >"$work/log" 2>&1 ||
 	{ cat "$work/log" >&2; exit 1; }
+grep -q 'x509roots/fallback' "$work/log" || { cat "$work/log" >&2; echo "the card has the certificate list of this computer" >&2; exit 1; }
 
-# The fourth part of the card keeps what must survive an update. Formatted here, the first start needs no extra step.
+# The fourth part of the card keeps the family's data. Formatted here, the first start needs no extra step. A newer Ahoy
+# leaves it alone, but writing this image again erases it.
 # Its place is in the card's own table: 128 bytes for each part from byte 1024 on, or 16 bytes from byte 446 on.
 word() { od -An -tu4 -j "$1" -N 4 "$img" | tr -d ' '; }
 if [ "$(dd if="$img" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ]; then
@@ -23,10 +56,14 @@ if [ "$(dd if="$img" bs=1 skip=512 count=8 2>/dev/null)" = "EFI PART" ]; then
 else
 	first=$(word $((446 + 3 * 16 + 8))) sectors=$(word $((446 + 3 * 16 + 12)))
 fi
-[ "$first" -gt 2048 ] && [ $(((first + sectors) * 512)) -le $size ]
+if [ "$first" -le 2048 ] || [ $(((first + sectors) * 512)) -gt $size ]; then
+	echo "the card has a layout we don't know: its fourth part starts at $first and has $sectors sectors" >&2
+	exit 1
+fi
 mke2fs -q -F -t ext4 -m 0 -L ahoy -E "offset=$((first * 512)),lazy_itable_init=0,lazy_journal_init=0" "$img" $((sectors / 2))k
+e2fsck -fn "$img?offset=$((first * 512))" >"$work/log" 2>&1 || { cat "$work/log" >&2; exit 1; }
 
-rm -f "$out/ahoy-box.img.zip"
-(cd "$work" && zip -q -X "$out/ahoy-box.img.zip" ahoy-box.img)
-ls -l "$out/ahoy-box.img.zip"
-(cd "$out" && sha256sum ahoy-box.img.zip)
+(cd "$work" && zip -q -X "$zip" ahoy-box.img)
+ls -l "$zip"
+(cd "$out" && sha256sum "${zip##*/}")
+echo "For our own boxes only. Before anybody else may have it, it needs the licenses: see deploy/card/README.md."

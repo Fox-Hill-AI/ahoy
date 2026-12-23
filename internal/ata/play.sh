@@ -31,5 +31,5 @@ ip -n $home route add default via 192.168.77.1 # the router, which never answers
 ip -n $away route add 224.0.0.0/4 dev eth0
 ip netns exec $home "$@" <&3 &
 pid=$!
-sleep 10
+sleep "${AHOY_WAIT:-10}" # a whole box in an emulator needs longer
 AHOY_ADAPTER=192.168.77.44 AHOY_SHY=$shy ip netns exec $away "$work/adapter" -test.run PlayAdapter -test.v
