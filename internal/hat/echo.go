@@ -25,18 +25,20 @@ type echo struct {
 	near  [bins]float64        // loudness of everything that isn't echo
 	last  [block]float64       // of the far sound
 
-	rest, sure [wide]float64 // the newest two blocks after the first step, and the echo that was subtracted
-	tail       [block]float64
-	left       [bins]float64         // how much of the echo the first step leaves over
-	spill      [levels][bins]float64 // how much of all echo turns up here, because a small speaker adds sounds of its own, more when it is loud
-	loud       [bins]float64         // smoothed: what is left
-	echoes     [bins]float64         // smoothed: the echo that was subtracted
-	gain       [bins]float64
-	hiss       [bins]float64 // loudness of the room when nobody speaks
-	low, next  [bins]float64
-	blocks     int
-	voice      bool // the newest block is mostly somebody in the room
-	rnd        *rand.Rand
+	before, after float64       // smoothed: how loud it is before and after subtracting
+	good          bool          // subtracting has helped a lot
+	rest, sure    [wide]float64 // the newest two blocks after the first step, and the echo that was subtracted
+	tail          [block]float64
+	left          [bins]float64         // how much of the echo the first step leaves over
+	spill         [levels][bins]float64 // how much of all echo turns up here, because a small speaker adds sounds of its own, more when it is loud
+	loud          [bins]float64         // smoothed: what is left
+	echoes        [bins]float64         // smoothed: the echo that was subtracted
+	gain          [bins]float64
+	hiss          [bins]float64 // loudness of the room when nobody speaks
+	low, next     [bins]float64
+	blocks        int
+	voice         bool // the newest block is mostly somebody in the room
+	rnd           *rand.Rand
 }
 
 const (
@@ -55,19 +57,26 @@ var window = func() (w [wide]float64) { // its square adds up to one over half i
 
 func newEcho() *echo {
 	e := &echo{rnd: rand.New(rand.NewPCG(1, 2))}
+	for k := range bins {
+		e.gain[k], e.low[k], e.next[k] = 1, math.Inf(1), math.Inf(1)
+	}
+	e.unsure()
+	return e
+}
+
+// unsure makes it learn as fast as it can.
+func (e *echo) unsure() {
 	for i := range e.doubt {
 		for k := range bins {
 			e.doubt[i][k] = 1
 		}
 	}
 	for k := range bins {
-		e.left[k], e.gain[k] = most, 1
+		e.left[k] = most
 		for l := range e.spill {
 			e.spill[l][k] = most / bins
 		}
-		e.low[k], e.next[k] = math.Inf(1), math.Inf(1)
 	}
-	return e
 }
 
 // clean takes one block from the microphones, and what the speaker played at the
@@ -100,6 +109,21 @@ func (e *echo) clean(mic, played *[block]float64) (out [block]float64) {
 		other[block+i] = mic[i] - echo[block+i]
 		e.rest[block+i], e.sure[block+i] = other[block+i], echo[block+i]
 	}
+	for i := range block {
+		e.before += .0003 * (mic[i]*mic[i] - e.before)
+		e.after += .0003 * (other[block+i]*other[block+i] - e.after)
+	}
+	switch {
+	case e.after < .1*e.before:
+		e.good = true
+	case e.good && e.after > 1.3*e.before:
+		// It helped, and now it makes things worse. Somebody has moved the box. To learn the
+		// room from nothing is faster than to correct a wrong picture of it.
+		e.good, e.path = false, [parts]spectrum{}
+		e.unsure()
+		copy(e.rest[block:], mic[:])
+		copy(other[block:], mic[:])
+	}
 	e.learn(toSpectrum(&other))
 	return e.soften()
 }
@@ -122,7 +146,9 @@ func (e *echo) learn(rest spectrum) {
 		for k := range bins {
 			g := doubt[k] / all[k]
 			step[k] = complex(g, 0) * cmplx.Conj(far[k]) * rest[k]
-			doubt[k] = keep*keep*(1-.5*g*pow[k])*doubt[k] + (1-keep*keep)*power(path[k])
+			// By the book it would be .5. But a short sound teaches less than its loudness
+			// promises, and with too little doubt left the rest would never be learned.
+			doubt[k] = keep*keep*(1-.25*g*pow[k])*doubt[k] + (1-keep*keep)*power(path[k])
 		}
 		s := toSound(&step) // only the first half belongs to this part of the room
 		clear(s[block:])

@@ -17,6 +17,7 @@ package hat
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -58,10 +59,12 @@ const (
 // the pace: every Swap takes as long as a block of sound.
 type card interface {
 	// Swap hands over the next block to play. It gives back what the microphones
-	// heard, and what the speaker was playing at that moment.
+	// heard, and what the speaker was playing at that moment. After errHole it goes on.
 	Swap(play *[block]float64) (heard, played [block]float64, err error)
 	Close() error
 }
+
+var errHole = errors.New("a hole in the sound")
 
 // New prepares the board.
 func New(cfg Config) *Hat {
@@ -440,6 +443,12 @@ func (p *phone) sound() { // hold mu
 				return
 			}
 			heard, played, err := c.Swap(&out)
+			if errors.Is(err, errHole) {
+				if voice != nil {
+					voice.echo = newEcho() // the delay may be another one now
+				}
+				continue
+			}
 			if err != nil {
 				p.off()
 				p.log.Error("the sound of the board has stopped", "error", err)

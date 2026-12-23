@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
@@ -152,6 +153,7 @@ type pcm struct {
 	waiting  [][block]float64 // was written and not played yet
 	log      *slog.Logger
 	broke    int // times in a row
+	last     time.Time
 }
 
 // openCard opens a sound card for both directions. An empty name finds the board.
@@ -234,12 +236,16 @@ func (c *pcm) Swap(play *[block]float64) (heard, played [block]float64, err erro
 		if c.broke++; c.broke > 5 || errors.Is(err, syscall.ENODEV) {
 			return heard, played, err
 		}
-		c.log.Debug("a hole in the sound", "error", err)
+		c.log.Debug(errHole.Error(), "why", err, "since", time.Since(c.last).Round(time.Millisecond))
+		c.last = time.Now()
 		_ = c.out.do(drop)
 		_ = c.in.do(drop)
-		return heard, played, c.begin()
+		if err := c.begin(); err != nil {
+			return heard, played, err
+		}
+		return heard, played, errHole
 	}
-	c.broke = 0
+	c.broke, c.last = 0, time.Now()
 	c.down.down(c.in.buf, &heard)
 	played = c.waiting[0]
 	copy(c.waiting, c.waiting[1:])
@@ -286,6 +292,7 @@ func setMixer(path string, s settings, log *slog.Logger) {
 		return
 	}
 	defer f.Close()
+	var missing []string
 	loud := 118 + 2*s.speaker()
 	for _, c := range []struct {
 		name  string
@@ -308,7 +315,10 @@ func setMixer(path string, s settings, log *slog.Logger) {
 		v := elemValue{id: elemID{kind: 2}, value: [128]int{c.value, c.value}}
 		copy(v.id.name[:], c.name)
 		if err := ioctl(f, iowr('U', 0x13, unsafe.Sizeof(v)), unsafe.Pointer(&v)); err != nil {
-			log.Debug("the sound chip has no such setting", "name", c.name, "error", err)
+			missing = append(missing, c.name)
 		}
+	}
+	if missing != nil {
+		log.Debug("the sound chip has no such settings", "names", missing)
 	}
 }

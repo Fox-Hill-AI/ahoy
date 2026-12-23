@@ -145,6 +145,42 @@ func alike(want, got []float64) (float64, float64) {
 	return db(math.Abs(k)*loudness(want)) - db(loudness(rest)), db(math.Abs(k))
 }
 
+// A short beep now and then teaches little about the room. It must go away all the
+// same, however long it takes to come back.
+func TestBeeps(t *testing.T) {
+	for _, delay := range []int{100, 450, 800, 1200} {
+		for _, loud := range []float64{.1, .5} {
+			far := make([]float64, 10*8000)
+			for i := range far {
+				if i%4000 < 160 {
+					far[i] = loud * float64(1-i%4000/10%2*2)
+				}
+			}
+			mic := noise(len(far))
+			for i := range mic {
+				mic[i] *= .00005
+				if i >= delay+72 {
+					mic[i] += .3*far[i-delay] + .1*far[i-delay-72]
+				}
+			}
+			m := newMouth()
+			var out []float64
+			for i := 0; i+block <= len(mic); i += block {
+				var a, b [block]float64
+				copy(a[:], mic[i:])
+				copy(b[:], far[i:])
+				a = m.echo.clean(&a, &b)
+				m.level.set(&a, m.echo.voice)
+				out = append(out, a[:]...)
+			}
+			before, after := db(loudness(mic[24000:])), db(loudness(out[24000:]))
+			if before-after < 15 {
+				t.Errorf("beeps of %.1f that come back after %d ms: from %.0f to only %.0f dB", loud, delay/8, before, after)
+			}
+		}
+	}
+}
+
 func noise(n int) []float64 {
 	r := rand.New(rand.NewPCG(5, 5))
 	x := make([]float64, n)
@@ -152,6 +188,29 @@ func noise(n int) []float64 {
 		x[i] = r.NormFloat64()
 	}
 	return x
+}
+
+// Somebody moves the box in the middle of a sentence.
+func TestMoved(t *testing.T) {
+	far := speech(.1, append(farWords, farWords...)...)
+	a, b := through(far, room(3, .35), 1.5), through(far, room(8, .5), 1.5)
+	r, at := noise(len(far)), len(far)/2
+	mic := make([]float64, len(far))
+	for i := range mic {
+		if mic[i] = a[i]; i > at {
+			mic[i] = b[i]
+		}
+		mic[i] += r[i] * .0006
+	}
+	out := runEcho(newEcho(), mic, far)
+	for s := range 8 {
+		x, y := at+s*4000, at+s*4000+4000
+		gone := db(loudness(mic[x:y])) - db(loudness(out[x:y]))
+		t.Logf("%.1f seconds after it moved the echo is weaker by %.1f dB", float64(s)/2, gone)
+		if s >= 4 && gone < 24 {
+			t.Error("that is too little")
+		}
+	}
 }
 
 // With headphones there is no echo to take away. While both speak, the voice in the
