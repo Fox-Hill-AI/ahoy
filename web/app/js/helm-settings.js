@@ -13,7 +13,7 @@ export function settings() {
   const s = state.helm, patch = (x, done) => act(api('PATCH', 'home', x), done), name = h('input', { type: 'text', maxlength: 30, value: s.home.name });
   const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [s.home.tz];
   return frame('helm/home', 'Settings', h('div.grid',
-    card('Grown-ups at the Helm', h('p', 'Captains. Each of them can change everything.'),
+    card('Grown-ups at the Helm', h('p', 'Captains. Each of them can change everything for the kids. Nobody can remove a captain who was here before them.'),
       h('div.items', captains().map(p => row(flag(p.flag), p.name, isMe(p) ? 'You' : p.devices.some(d => d.push || d.online) ? 'Hears Help' : 'Can’t hear Help while Ahoy is closed', null, () => go('helm/p/' + p.id)))),
       h('button.btn.q.wide', { onclick: () => invite('captain') }, icon('user-plus'), 'Add a grown-up')),
     guests().length > 0 && card('Grandparents and other guests', h('p', 'They can call the kids you invited them for, and nobody else.'), h('div.items', guests().map(p => row(flag(p.flag), p.name, `Can reach ${names(p.crew.map(c => c.name)) || 'nobody'}`, null, () => go('helm/p/' + p.id))))),

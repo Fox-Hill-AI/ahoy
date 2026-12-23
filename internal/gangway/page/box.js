@@ -172,7 +172,7 @@ const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box conne
 
 const lost = () => s.lost === 'done'
   ? page(0, 'Welcome back', h('p.sub', 'Open this on your new phone within an hour. It works once, and makes that phone yours.'), h('a.btn.wide', { href: s.link }, 'Open it on this phone'), h('section.card', h('p', 'Or point the other phone’s camera here.'), qr(s.link, 'Code that signs you in')), h('p.fine', 'Lost phones can still get in until you take them out: in the Helm, open your own page and remove them there.'))
-  : page(0, 'Show that it’s you', h('p.sub', 'Sign in at Tailscale with the account this box belongs to. Then a link for your new phone comes up here. If you had four digits on the Helm, they go.'), s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'), h('p.fine', 'That way nobody else at home can become the captain. The phones that are still signed in as a captain hear about this.'));
+  : page(0, 'Show that it’s you', h('p.sub', 'Sign in at Tailscale with the account this box belongs to. Then a link for your new phone comes up here. If the Helm had four digits, they’re turned off then.'), s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'), h('p.fine', 'That way nobody else at home can become the captain. The phones that are still signed in as a captain hear about this.'));
 
 /* ---------- drawing ---------- */
 

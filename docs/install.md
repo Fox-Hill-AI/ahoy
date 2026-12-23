@@ -189,7 +189,7 @@ Then, in the Helm:
 1. **Add a kid.** They start with sensible hours for a school week. Change them on their page with **Change hours**.
 2. **Set up a phone** on their page. Open the link on the new phone, or point its camera at the picture.
 3. On the new phone, pick a flag, and let it use the microphone.
-4. **Add somebody** to the crew. Nobody can call until you do this.
+4. **Add somebody** to the crew. The family is in it from the start, and nobody else can call until you do this.
 5. **Add a grown-up** under **Settings**, or keep a phone of your own as a spare. A captain without any phone needs the server to get back in.
 
 To make an old phone or tablet a kid's phone, open the address in Chrome and choose **Add to Home screen** from its menu.
@@ -202,7 +202,8 @@ tells the kid to use another phone.
 
 **Back up a box.** In the Helm under **Settings**, press **Save a copy**. The file is locked with a password you choose, and holds
 the family's data, the settings of the box and its address at Tailscale. To bring it back, open the page of a box without a family and
-press **I have a copy from my old box**. Switch the old box off first: two boxes can't share an address. The file is an ordinary
+press **I have a copy from my old box**. Switch the old box off first: two boxes can't share an address. Everything is as it was on the day of the copy, so look over the
+phones and people afterward. The file is an ordinary
 [age](https://age-encryption.org) file with a tar archive in it, so you can also open it by hand: `age -d copy.ahoy | tar xz`.
 
 **Back up a server.** It can keep running:
@@ -219,7 +220,7 @@ it belong to the user `ahoy`, and start again.
 read it afterward, so back up first.
 
 **Every captain's phone is gone?** On a box, open its page at home and press **I've lost all my phones**. On a server, this prints a
-link that signs a captain in again:
+link that signs a captain in again. Both also take the four digits off the Helm:
 
 ```sh
 sudo ahoy link
