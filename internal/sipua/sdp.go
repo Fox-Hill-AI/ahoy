@@ -105,7 +105,7 @@ func ParseSDP(body []byte) (SDP, error) {
 				continue
 			}
 			port, _ := strconv.Atoi(strings.Split(f[1], "/")[0])
-			if f[0] == "audio" && s.Port == 0 && port != 0 && strings.HasPrefix(f[2], "RTP/") {
+			if f[0] == "audio" && s.Port == 0 && port > 0 && port < 1<<16 && strings.HasPrefix(f[2], "RTP/") {
 				inAudio, s.audioIndex = true, section
 				s.Port, s.Proto = port, f[2]
 				for _, x := range f[3:] {
@@ -162,11 +162,11 @@ func ParseSDP(body []byte) (SDP, error) {
 		switch name := names[n]; {
 		case n == int(PCMU) || n == int(PCMA):
 			s.Codecs = append(s.Codecs, uint8(n))
-		case name == "telephone-event/8000" && s.DTMF < 0:
+		case name == "telephone-event/8000" && s.DTMF < 0 && n >= 0 && n < 128:
 			s.DTMF = n
 		}
 	}
-	if s.Port == 0 || net.ParseIP(s.IP) == nil || len(s.Codecs) == 0 {
+	if ip := net.ParseIP(s.IP); s.Port == 0 || ip == nil || ip.IsMulticast() || ip.Equal(net.IPv4bcast) || len(s.Codecs) == 0 {
 		return s, errNoAudio
 	}
 	if s.IP == "0.0.0.0" { // RFC 2543 style hold, still sent by old PBXs

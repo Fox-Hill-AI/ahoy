@@ -141,4 +141,16 @@ type ServerStatus struct {
 	URL     string `json:"url"`
 	Secure  bool   `json:"secure"` // reached over HTTPS, which browsers need for the microphone
 	Relay   bool   `json:"relay"`  // can carry calls that cannot connect directly
+	// Owner is true for the home that set up this server. Only that home can
+	// connect phone lines, because a line opens connections from its network.
+	Owner bool `json:"owner"`
+	// Others are the other families on this server, for the owner only.
+	Others []Neighbor `json:"others,omitempty"`
+}
+
+// Neighbor is another family on the same server.
+type Neighbor struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	People int    `json:"people"`
 }

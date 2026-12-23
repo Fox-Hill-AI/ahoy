@@ -125,7 +125,7 @@ func (e *Endpoint) dial(ctx context.Context, a *Account, uri sip.Uri, o DialOpti
 	if dest == "" && a.Domain != "" {
 		dest = a.Server
 	}
-	c.d = dialog{callID: sip.GenerateTagN(24), localTag: sip.GenerateTagN(12), local: local, remote: remote,
+	c.d = dialog{callID: sip.GenerateTagN(24), localTag: e.tag(), local: local, remote: remote,
 		localName: a.Display, localSeq: 0, target: uri, transport: a.transport(), dest: dest}
 	e.put(c)
 	if err := c.invite(ctx, a, o); err != nil {
@@ -237,6 +237,9 @@ func (c *Call) inviteTx(ctx context.Context, r *sip.Request, seq uint32, o DialO
 			}
 			return nil, &CallError{408, "no answer from server"}
 		case res := <-tx.Responses():
+			if !complete(res) {
+				continue
+			}
 			if res.IsProvisional() {
 				provisional = true
 				if cancelled && !cancelSent {
@@ -349,7 +352,7 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 	if e.cfg.Admit != nil && !e.cfg.Admit(r, tx) {
 		return // Admit has answered (401, 404, ...)
 	}
-	if r.Contact() == nil || r.From() == nil {
+	if r.Contact() == nil {
 		reply(400, "Bad Request")
 		return
 	}
@@ -365,6 +368,10 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 			return
 		}
 		offer = &s
+	}
+	if e.busy() {
+		reply(486, "Busy Here")
+		return
 	}
 	m, err := NewMedia(e.ip, e.cfg.AdvertiseIP, e.cfg.RTPMin, e.cfg.RTPMax, false)
 	if err != nil {
@@ -385,7 +392,7 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 		c.contact.UriParams = sip.NewParams()
 		c.contact.UriParams.Add("transport", t)
 	}
-	c.d = dialog{callID: r.CallID().Value(), localTag: sip.GenerateTagN(12), remoteTag: rtag, local: local,
+	c.d = dialog{callID: r.CallID().Value(), localTag: e.tag(), remoteTag: rtag, local: local,
 		remote: from.Address, localName: r.To().DisplayName, localSeq: uint32(time.Now().Unix() & 0xffff),
 		remoteSeq: r.CSeq().SeqNo, target: *r.Contact().Address.Clone(), routes: routeSet(r, false),
 		transport: r.Transport(), dest: r.Source()}

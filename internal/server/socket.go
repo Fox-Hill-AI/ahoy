@@ -45,7 +45,10 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request, d store.Device, 
 		default:
 		}
 	}
-	s.attach(p)
+	if !s.attach(p) {
+		_ = c.Close(websocket.StatusPolicyViolation, "too many connections")
+		return
+	}
 	defer s.detach(p)
 	s.seen(d.ID, "")
 

@@ -147,7 +147,8 @@ type line struct {
 	mu             sync.Mutex
 	ep             *sipua.Endpoint
 	acct           *sipua.Account
-	note           string // something a captain should know although the line works
+	note           string   // something a captain should know although the line works
+	from           []string // the provider's addresses, for a line without registration
 	state, problem string
 }
 
@@ -222,11 +223,16 @@ func (l *line) serve(ctx context.Context, ip string) error {
 	cfg.Admit = func(r *sip.Request, tx sip.ServerTransaction) bool {
 		// Only a phone system that has our registration knows this address. The
 		// programs that try every number on the internet don't, and learn nothing.
-		if l.register && acct.Matches(r) || !l.register && l.isServer(ctx, r.Source()) {
+		host, _, _ := net.SplitHostPort(r.Source())
+		if l.register && acct.Matches(r) || !l.register && l.isServer(host) {
 			return true
 		}
 		_ = tx.Respond(sip.NewResponseFromRequest(r, 404, "Not Found", nil))
 		return false
+	}
+	if !l.register {
+		l.lookUp(ctx)
+		cfg.Known = l.isServer
 	}
 	note := ""
 	var ep *sipua.Endpoint
@@ -290,6 +296,7 @@ func (l *line) serve(ctx context.Context, ip string) error {
 // ping watches a provider that wants no registration.
 func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account) {
 	for {
+		l.lookUp(ctx)
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		_, err := ep.Ping(c, acct)
 		cancel()
@@ -309,16 +316,22 @@ func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account
 	}
 }
 
-// isServer says whether a request really came from the provider's address.
-func (l *line) isServer(ctx context.Context, source string) bool {
-	from, _, err := net.SplitHostPort(source)
-	if err != nil {
-		return false
-	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+// lookUp finds the provider's addresses. When that fails, the old ones stay.
+func (l *line) lookUp(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	all, _ := net.DefaultResolver.LookupHost(ctx, l.host())
-	return slices.Contains(all, from)
+	if all, err := net.DefaultResolver.LookupHost(ctx, l.host()); err == nil {
+		l.mu.Lock()
+		l.from = all
+		l.mu.Unlock()
+	}
+}
+
+// isServer says whether something came from the provider's address.
+func (l *line) isServer(host string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Contains(l.from, host)
 }
 
 // words explains why signing in failed, so that a captain knows what to change.

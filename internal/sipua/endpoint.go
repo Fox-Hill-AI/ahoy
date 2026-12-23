@@ -35,6 +35,10 @@ type Config struct {
 	OnCall func(*Call)
 	// Admit decides whether an INVITE from this source may ring at all.
 	Admit func(req *sip.Request, tx sip.ServerTransaction) bool
+	// Known says whether a provider sends calls from this address without knowing
+	// anything we gave out. It is asked for every packet, so it must be quick. Nil
+	// means nobody does.
+	Known func(host string) bool
 }
 
 type Endpoint struct {
@@ -45,11 +49,18 @@ type Endpoint struct {
 	ip     string
 	port   int
 	laddr  sip.Addr
+	secret []byte // see gate.go
 	cancel context.CancelFunc
 
 	mu    sync.Mutex
 	calls map[string]*Call // Call-ID + "|" + our tag
 }
+
+// The library would write whole messages into the log, with the numbers people
+// call. What a captain needs to know comes from us.
+func init() { sip.SetDefaultLogger(slog.New(slog.DiscardHandler)) }
+
+const maxCalls = 30 // at a time, over one line
 
 const allow = "INVITE, ACK, CANCEL, BYE, OPTIONS, UPDATE, INFO, NOTIFY"
 
@@ -98,7 +109,10 @@ func NewEndpoint(cfg Config) (*Endpoint, error) {
 			return nil, err
 		}
 	}
+	e := &Endpoint{cfg: cfg, ip: host, port: port, calls: map[string]*Call{}, secret: []byte(strings.ToLower(rand.Text()[:16])),
+		laddr: sip.Addr{IP: net.ParseIP(host), Port: port, Hostname: host}}
 	opts := []sipgo.UserAgentOption{sipgo.WithUserAgent(cfg.Name), sipgo.WithUserAgentHostname(host),
+		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerReadFilter(e.filter)),
 		sipgo.WithUserAgentTransactionLayerOptions(sip.WithTransactionLayerTerminateOnConnClose())}
 	if cfg.TLS != nil {
 		opts = append(opts, sipgo.WithUserAgenTLSConfig(cfg.TLS))
@@ -107,54 +121,60 @@ func NewEndpoint(cfg Config) (*Endpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Endpoint{cfg: cfg, ua: ua, ip: host, port: port, calls: map[string]*Call{},
-		laddr: sip.Addr{IP: net.ParseIP(host), Port: port, Hostname: host}}
+	e.ua = ua
 	if e.srv, err = sipgo.NewServer(ua, sipgo.WithServerLogger(cfg.Log)); err != nil {
 		return nil, err
 	}
 	if e.cli, err = sipgo.NewClient(ua, sipgo.WithClientHostname(host), sipgo.WithClientLogger(cfg.Log)); err != nil {
 		return nil, err
 	}
-	e.srv.OnInvite(e.onInvite)
-	e.srv.OnAck(func(r *sip.Request, _ sip.ServerTransaction) {
+	whole := func(f sipgo.RequestHandler) sipgo.RequestHandler {
+		return func(r *sip.Request, tx sip.ServerTransaction) {
+			if complete(r) && r.From() != nil {
+				f(r, tx)
+			}
+		}
+	}
+	e.srv.OnInvite(whole(e.onInvite))
+	e.srv.OnAck(whole(func(r *sip.Request, _ sip.ServerTransaction) {
 		if c := e.find(r); c != nil {
 			c.onAck(r)
 		}
-	})
+	}))
 	inDialog := func(f func(*Call, *sip.Request, sip.ServerTransaction)) sipgo.RequestHandler {
-		return func(r *sip.Request, tx sip.ServerTransaction) {
+		return whole(func(r *sip.Request, tx sip.ServerTransaction) {
 			if c := e.find(r); c != nil {
 				f(c, r, tx)
 				return
 			}
 			tx.Respond(sip.NewResponseFromRequest(r, 481, "Call/Transaction Does Not Exist", nil))
-		}
+		})
 	}
 	e.srv.OnBye(inDialog((*Call).onBye))
 	e.srv.OnUpdate(inDialog((*Call).onUpdate))
 	e.srv.OnInfo(inDialog((*Call).onInfo))
-	e.srv.OnCancel(func(r *sip.Request, tx sip.ServerTransaction) { // sipgo handles the matching ones itself
+	e.srv.OnCancel(whole(func(r *sip.Request, tx sip.ServerTransaction) { // sipgo handles the matching ones itself
 		tx.Respond(sip.NewResponseFromRequest(r, 481, "Call/Transaction Does Not Exist", nil))
-	})
-	e.srv.OnOptions(func(r *sip.Request, tx sip.ServerTransaction) {
+	}))
+	e.srv.OnOptions(whole(func(r *sip.Request, tx sip.ServerTransaction) {
 		res := sip.NewResponseFromRequest(r, 200, "OK", nil)
 		res.AppendHeader(sip.NewHeader("Allow", allow))
 		res.AppendHeader(sip.NewHeader("Accept", "application/sdp"))
 		tx.Respond(res)
-	})
+	}))
 	// FreePBX and 3CX send voicemail NOTIFYs nobody asked for; answer 200 and drop.
-	e.srv.OnNotify(func(r *sip.Request, tx sip.ServerTransaction) {
+	e.srv.OnNotify(whole(func(r *sip.Request, tx sip.ServerTransaction) {
 		tx.Respond(sip.NewResponseFromRequest(r, 200, "OK", nil))
-	})
-	e.srv.OnNoRoute(func(r *sip.Request, tx sip.ServerTransaction) {
+	}))
+	e.srv.OnNoRoute(whole(func(r *sip.Request, tx sip.ServerTransaction) {
 		res := sip.NewResponseFromRequest(r, 405, "Method Not Allowed", nil)
 		res.AppendHeader(sip.NewHeader("Allow", allow))
 		tx.Respond(res)
-	})
+	}))
 	ctx, cancel := context.WithCancel(context.Background())
 	e.cancel = cancel
 	go e.srv.ServeUDP(pc)
-	go e.srv.ServeTCP(ln)
+	go e.srv.ServeTCP(&door{Listener: ln, e: e})
 	go func() { <-ctx.Done(); pc.Close(); ln.Close() }()
 	// ServeUDP has no "ready" signal. A request sent before it has stored the socket
 	// makes sipgo try to bind the same port again ("address already in use").
@@ -188,15 +208,26 @@ func (e *Endpoint) Close() {
 	e.ua.Close()
 }
 
+// complete says whether a message has the parts that every message must have. The
+// library passes on those that don't.
+func complete(m interface {
+	Via() *sip.ViaHeader
+	To() *sip.ToHeader
+	CallID() *sip.CallIDHeader
+	CSeq() *sip.CSeqHeader
+}) bool {
+	return m.Via() != nil && m.To() != nil && m.CallID() != nil && m.CSeq() != nil
+}
+
 func (e *Endpoint) find(r *sip.Request) *Call {
-	if r.CallID() == nil || r.To() == nil {
-		return nil
-	}
 	tag, _ := r.To().Params.Get("tag")
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.calls[r.CallID().Value()+"|"+tag]
 }
+
+// busy says that a phone system which went mad must not use up this computer.
+func (e *Endpoint) busy() bool { e.mu.Lock(); defer e.mu.Unlock(); return len(e.calls) >= maxCalls }
 
 func (e *Endpoint) put(c *Call) { e.mu.Lock(); e.calls[c.key()] = c; e.mu.Unlock() }
 func (e *Endpoint) drop(c *Call) {
@@ -213,7 +244,7 @@ func (e *Endpoint) prepare(_ *sipgo.Client, r *sip.Request) error {
 		via.Port = e.port
 		e.laddr.Copy(&r.Laddr) // one socket for everything: the PBX sees one source port
 	}
-	via.Params.Add("branch", sip.GenerateBranchN(16))
+	via.Params.Add("branch", sip.RFC3261BranchMagicCookie+e.tag())
 	via.Params.Add("rport", "")
 	r.PrependHeader(via)
 	if r.GetHeader("User-Agent") == nil {
@@ -225,7 +256,11 @@ func (e *Endpoint) prepare(_ *sipgo.Client, r *sip.Request) error {
 
 // roundTrip sends a non-INVITE request and waits for its final answer.
 func (e *Endpoint) roundTrip(ctx context.Context, r *sip.Request) (*sip.Response, error) {
-	return e.cli.Do(ctx, r, e.prepare)
+	res, err := e.cli.Do(ctx, r, e.prepare)
+	if err == nil && !complete(res) {
+		return nil, errOdd
+	}
+	return res, err
 }
 
 // Ping sends OPTIONS. Any answer, even 404 or 401, proves the path is alive. moved
@@ -315,8 +350,7 @@ func (a *Account) contact(e *Endpoint) sip.Uri {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.token == "" {
-		// an unguessable user part: SIP scanners on the internet never hit a real one
-		a.token = strings.ToLower(rand.Text()[:16])
+		a.token = e.tag()[:20]
 	}
 	if a.contactURI.Host == "" {
 		a.contactURI = sip.Uri{Scheme: "sip", Host: e.ip, Port: e.port}
@@ -362,4 +396,7 @@ func (a *Account) learn(res *sip.Response) bool {
 	return true
 }
 
-var errTimeout = errors.New("sip: no answer from server")
+var (
+	errTimeout = errors.New("sip: no answer from server")
+	errOdd     = errors.New("sip: the server sent half an answer")
+)

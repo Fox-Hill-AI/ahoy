@@ -31,6 +31,7 @@ type Leg struct {
 
 	mu    sync.Mutex // orders everything that changes pc
 	early []webrtc.ICECandidateInit
+	paths int // candidates the other phone named
 
 	outMu sync.Mutex
 	hold  bool // candidates wait until the description is on its way
@@ -174,10 +175,11 @@ func (l *Leg) Signal(s *protocol.SignalData) error {
 		if json.Unmarshal(s.ICE, &c) != nil || c.Candidate == "" {
 			return nil // no more candidates come
 		}
+		if l.paths++; l.paths > 100 {
+			return errors.New("too many addresses") // we would knock at each of them
+		}
 		if l.pc.RemoteDescription() == nil {
-			if len(l.early) < 100 {
-				l.early = append(l.early, c)
-			}
+			l.early = append(l.early, c)
 			return nil
 		}
 		return l.pc.AddICECandidate(c)

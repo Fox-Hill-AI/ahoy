@@ -36,7 +36,8 @@ type Media struct {
 	dir      string // our current direction
 	remote   *net.UDPAddr
 	sdpAddr  string
-	latched  bool // remote was confirmed by a received packet
+	latched  bool   // remote was confirmed by a received packet
+	named    net.IP // the address the other side told us
 	pt       uint8
 	dtmf     int
 	in, out  *srtp.Context
@@ -230,7 +231,7 @@ func (m *Media) applyRemote(r SDP) error {
 	addr := &net.UDPAddr{IP: net.ParseIP(r.IP), Port: r.Port}
 	// the same address again must not undo what we learned from real packets
 	if m.sdpAddr != addr.String() {
-		m.remote, m.latched, m.sdpAddr = addr, false, addr.String()
+		m.remote, m.named, m.latched, m.sdpAddr = addr, addr.IP, false, addr.String()
 	}
 	m.pt, m.dtmf = r.Codecs[0], r.DTMF
 	if slices.Contains(r.Codecs, PCMU) { // what browsers speak, so nothing has to be converted
@@ -274,8 +275,10 @@ func (m *Media) receive(b []byte, from *net.UDPAddr) {
 		return
 	}
 	// Symmetric RTP: the first valid packet decides where we send. After that only
-	// that source is accepted, so nobody can inject audio or steal the stream.
-	if m.latched && !(from.IP.Equal(m.remote.IP) && from.Port == m.remote.Port) {
+	// that source is accepted, so nobody can inject audio or steal the stream. If a
+	// stranger was first, the address the other side told us still wins.
+	real := from.IP.Equal(m.named) && !m.remote.IP.Equal(m.named)
+	if m.latched && !real && !(from.IP.Equal(m.remote.IP) && from.Port == m.remote.Port) {
 		m.mu.Unlock()
 		m.RxDropped.Add(1)
 		return
@@ -297,7 +300,7 @@ func (m *Media) receive(b []byte, from *net.UDPAddr) {
 		m.RxDropped.Add(1) // comfort noise (13) and unknown types end here
 		return
 	}
-	if !m.latched {
+	if !m.latched || real {
 		m.remote, m.latched = from, true
 	}
 	isDTMF := int(p.PayloadType) == m.dtmf

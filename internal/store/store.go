@@ -83,13 +83,19 @@ func (d *DB) Close() error { return d.sql.Close() }
 
 // Backup writes a complete copy to a new file.
 func (d *DB) Backup(ctx context.Context, path string) error {
-	if _, err := os.Stat(path); err == nil {
+	// An empty file that only this user can read, before anything is written to it.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("%s is already there", path)
-	}
-	if _, err := d.sql.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+	} else if err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	_ = f.Close()
+	if _, err := d.sql.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+		_ = os.Remove(path)
+		return err
+	}
+	return nil
 }
 
 // Do runs f in one transaction. If f fails, nothing it did is kept.

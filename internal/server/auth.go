@@ -117,8 +117,18 @@ func (l *limiter) spend(who string, n float64) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := time.Now()
-	if l.left == nil || len(l.left) > 5000 {
+	if l.left == nil {
 		l.left = map[string]*allowance{}
+	}
+	if len(l.left) > 5000 { // forget everybody who has all their tokens back
+		for k, a := range l.left {
+			if now.Sub(a.at) > most*time.Second {
+				delete(l.left, k)
+			}
+		}
+		if len(l.left) > 50_000 {
+			clear(l.left)
+		}
 	}
 	a := l.left[who]
 	if a == nil {
@@ -218,8 +228,11 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		if err := tx.Unset(setupKey); err != nil {
 			return err
 		}
-		_, err = s.newHome(tx, home, in.TZ, name, in.Flag, cleanName(in.Phone), r, key)
-		return err
+		p, err := s.newHome(tx, home, in.TZ, name, in.Flag, cleanName(in.Phone), r, key)
+		if err != nil {
+			return err
+		}
+		return tx.Set(store.OwnerKey, []byte(p.HomeID))
 	})
 	if err != nil {
 		if errors.Is(err, errSignedOut) {
@@ -263,6 +276,7 @@ func deviceName(given string, r *http.Request) string {
 // pairing is a new phone that waits for a captain. It lives in memory only.
 type pairing struct {
 	id, code, kind, name, app string
+	ip                        string
 	secret                    []byte // hash of what the new phone uses to pick up its key
 	expires                   time.Time
 	done                      chan struct{} // closed when a captain has said yes or no
@@ -285,11 +299,17 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 			delete(s.pairs, id)
 		}
 	}
-	if len(s.pairs) >= maxPairing {
+	ip, same := s.ip(r), 0
+	for _, p := range s.pairs {
+		if p.ip == ip {
+			same++
+		}
+	}
+	if len(s.pairs) >= maxPairing || same >= maxPairing/4 {
 		fail(w, http.StatusTooManyRequests, "busy", "Too many phones are waiting. Try again in a few minutes.")
 		return
 	}
-	p := &pairing{id: store.NewID(), kind: in.Kind, name: deviceName(cleanName(in.Name), r), app: clip(in.App, 40), secret: store.Hash(secret), expires: time.Now().Add(pairFor), done: make(chan struct{})}
+	p := &pairing{id: store.NewID(), ip: ip, kind: in.Kind, name: deviceName(cleanName(in.Name), r), app: clip(in.App, 40), secret: store.Hash(secret), expires: time.Now().Add(pairFor), done: make(chan struct{})}
 	for p.code == "" || s.byCode(p.code) != nil {
 		n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 		if err != nil {
@@ -352,14 +372,13 @@ func (s *Server) pairWait(w http.ResponseWriter, r *http.Request) {
 // pairLook shows a captain what stands behind a code before they say yes.
 func (s *Server) pairLook(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct{ Code string }
-	if !read(w, r, &in) || !s.gentle(w, r, 3) {
+	if !read(w, r, &in) || !s.patient(w, me, 4) {
 		return
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.byCode(onlyDigits(in.Code))
 	if p == nil {
-		s.limits.spend(me.ID, 6)
 		fail(w, http.StatusNotFound, "code", "No phone is showing that code. Check the numbers, or ask the phone for a new code.")
 		return
 	}
@@ -371,7 +390,9 @@ func (s *Server) pairDecide(w http.ResponseWriter, r *http.Request, _ store.Devi
 		Code, Person, Name string
 		No                 bool
 	}
-	if !read(w, r, &in) {
+	// Codes are short, and other families have captains on this server too: nobody
+	// may try them out one after the other.
+	if !read(w, r, &in) || !s.patient(w, me, 4) {
 		return
 	}
 	s.mu.Lock()
@@ -449,6 +470,9 @@ func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Devic
 	}
 	if !mine || (i.Name == "" && in.Kind != inviteDevice) {
 		fail(w, http.StatusBadRequest, "invite", "Say who the link is for.")
+		return
+	}
+	if in.Kind != inviteDevice && !s.room(w, me.HomeID) {
 		return
 	}
 	token := store.NewSecret()
@@ -573,6 +597,9 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 				if name == "" || home == "" || kid == "" {
 					return bad
 				}
+				if len(wd.Homes) >= maxHomes {
+					return told{http.StatusConflict, "full", "This server has no room for another family."}
+				}
 				if _, err := time.LoadLocation(in.TZ); err != nil || in.TZ == "" || in.TZ == "Local" {
 					in.TZ = wd.Homes[i.HomeID].TZ
 				}
@@ -590,7 +617,9 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 			} else {
 				key = "" // they are signed in already
 			}
-			return befriend(tx, wd.People[i.PersonID], child, false)
+			// Each family keeps the name it said yes to. If the other family renames
+			// its kid to "Dad", nobody here is fooled.
+			return introduce(tx, wd.People[i.PersonID], child, i.Name)
 		}
 		device.PersonID = person.ID
 		return tx.AddDevice(device, key)
@@ -598,6 +627,9 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, bad):
 		fail(w, http.StatusBadRequest, "name", "Please fill in every name.")
+		return
+	case errors.As(err, new(told)):
+		s.oops(w, err)
 		return
 	case err != nil:
 		s.badInvite(w, r, err)
@@ -610,25 +642,38 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 	reply(w, map[string]bool{"ok": true})
 }
 
-// befriend puts two people in each other's crews.
+// befriend puts two people of one home in each other's crews.
 func befriend(tx *store.Tx, a, b store.Person, always bool) error {
-	one := func(owner, other store.Person) error {
+	return connect(tx, a, b, "", "", always)
+}
+
+// introduce puts two friends from two families in each other's crews. name is
+// what a's family calls b.
+func introduce(tx *store.Tx, a, b store.Person, name string) error {
+	if name == "" {
+		name = b.Name
+	}
+	return connect(tx, a, b, name, a.Name, false)
+}
+
+func connect(tx *store.Tx, a, b store.Person, nameOfB, nameOfA string, always bool) error {
+	one := func(owner, other store.Person, name string) error {
 		if owner.ID == "" || other.ID == "" {
 			return store.ErrNotFound
 		}
 		if _, err := tx.ContactOf(owner.ID, other.ID); err == nil {
 			return nil
 		}
-		c := store.Contact{ID: store.NewID(), OwnerID: owner.ID, PersonID: other.ID, Grown: other.Grown, In: true, Out: true, Always: always && other.Grown}
+		c := store.Contact{ID: store.NewID(), OwnerID: owner.ID, PersonID: other.ID, Name: name, Grown: other.Grown, In: true, Out: true, Always: always && other.Grown}
 		if !other.Grown && !owner.Grown {
 			c.Max = 30
 		}
 		return tx.AddContact(c)
 	}
-	if err := one(a, b); err != nil {
+	if err := one(a, b, nameOfB); err != nil {
 		return err
 	}
-	return one(b, a)
+	return one(b, a, nameOfA)
 }
 
 // addPerson adds somebody to a home and introduces them to everybody there who

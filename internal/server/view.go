@@ -30,7 +30,7 @@ func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 	now := time.Now().In(w.Loc(me))
 	for i, c := range w.Crew[me.ID] {
 		p := w.Peer(c)
-		m := protocol.Mate{ID: c.ID, Name: p.Name, Flag: p.Flag, Grown: c.Grown, Via: p.Via, Here: here[c.PersonID]}
+		m := protocol.Mate{ID: c.ID, Name: p.Name, Flag: p.Flag, Grown: c.Grown, Via: p.Via, Here: here[c.PersonID] && knownBack(w, c)}
 		if i < 9 {
 			m.Key = i + 1
 		}
@@ -42,6 +42,13 @@ func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 		v.Crew = append(v.Crew, m)
 	}
 	return v
+}
+
+// knownBack says whether the other person still has this one in their crew. When
+// their family has taken its yes back, nobody here sees any more if they are around.
+func knownBack(w *store.World, c store.Contact) bool {
+	back, ok := w.Knows(c.PersonID, c.OwnerID)
+	return ok && (back.In || back.Out)
 }
 
 // here says who has a phone switched on.
@@ -117,7 +124,10 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	v := &protocol.Helm{
 		Home:   protocol.Home{ID: h.ID, Name: h.Name, TZ: h.TZ, KeepLog: h.KeepLog, KeepMessages: h.KeepMessages},
 		People: []protocol.Person{}, Live: []protocol.LiveCall{}, Log: []protocol.LogEntry{}, Invites: []protocol.Invite{}, Lines: []protocol.Line{},
-		Server: protocol.ServerStatus{Version: s.cfg.Version, URL: s.cfg.URL, Secure: len(s.cfg.URL) > 8 && s.cfg.URL[:8] == "https://", Relay: s.cfg.Relay},
+		Server: protocol.ServerStatus{Version: s.cfg.Version, URL: s.cfg.URL, Secure: len(s.cfg.URL) > 8 && s.cfg.URL[:8] == "https://", Relay: s.cfg.Relay, Owner: w.Owner == h.ID},
+	}
+	if v.Server.Owner {
+		v.Server.Others = neighbors(w)
 	}
 	var people []store.Person
 	var log []store.Call
@@ -194,6 +204,25 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	}
 	slices.SortFunc(v.Lines, func(a, b protocol.Line) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
 	return v
+}
+
+// neighbors lists the other families on the server, for the one that runs it.
+func neighbors(w *store.World) []protocol.Neighbor {
+	var list []protocol.Neighbor
+	for id, h := range w.Homes {
+		if id == w.Owner {
+			continue
+		}
+		n := protocol.Neighbor{ID: id, Name: h.Name}
+		for _, p := range w.People {
+			if p.HomeID == id {
+				n.People++
+			}
+		}
+		list = append(list, n)
+	}
+	slices.SortFunc(list, func(a, b protocol.Neighbor) int { return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID)) })
+	return list
 }
 
 func (s *Server) lineView(l store.Line) protocol.Line {

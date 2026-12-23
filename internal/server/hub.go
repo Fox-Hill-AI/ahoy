@@ -101,12 +101,22 @@ func (c *call) state() string {
 
 /* ---------- phones come and go ---------- */
 
-// attach adds a phone that has just connected.
-func (s *Server) attach(p *phone) {
+// attach adds a phone that has just connected, unless it is here too often already.
+func (s *Server) attach(p *phone) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	n := 0
+	for q := range s.phones {
+		if q.device.ID == p.device.ID {
+			n++
+		}
+	}
+	if n >= maxOpen {
+		return false
+	}
 	s.phones[p] = true
 	s.refreshSoon()
+	return true
 }
 
 // hello is a phone's first message. A phone that comes back with the same tab
@@ -289,13 +299,18 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 		s.dialHelp(p, m.Ref, me)
 		return
 	}
+	if !s.limits.spend("dial "+me.ID, 6) { // ten calls in a row, then one every six seconds
+		s.refuse(p, m.Ref, protocol.WhyBusy, "That’s a lot of calls. Wait a moment.", time.Time{})
+		return
+	}
+	digits := onlyDigits(m.To.Digits)
 	contact, found := w.Contact(me.ID, m.To.Contact)
-	if d := onlyDigits(m.To.Digits); d != "" {
-		contact, found = s.byDigits(me, d)
+	if digits != "" {
+		contact, found = s.byDigits(me, digits)
 	}
 	if !found {
 		d := rules.Decision{Reason: rules.NotInCrew}
-		s.logRefused(me, protocol.Peer{Name: cmp.Or(m.To.Digits, "Somebody"), Number: onlyDigits(m.To.Digits), Via: "number"}, "", string(rules.NotInCrew))
+		s.logRefused(me, protocol.Peer{Name: cmp.Or(digits, "Somebody"), Number: digits, Via: "number"}, "", string(rules.NotInCrew))
 		s.refuse(p, m.Ref, string(rules.NotInCrew), sayMine(d, "", now), time.Time{})
 		return
 	}
@@ -787,7 +802,7 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 			continue
 		}
 		contact, known := w.KnowsNumber(p.ID, number)
-		peer := protocol.Peer{Name: cmp.Or(clip(name, 40), number, "Somebody"), Number: number, Via: "number"}
+		peer := protocol.Peer{Name: cmp.Or(cleanName(name), number, "Somebody"), Number: number, Via: "number"}
 		ask := rules.Contact{}
 		if known {
 			peer, ask = w.Peer(contact), w.Ask(contact)

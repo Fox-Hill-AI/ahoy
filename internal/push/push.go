@@ -215,6 +215,9 @@ func (s *Sender) authorization(endpoint string, now time.Time) (string, error) {
 	sig := make([]byte, 64)
 	r.FillBytes(sig[:32])
 	sv.FillBytes(sig[32:])
+	if len(s.toks) > 100 { // there are only a handful of real push services
+		clear(s.toks)
+	}
 	t := token{"vapid t=" + msg + "." + b64.EncodeToString(sig) + ", k=" + s.pub, exp}
 	s.toks[aud] = t
 	return t.auth, nil

@@ -1,0 +1,122 @@
+package sipline
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
+)
+
+type ahoy struct{ numbers chan string }
+
+func (ahoy) LineChanged() {}
+func (a ahoy) FromLine(_, number, name string, _ func(protocol.Down)) (func(protocol.Up), error) {
+	a.numbers <- number + " " + name
+	return nil, errors.New(protocol.WhyBusy)
+}
+
+// provider answers every request with "200 OK" and keeps what else it hears.
+func provider(t *testing.T, at string) (net.PacketConn, chan string) {
+	t.Helper()
+	c, err := net.ListenPacket("udp4", at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+	answers := make(chan string, 20)
+	go func() {
+		b := make([]byte, 8192)
+		for {
+			n, from, err := c.ReadFrom(b)
+			if err != nil {
+				return
+			}
+			m := string(b[:n])
+			if strings.HasPrefix(m, "SIP/2.0") {
+				answers <- strings.SplitN(m, "\r\n", 2)[0]
+				continue
+			}
+			r := "SIP/2.0 200 OK\r\n"
+			for l := range strings.SplitSeq(m, "\r\n") {
+				for _, h := range []string{"Via:", "From:", "To:", "Call-ID:", "CSeq:", "Contact:"} {
+					if strings.HasPrefix(l, h) {
+						r += l + "\r\n"
+					}
+				}
+			}
+			_, _ = c.WriteTo([]byte(r+"Content-Length: 0\r\n\r\n"), from)
+		}
+	}()
+	return c, answers
+}
+
+func invite(t *testing.T, c net.PacketConn, to, id string) {
+	t.Helper()
+	sound := "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0\r\n"
+	at, err := net.ResolveUDPAddr("udp4", to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fmt.Fprintf(writer{c, at}, "INVITE sip:15055550100@%s SIP/2.0\r\nVia: SIP/2.0/UDP %s;branch=z9hG4bK%s\r\nFrom: \"Rose\" <sip:+15055550142@x>;tag=%[3]s\r\nTo: <sip:15055550100@x>\r\nCall-ID: %[3]s\r\nCSeq: 1 INVITE\r\nContact: <sip:%[2]s>\r\nContent-Type: application/sdp\r\nContent-Length: %[4]d\r\n\r\n%[5]s", to, c.LocalAddr(), id, len(sound), sound)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+type writer struct {
+	c  net.PacketConn
+	to net.Addr
+}
+
+func (w writer) Write(b []byte) (int, error) { return w.c.WriteTo(b, w.to) }
+
+func TestALineWithoutRegistration(t *testing.T) {
+	c, answers := provider(t, "127.0.0.1:0")
+	stranger, silence := provider(t, "127.0.0.2:0")
+	eng, err := media.NewEngine(media.Config{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	a := ahoy{make(chan string, 5)}
+	tr := New(Config{Server: a, Media: eng})
+	defer tr.Close()
+	tr.Lines([]store.Line{{ID: "l", Name: "Provider", Server: c.LocalAddr().String(), Transport: "udp", User: "15055550100"}})
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		s, why := tr.State("l")
+		if s == "ready" && why == "" {
+			break
+		}
+		if time.Now().After(end) {
+			t.Skipf("the line is %s: %s", s, why) // the usual port may be taken on this computer
+		}
+	}
+	invite(t, stranger, "127.0.0.1:5060", "s")
+	invite(t, c, "127.0.0.1:5060", "p")
+	select {
+	case n := <-a.numbers:
+		if n != "+15055550142 Rose" {
+			t.Errorf("got %q", n)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the provider's call didn't come in")
+	}
+	for { // 100 Trying comes first
+		if x := <-answers; strings.Contains(x, "486") {
+			break
+		}
+	}
+	select {
+	case n := <-a.numbers:
+		t.Errorf("a stranger rang: %s", n)
+	case x := <-silence:
+		t.Errorf("a stranger got an answer: %s", x)
+	case <-time.After(300 * time.Millisecond):
+	}
+}

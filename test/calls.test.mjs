@@ -50,6 +50,17 @@ test('another family joins, and the children can call', async () => {
   assert.equal(await dad.getByText('Mill Lane').count(), 0, 'one family sees the other one’s home');
 });
 
+test('only the family that runs the server has phone lines, and sees who else is there', async () => {
+  await dad.goto(v.url + '#helm/home');
+  await dad.getByRole('button', { name: /Mill Lane.*2 people/ }).waitFor();
+  await dad.getByRole('button', { name: 'Connect a line' }).waitFor();
+  await kim.goto(v.url + '#helm/home');
+  await kim.getByRole('heading', { name: 'This server' }).waitFor();
+  assert.equal(await kim.getByText('Phone lines').count() + await kim.getByText('Fox Hill').count(), 0, 'Kim sees what is not Kim’s');
+  await kim.goto(v.url + '#');
+  await dad.goto(v.url + '#helm');
+});
+
 test('friends of two families call each other', async () => {
   await ring(juniper, 'Leo');
   await leo.locator('.over.ringing.in').getByText('Juniper', { exact: true }).waitFor();
@@ -127,6 +138,14 @@ test('a phone that is taken away stops at once', async () => {
   await press(kim, 'Remove this phone');
   await press(kim, 'Remove');
   await leo.getByRole('heading', { name: 'Goodbye' }).waitFor();
+});
+
+test('a family that was sent away is gone', async () => {
+  await dad.goto(v.url + '#helm/home');
+  await dad.getByRole('button', { name: /Mill Lane/ }).click();
+  await press(dad, 'Remove this family');
+  await dad.getByRole('button', { name: /Mill Lane/ }).waitFor({ state: 'detached' });
+  await leo.locator('.home').waitFor({ state: 'detached' });
 });
 
 test('no phone made a complaint', () => assert.deepEqual(v.problems, []));

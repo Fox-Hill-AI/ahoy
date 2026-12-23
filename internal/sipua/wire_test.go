@@ -181,7 +181,7 @@ func TestWireCancelRaces(t *testing.T) {
 
 func TestWireInboundOddities(t *testing.T) {
 	calls := make(chan *Call, 1)
-	e, w := newEP(t, Config{OnCall: func(c *Call) { calls <- c }}), newWire(t)
+	e, w := newEP(t, Config{OnCall: func(c *Call) { calls <- c }, Known: func(string) bool { return true }}), newWire(t)
 	to, _ := net.ResolveUDPAddr("udp4", e.Addr())
 	send := func(m, id string, tag, body string, hdr ...string) {
 		s := fmt.Sprintf("%s sip:me@%s SIP/2.0\r\nVia: SIP/2.0/UDP %s;rport;branch=z9hG4bK%s%s\r\nFrom: \"Oma\" <sip:oma@x>;tag=1\r\nTo: <sip:me@y>%s\r\nCall-ID: %s\r\nCSeq: 1 %s\r\nContact: <sip:oma@%s>\r\n%sContent-Length: %d\r\n\r\n%s",

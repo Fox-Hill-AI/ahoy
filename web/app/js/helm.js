@@ -262,12 +262,12 @@ function addToCrew(p) {
       inside.map(q => h('button.item', { onclick: async () => { if (await act(api('POST', `people/${p.id}/crew`, { person: q.id }), `${q.name} is in the crew`)) close(); } }, flag(q.flag), h('span', h('b', q.name), h('small', 'Has a phone in this home')), icon('plus'))),
       h('button.item', { onclick: pickOne(() => invite('guest', p)) }, h('span.disc', icon('user-plus')), h('span', h('b', 'A grown-up'), h('small', 'Grandparents, an uncle, a neighbor. You send them a link.')), icon('caret-right')),
       h('button.item', { onclick: pickOne(() => invite('friend', p)) }, h('span.disc', icon('users')), h('span', h('b', 'A friend from another family'), h('small', 'Their family gets a link and has to say yes too.')), icon('caret-right')),
-      h('button.item', { onclick: pickOne(() => addNumber(p)) }, h('span.disc', icon('numpad')), h('span', h('b', 'A phone number'), h('small', state.helm.lines.length ? 'An ordinary phone, called over your phone line.' : 'Needs a phone line. You can connect one under Home.')), icon('caret-right')));
+      h('button.item', { onclick: pickOne(() => addNumber(p)) }, h('span.disc', icon('numpad')), h('span', h('b', 'A phone number'), h('small', state.helm.lines.length ? 'An ordinary phone, called over your phone line.' : state.helm.server.owner ? 'Needs a phone line. You can connect one under Home.' : 'Needs a phone line, and your home has none.')), icon('caret-right')));
   });
 }
 
 function addNumber(p) {
-  if (!state.helm.lines.length) { go('helm/home'); toast('Connect a phone line first'); return; }
+  if (!state.helm.lines.length) { if (state.helm.server.owner) go('helm/home'); toast(state.helm.server.owner ? 'Connect a phone line first' : 'Only the family that runs this server can connect phone lines'); return; }
   const name = h('input', { type: 'text', maxlength: 30, required: true }), tel = h('input', { type: 'tel', maxlength: 24, required: true });
   let f = freeFlag(takenFlags(p)), grown = true;
   sheet('Add a phone number', close => h('form', { onsubmit: async e => { e.preventDefault(); if (await busy(e.submitter, () => act(api('POST', `people/${p.id}/crew`, { name: name.value, number: tel.value, flag: f, grown }), `${name.value} is in the crew`))) close(); } },
@@ -406,11 +406,14 @@ export function homePage() {
     s.invites.length > 0 && card('Links you sent', h('div.items', s.invites.map(i => h('div.item', h('span.disc', icon('link')), h('span', h('b', i.name), h('small', `Not opened yet, works until ${until(i.expires)}`)), h('button.round', { 'aria-label': `Cancel the link for ${i.name}`, onclick: () => act(api('DELETE', 'invites/' + i.id), 'That link no longer works') }, icon('trash')))))),
     card('This phone', ring.why ? h('p', ring.why) : toggle('Tell me about calls when Ahoy is closed', ring.on, async v => { const r = await turnOnRinging(v); if (r.say) toast(r.say, { bad: !r.ok }); return r.ok; }, 'A notification, not a ringing phone. Keep Ahoy open on a kid’s phone.'),
       toggle('Light colors', document.documentElement.dataset.theme === 'light', v => { document.documentElement.dataset.theme = v ? 'light' : 'dark'; localStorage.setItem('theme', v ? 'light' : 'dark'); dispatchEvent(new HashChangeEvent('hashchange')); }, 'For the Helm on this phone')),
-    card('Phone lines', h('p', 'Call ordinary numbers, or connect Ahoy to another phone system. Works with anything that speaks SIP.'), h('div.items', s.lines.map(l => row(h('span.disc', { class: l.state === 'ready' ? 'on' : '' }, icon('plugs-connected')), l.name, l.state === 'ready' ? `Ready${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting' : l.problem || 'Not working', null, () => lineForm(l)))), h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a line')),
+    (s.server.owner || s.lines.length > 0) && card('Phone lines', h('p', 'Call ordinary numbers, or connect Ahoy to another phone system. Works with anything that speaks SIP.'), h('div.items', s.lines.map(l => row(h('span.disc', { class: l.state === 'ready' ? 'on' : '' }, icon('plugs-connected')), l.name, l.state === 'ready' ? `Ready${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting' : l.problem || 'Not working', null, () => lineForm(l)))), h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a line')),
+    s.server.others?.length > 0 && card('Other families', h('p', 'They joined your server through a friend. You can’t see their kids or their settings.'), h('div.items', s.server.others.map(o => row(h('span.disc', icon('users')), o.name, o.people === 1 ? '1 person' : `${o.people} people`, null, () => sendAway(o))))),
     card('House', field('Name', h('div.line', name, h('button.btn.q', { onclick: () => patch({ name: name.value }, 'Saved') }, 'Save'))), field('Time zone', chooser(zones.map(z => [z, z.replaceAll('_', ' ')]), s.home.tz, v => patch({ tz: v }, 'Saved'))), field('Keep the call log', chooser(keep, s.home.keepLog, v => patch({ keepLog: v }, 'Saved'))), field('Keep messages', chooser(keep.slice(0, 4).map(([v, t]) => [v, v ? t : 'Take no messages']), s.home.keepMessages, v => patch({ keepMessages: v }, 'Saved')))),
     card('This server', h('ul.facts', h('li', icon(s.server.secure ? 'lock' : 'lock-open'), s.server.secure ? 'Opened with https' : 'Not opened with https, so other phones can’t use their microphone'), h('li', icon(s.server.relay ? 'check' : 'warning-circle'), s.server.relay ? 'Can carry calls that find no direct way' : 'No relay: some calls away from home won’t connect'), h('li', icon('shield-check'), 'Calls between Ahoy phones are encrypted all the way'), h('li', icon('info'), `Ahoy ${s.server.version}`))),
     warn911()));
 }
+
+const sendAway = async o => await ask(`Remove ${o.name}?`, 'Their phones stop working at once, and your kids lose their friends there. This can’t be undone.', 'Remove this family', { danger: true }) && act(api('DELETE', 'homes/' + o.id), 'Removed');
 
 /* ---------- a phone line ---------- */
 

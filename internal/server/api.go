@@ -24,8 +24,9 @@ const (
 	maxBody    = 64 << 10
 	maxSound   = 2_100_000 // 65 seconds of 16-bit, 16 kHz sound
 	maxCrew    = 60
-	maxPeople  = 40
-	maxDevices = 12
+	maxPeople  = 40 // in one home
+	maxHomes   = 50 // on one server
+	maxOpen    = 8  // connections of one phone at the same time
 	maxUnheard = 50
 )
 
@@ -41,6 +42,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 				fail(w, http.StatusUnauthorized, "signed-out", "This phone isn’t part of an Ahoy home yet.")
 			case err != nil:
 				s.oops(w, err)
+			case r.Method != http.MethodGet && !s.patient(w, p, 0.5): // 120 changes at once, then two a second
 			default:
 				f(w, r, d, p)
 			}
@@ -97,6 +99,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	captain("DELETE /api/v1/invites/{id}", s.inviteDelete)
 	captain("POST /api/v1/calls/{id}/end", s.endCall)
 	captain("POST /api/v1/calls/{id}/more", s.moreTime)
+	captain("DELETE /api/v1/homes/{id}", s.deleteHome)
 	captain("POST /api/v1/lines", s.addLine)
 	captain("PATCH /api/v1/lines/{id}", s.editLine)
 	captain("DELETE /api/v1/lines/{id}", s.deleteLine)
@@ -136,7 +139,11 @@ func read(w http.ResponseWriter, r *http.Request, v any) bool {
 		fail(w, http.StatusUnsupportedMediaType, "json", "Send JSON.")
 		return false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+	hurry := http.NewResponseController(w) // nobody may hold a connection open by sending slowly
+	_ = hurry.SetReadDeadline(time.Now().Add(15 * time.Second))
+	err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v)
+	_ = hurry.SetReadDeadline(time.Time{})
+	if err != nil {
 		fail(w, http.StatusBadRequest, "json", "That request could not be read.")
 		return false
 	}
@@ -148,14 +155,37 @@ func (s *Server) gentle(w http.ResponseWriter, r *http.Request, cost float64) bo
 	if s.limits.spend(s.ip(r), cost) {
 		return true
 	}
+	return slowDown(w)
+}
+
+// patient slows down one person who is signed in, wherever they are.
+func (s *Server) patient(w http.ResponseWriter, me store.Person, cost float64) bool {
+	return s.limits.spend(me.ID, cost) || slowDown(w)
+}
+
+func slowDown(w http.ResponseWriter) bool {
 	w.Header().Set("Retry-After", "30")
 	fail(w, http.StatusTooManyRequests, "slow-down", "Too many tries. Wait half a minute.")
 	return false
 }
 
+// room says whether a home can take one more person. Hold s.mu.
+func (s *Server) room(w http.ResponseWriter, home string) bool {
+	n := 0
+	for _, p := range s.world().People {
+		if p.HomeID == home {
+			n++
+		}
+	}
+	if n >= maxPeople {
+		fail(w, http.StatusConflict, "full", "This home is full.")
+	}
+	return n < maxPeople
+}
+
 func cleanName(v string) string {
 	return clip(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == '\u202e' || r == '\u2066' || r == '\u2067' {
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d' { // letters nobody sees; two joiners belong to some languages and to emoji
 			return -1
 		}
 		return r
@@ -691,8 +721,7 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.world().People) >= maxPeople*max(1, len(s.world().Homes)) {
-		fail(w, http.StatusConflict, "full", "This home is full.")
+	if !s.room(w, me.HomeID) {
 		return
 	}
 	wd := s.world()
@@ -1233,6 +1262,39 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	return ""
 }
 
+// ownerOnly refuses captains of the other families. A line makes this server open
+// connections from inside its own network, so it is up to the home that runs it.
+func (s *Server) ownerOnly(w http.ResponseWriter, me store.Person) bool {
+	if s.world().Owner == me.HomeID {
+		return true
+	}
+	fail(w, http.StatusForbidden, "owner", "Only the family that runs this server can do that.")
+	return false
+}
+
+// deleteHome takes another family off the server, with everything they have here.
+func (s *Server) deleteHome(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := r.PathValue("id")
+	if !s.ownerOnly(w, me) {
+		return
+	}
+	if id == me.HomeID {
+		fail(w, http.StatusConflict, "yourself", "This is your own home.")
+		return
+	}
+	if err := s.save("remove a family", func(tx *store.Tx) error { return tx.DeleteHome(id) }); err != nil {
+		s.oops(w, err)
+		return
+	}
+	s.dropPhones(func(p *phone) bool { return p.home == id })
+	s.checkCalls()
+	s.syncLines()
+	s.refreshSoon()
+	reply(w, map[string]bool{"ok": true})
+}
+
 func (s *Server) addLine(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in lineIn
 	if !read(w, r, &in) {
@@ -1241,6 +1303,9 @@ func (s *Server) addLine(w http.ResponseWriter, r *http.Request, _ store.Device,
 	l := store.Line{ID: store.NewID(), HomeID: me.HomeID, Transport: "udp", Country: "1", Register: true}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.ownerOnly(w, me) {
+		return
+	}
 	if say := in.apply(&l, s.world()); say != "" {
 		fail(w, http.StatusBadRequest, "line", say)
 		return
@@ -1261,6 +1326,9 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !s.ownerOnly(w, me) {
+		return
+	}
 	l, ok := s.world().Lines[r.PathValue("id")]
 	if !ok || l.HomeID != me.HomeID {
 		s.oops(w, store.ErrNotFound)

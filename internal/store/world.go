@@ -11,12 +11,17 @@ import (
 // decision about a call is made from a World, so it is never half old and half
 // new. Do not change one; read a fresh one instead.
 type World struct {
+	// Owner is the home that set up this server. It looks after the server itself.
+	Owner  string
 	Homes  map[string]Home
 	People map[string]Person
 	// Crew lists each person's contacts in order.
 	Crew  map[string][]Contact
 	Lines map[string]Line
 }
+
+// OwnerKey is the setting that holds World.Owner.
+const OwnerKey = "owner"
 
 // World reads everything.
 func (t *Tx) World() (*World, error) {
@@ -28,6 +33,11 @@ func (t *Tx) World() (*World, error) {
 	for _, h := range homes {
 		w.Homes[h.ID] = h
 	}
+	owner, _, err := t.Setting(OwnerKey)
+	if err != nil {
+		return nil, err
+	}
+	w.Owner = string(owner)
 	people, err := all(t, scanPerson, "SELECT "+personCols+" FROM people")
 	if err != nil {
 		return nil, err
