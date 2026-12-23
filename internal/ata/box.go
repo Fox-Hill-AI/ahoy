@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +44,12 @@ type Config struct {
 	Store *Store
 	// MediaLow and MediaHigh bound the UDP ports for sound. The default is 16384 to 16483.
 	MediaLow, MediaHigh uint16
+	// Settings is the web address where adapters get their settings, for example "http://192.168.1.20/". If it is there, new
+	// adapters on our network are told about it when they ask around.
+	Settings string
+	// Welcome tells whether an adapter that we don't know yet may become ours, by its 12 small hex digits. Without it only
+	// the very first one may: somebody may have another adapter at home for another phone service.
+	Welcome func(mac string) bool
 	// Check is how often a silent adapter is asked for a sign of life. The default is 10 seconds.
 	Check time.Duration
 	Log   *slog.Logger
@@ -67,9 +74,11 @@ type Box struct {
 	lines map[string]*phone // by SIP user name
 	found func(line.Line)
 	late  map[string]*sipgo.DialogClientSession // rings we gave up, by Call-ID
+	told  map[string]news                       // what we told new adapters, by Call-ID
 
 	closing bool
-	silence time.Duration // how long a call may be without sound before we ask about it
+	hail    netip.AddrPort // where new adapters ask around
+	silence time.Duration  // how long a call may be without sound before we ask about it
 }
 
 // New makes a line.Provider for the adapters at cfg.Listen.
@@ -84,7 +93,7 @@ func New(cfg Config) *Box {
 		cfg.Check = 10 * time.Second
 	}
 	return &Box{cfg: cfg, log: cfg.Log, ip: cfg.Listen.Addr(), lines: map[string]*phone{},
-		late: map[string]*sipgo.DialogClientSession{}, silence: 20 * time.Second}
+		late: map[string]*sipgo.DialogClientSession{}, told: map[string]news{}, silence: 20 * time.Second, hail: hailAddr}
 }
 
 // Run serves the adapters until ctx ends. It calls found for every line whose adapter reports.
@@ -144,6 +153,9 @@ func (b *Box) open() error {
 	}))
 	b.wg.Go(func() { b.server.ServeUDP(conn) })
 	b.wg.Go(b.watch)
+	if b.cfg.Settings != "" {
+		b.wg.Go(func() { b.hearHails(b.ctx) })
+	}
 	return nil
 }
 
@@ -151,10 +163,14 @@ func (b *Box) open() error {
 // header that isn't there would end the program.
 func whole(f sipgo.RequestHandler) sipgo.RequestHandler {
 	return func(req *sip.Request, tx sip.ServerTransaction) {
-		if req.Via() != nil && req.From() != nil && req.To() != nil && req.CallID() != nil && req.CSeq() != nil {
+		if complete(req) {
 			f(req, tx)
 		}
 	}
+}
+
+func complete(req *sip.Request) bool {
+	return req.Via() != nil && req.From() != nil && req.To() != nil && req.CallID() != nil && req.CSeq() != nil
 }
 
 func (b *Box) close() {
@@ -191,6 +207,10 @@ func (b *Box) expectLate(d *sipgo.DialogClientSession) {
 // adapter waits for a word from us, and the phone would be dead and busy until then. So the call is confirmed and
 // ended: the hand hears that it is over, and the next lift works.
 func (b *Box) onLate(res *sip.Response) {
+	if res.CSeq() != nil && res.CSeq().MethodName == sip.NOTIFY {
+		b.hailed(res)
+		return
+	}
 	id := res.CallID()
 	if id == nil || !res.IsSuccess() || res.CSeq() == nil || res.CSeq().MethodName != sip.INVITE {
 		return
@@ -232,6 +252,15 @@ func (b *Box) all() []*phone {
 		ls = append(ls, l)
 	}
 	return ls
+}
+
+// Online tells whether the adapter with these 12 small hex digits is there right now.
+func (b *Box) Online(mac string) bool {
+	return slices.ContainsFunc(b.all(), func(l *phone) bool {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.ready && strings.HasPrefix(l.user, mac+"-")
+	})
 }
 
 func (b *Box) watch() {

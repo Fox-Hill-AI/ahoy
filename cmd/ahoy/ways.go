@@ -6,8 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net"
+	"net/netip"
 	"net/url"
 	"strings"
 	"time"
@@ -23,13 +22,16 @@ import (
 // them run on this server, so no other company learns who calls whom.
 type ways struct {
 	relay *relay.Server
-	stun  []string // needs no login
-	turn  []string // needs a login that is made for each call
+	stun  []string          // needs no login
+	turn  []string          // needs a login that is made for each call
+	near  func() netip.Addr // see terms
+	port  int               // of the relay, 0 when there is none
 	more  []protocol.ICEServer
 }
 
-func findWays(log *slog.Logger, at, relayHost string, port int, tls net.Listener) (*ways, error) {
-	u, err := url.Parse(at)
+func findWays(t terms) (*ways, error) {
+	log, relayHost, port, tls := t.log, t.relayHost, t.relayPort, t.turns
+	u, err := url.Parse(t.at)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +46,7 @@ func findWays(log *slog.Logger, at, relayHost string, port int, tls net.Listener
 	}
 	secret := make([]byte, 32)
 	_, _ = rand.Read(secret) // never fails
-	w := &ways{}
+	w := &ways{near: t.near}
 	w.relay, err = relay.Start(relay.Config{Port: port, Stream: tls, Secret: secret})
 	if err != nil && port != 0 {
 		log.Warn("the relay can't use its port. Another program may have it: choose another with --relay-port", "port", port, "error", err)
@@ -53,7 +55,8 @@ func findWays(log *slog.Logger, at, relayHost string, port int, tls net.Listener
 			w.relay, err = relay.Start(relay.Config{Stream: tls, Secret: secret})
 		}
 	}
-	if port != 0 {
+	w.port = port
+	if port != 0 && t.near == nil {
 		w.stun = append(w.stun, fmt.Sprintf("stun:%s:%d", relayHost, port))
 		w.turn = append(w.turn, fmt.Sprintf("turn:%s:%d?transport=udp", relayHost, port))
 	}
@@ -80,9 +83,15 @@ func (w *ways) servers(user string) []protocol.ICEServer {
 	if len(w.stun) > 0 {
 		out = append(out, protocol.ICEServer{URLs: w.stun})
 	}
-	if len(w.turn) > 0 {
+	turn := w.turn
+	if w.near != nil && w.port != 0 {
+		if ip := w.near(); ip.IsValid() { // a phone at home needn't go out and back in
+			turn = append([]string{fmt.Sprintf("turn:%s:%d?transport=udp", ip, w.port)}, turn...)
+		}
+	}
+	if len(turn) > 0 {
 		name, password := w.relay.Credentials(user)
-		out = append(out, protocol.ICEServer{URLs: w.turn, Username: name, Credential: password})
+		out = append(out, protocol.ICEServer{URLs: turn, Username: name, Credential: password})
 	}
 	return append(out, w.more...)
 }

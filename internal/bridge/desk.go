@@ -26,7 +26,10 @@ const (
 	keyWait    = 1500 * time.Millisecond
 	numberWait = 3 * time.Second  // when more digits may come
 	restAfter  = 45 * time.Second // of dial tone without a digit
+	restSooner = 12 * time.Second // the same after a call. An answering machine records until we let go
 	bellFor    = 4 * time.Second  // the supper bell
+	helloFor   = 40 * time.Second // the bell of a new box
+	askAgain   = 10 * time.Second // when the server of our own box isn't there yet
 	joinTries  = 25 * time.Second // without a server before a broken call is over
 	longest    = 60 * media.Rate  // of a message
 	shortest   = media.Rate       // of a message worth sending
@@ -43,7 +46,8 @@ const (
 	joining                // answered, looking for the other phone
 	live                   // talking
 	recording              // leaving a message
-	pairing                // new here: the numbers are read out
+	greeting               // the box is new here: it says where to go on
+	pairing                // the telephone is new here: the numbers are read out
 	resting                // left off the hook
 )
 
@@ -72,7 +76,7 @@ type desk struct {
 	over   []byte // mixed over the far voice
 
 	rings  []ringing // who wants to talk while the handset is down, first come first
-	belled string    // the call the bell rings for, or "supper"
+	belled string    // the call the bell rings for, or supper or hello
 
 	play   []step // sentences to come, in order
 	loop   []byte // plays when there is nothing else
@@ -82,6 +86,15 @@ type desk struct {
 	code   string
 	played map[string]bool // messages that were played since the handset came up
 }
+
+// What the bell can ring for besides a call.
+const (
+	supper = "supper"
+	hello  = "hello"
+)
+
+// called is true while the bell rings because somebody calls.
+func (d *desk) called() bool { return d.belled != "" && d.belled != supper && d.belled != hello }
 
 type ringing struct {
 	call string
@@ -112,7 +125,9 @@ type (
 		id    string
 		sound []byte
 	}
-	timeUp struct{ t *time.Timer }
+	timeUp   struct{ t *time.Timer }
+	sayHello struct{}
+	waitHere struct{} // time to tell our own box's server about this telephone
 )
 
 func (d *desk) run(ctx context.Context) {
@@ -120,12 +135,15 @@ func (d *desk) run(ctx context.Context) {
 	if key := d.b.keys.get(d.line.ID(), d.b.api.base); key != "" {
 		d.connect(ctx, key)
 	} else {
-		d.log.Info("a new telephone: lift the handset and it reads out six numbers for the Helm")
+		d.log.Info("a new telephone: lift the handset and it says what to do")
+		d.waitInHelm(ctx)
+		d.greetWith(d.welcome())
 	}
 	beat := time.NewTicker(tick)
 	beat.Stop()
 	defer beat.Stop()
 	beating := false
+	d.note()
 	for {
 		if on := d.phase != down; on != beating {
 			beating = on
@@ -150,8 +168,12 @@ func (d *desk) run(ctx context.Context) {
 		case x := <-d.news:
 			d.hear(ctx, x)
 		}
-		d.b.sign(d.line.ID(), d.sign())
+		d.note()
 	}
+}
+
+func (d *desk) note() {
+	d.b.note(Telephone{ID: d.line.ID(), Sign: d.sign(), Here: !d.missing, Up: d.phase != down, Ours: d.link != nil})
 }
 
 func (d *desk) sign() Sign {
@@ -268,6 +290,13 @@ func (d *desk) again(first ...step) {
 	d.say(loop, first...)
 }
 
+// letGo ends the call of a handset that nobody hangs up, where the telephone can do that.
+func (d *desk) letGo() {
+	if l, ok := d.line.(interface{ Release() }); ok {
+		l.Release()
+	}
+}
+
 /* ---------- what the hand does ---------- */
 
 func (d *desk) hand(ctx context.Context, e line.Event) {
@@ -280,12 +309,12 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 	case line.Hang:
 		d.hang()
 	case line.Ringing:
-		if d.belled != "" && d.belled != "supper" {
+		if d.called() {
 			d.send(protocol.Up{Type: protocol.Media, Call: d.belled, State: "ringing"})
 		}
 	case line.RingFailed:
 		d.log.Warn("the bell did not ring", "why", e.Why)
-		if d.belled != "" && d.belled != "supper" {
+		if d.called() {
 			state := "failed"
 			if e.Why == "busy" { // the handset lies next to the telephone
 				state = "busy"
@@ -316,10 +345,13 @@ func (d *desk) lift(ctx context.Context) {
 		return
 	}
 	d.played = map[string]bool{}
-	supper := d.belled == "supper"
+	gather := d.belled == supper
 	d.belled = ""
 	d.line.StopRing()
+	at := d.welcome()
 	switch {
+	case d.link == nil && at != nil:
+		d.greet(at)
 	case d.link == nil:
 		d.phase = pairing
 		d.introduce(ctx)
@@ -331,7 +363,7 @@ func (d *desk) lift(ctx context.Context) {
 		if !d.send(protocol.Up{Type: protocol.Answer, Call: r.call}) {
 			d.again(step{sound: words("no-server")})
 		}
-	case supper:
+	case gather:
 		d.again(step{sound: words("bell")})
 	case !d.online:
 		d.again(step{sound: words("no-server")})
@@ -459,7 +491,7 @@ func (d *desk) up(t *time.Timer) {
 		}
 		d.phase = resting
 		hang := step{sound: append(words("hang-up"), media.Hush(2500)...)}
-		d.say(nil, hang, hang, hang)
+		d.say(nil, hang, hang, hang, step{then: d.letGo})
 	case joining, live:
 		if !d.online { // no server for a while and no sound either
 			d.drop()
@@ -514,6 +546,10 @@ func (d *desk) hear(ctx context.Context, x any) {
 		d.playMessage(x)
 	case timeUp:
 		d.up(x.t)
+	case sayHello:
+		d.greetWith(d.welcome())
+	case waitHere:
+		d.waitInHelm(ctx)
 	}
 }
 
@@ -544,6 +580,7 @@ func (d *desk) gone(ctx context.Context) {
 		d.line.StopRing()
 	}
 	d.drop()
+	d.waitInHelm(ctx)
 	if d.phase != down {
 		d.quiet()
 		d.phase = pairing
@@ -562,14 +599,7 @@ func (d *desk) server(m protocol.Down) {
 		d.ringFor(m)
 	case protocol.Bell:
 		if m.Why == "" && d.phase == down && len(d.rings) == 0 && d.belled == "" {
-			d.belled = "supper"
-			d.line.Ring(line.Caller{Name: "Ahoy", Pattern: 5})
-			time.AfterFunc(bellFor, func() {
-				select {
-				case d.news <- heard{d.link, protocol.Down{Type: protocol.Stop, Call: "supper"}}:
-				case <-d.b.done:
-				}
-			})
+			d.ringAhoy(supper, bellFor)
 		}
 	case protocol.Calling:
 		switch {
@@ -623,7 +653,7 @@ func (d *desk) ringFor(m protocol.Down) {
 	d.rings = append(d.rings, ringing{m.Call, *m.Peer})
 	switch d.phase {
 	case down:
-		if d.belled == "supper" {
+		if d.belled == supper {
 			d.belled = ""
 			d.line.StopRing()
 		}
@@ -635,6 +665,18 @@ func (d *desk) ringFor(m protocol.Down) {
 			d.say(d.loop, step{sound: append(append([]byte(nil), knock...), media.Hush(1500)...)}, step{sound: words("hang-up")})
 		}
 	}
+}
+
+// ringAhoy rings for a while without a call.
+func (d *desk) ringAhoy(what string, long time.Duration) {
+	d.belled = what
+	d.line.Ring(line.Caller{Name: "Ahoy", Pattern: 5})
+	time.AfterFunc(long, func() {
+		select {
+		case d.news <- heard{d.link, protocol.Down{Type: protocol.Stop, Call: what}}:
+		case <-d.b.done:
+		}
+	})
 }
 
 func (d *desk) ringNext() {
@@ -702,6 +744,7 @@ func (d *desk) sorry(m protocol.Down) {
 		return
 	}
 	d.again(first)
+	d.later(restSooner)
 }
 
 // why finds the sentence. Names can't be spoken here, so it says "they".
@@ -767,6 +810,9 @@ func (d *desk) join(m protocol.Down) {
 		case d.news <- x():
 		case <-d.b.done:
 		}
+	}
+	if d.b.cfg.ICE != nil {
+		m.ICE = d.b.cfg.ICE("bridge")
 	}
 	l, err := d.b.eng.Join(m, media.Hooks{
 		Signal: func(s protocol.SignalData) { link.send(protocol.Up{Type: protocol.Signal, Call: call, Signal: &s}) },
@@ -921,7 +967,50 @@ func (d *desk) playMessage(x fetched) {
 	}})
 }
 
+/* ---------- a new box ---------- */
+
+func (d *desk) welcome() *Welcome {
+	if d.b.cfg.Welcome == nil {
+		return nil
+	}
+	return d.b.cfg.Welcome()
+}
+
+// greetWith rings, so that somebody lifts the handset and hears where to go on.
+func (d *desk) greetWith(at *Welcome) {
+	if at != nil && d.link == nil && d.phase == down && d.belled == "" {
+		d.ringAhoy(hello, helloFor)
+	}
+}
+
+// greet says that the telephone works, and where a grown-up does the rest.
+func (d *desk) greet(at *Welcome) {
+	d.phase = greeting
+	where := []byte(nil)
+	if at.Named {
+		where = append(append(where, words("go-to")...), media.Hush(700)...)
+		if at.Addr.IsValid() {
+			where = append(where, words("or-numbers")...)
+		}
+	} else {
+		where = append(where, words("go-to-numbers")...)
+	}
+	if at.Addr.IsValid() {
+		where = append(where, addressWords(at.Addr)...)
+	}
+	again := step{sound: slices.Concat(media.Hush(1500), words("again"), where)}
+	d.say(offHook, step{sound: append(words("hello"), where...)}, again, again, step{sound: words("hang-up")}, step{then: d.letGo})
+}
+
 /* ---------- a new telephone ---------- */
+
+// waitInHelm tells the server of our own box about this telephone, so that a
+// captain finds it in the Helm.
+func (d *desk) waitInHelm(ctx context.Context) {
+	if d.b.cfg.Secret != "" && d.link == nil && d.pair == nil {
+		d.askCode(ctx)
+	}
+}
 
 // introduce reads out six numbers until a captain has typed them in the Helm.
 // The wait goes on when the handset is down.
@@ -931,9 +1020,12 @@ func (d *desk) introduce(ctx context.Context) {
 		return
 	}
 	d.say(nil)
-	if d.pair != nil {
-		return // it is on its way
+	if d.pair == nil {
+		d.askCode(ctx)
 	}
+}
+
+func (d *desk) askCode(ctx context.Context) {
 	ctx, d.pair = context.WithCancel(ctx)
 	go func() {
 		tell := func(p paired) {
@@ -943,7 +1035,7 @@ func (d *desk) introduce(ctx context.Context) {
 			}
 		}
 		var p struct{ ID, Code, Secret string }
-		if err := d.b.api.call(ctx, "POST", "pair", "", map[string]string{"name": d.b.cfg.Name, "kind": "bridge", "app": d.b.cfg.App}, &p); err != nil {
+		if err := d.b.api.call(ctx, "POST", "pair", "", map[string]string{"name": d.b.name(d.line.ID()), "kind": "bridge", "app": d.b.cfg.App}, &p); err != nil {
 			tell(paired{err: err})
 			return
 		}
@@ -976,6 +1068,11 @@ func (d *desk) introduce(ctx context.Context) {
 }
 
 func (d *desk) readCode() {
+	if d.b.cfg.Secret != "" { // it is in the Helm already
+		again := step{sound: append(media.Hush(4000), words("whose")...)}
+		d.say(offHook, step{sound: words("whose")}, again, again, step{sound: words("hang-up")}, step{then: d.letGo})
+		return
+	}
 	numbers := codeWords(d.code)
 	round := step{sound: append(append(media.Hush(900), words("again")...), numbers...)}
 	d.say(media.Hush(1000), step{sound: append(words("new"), numbers...)}, round, round, round, round, round)
@@ -984,7 +1081,9 @@ func (d *desk) readCode() {
 func (d *desk) pairedWith(ctx context.Context, p paired) {
 	if p.code != "" {
 		d.code = p.code
-		d.log.Info("to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
+		if d.b.cfg.Secret == "" {
+			d.log.Info("to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
+		}
 		if d.phase == pairing {
 			d.readCode()
 		}
@@ -1002,10 +1101,24 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 		}
 		d.connect(ctx, p.key)
 		d.log.Info("this telephone is part of the home now")
-		if d.phase == pairing {
+		switch {
+		case d.phase == pairing || d.phase == greeting:
 			d.online = true // it is about to be: the dial tone should sound right
 			d.again(step{sound: words("paired")})
+		case d.belled == hello:
+			d.belled = ""
+			d.line.StopRing()
 		}
+	case d.b.cfg.Secret != "" && !errors.Is(p.err, errDeclined):
+		if d.phase == pairing && !errors.Is(p.err, errExpired) {
+			d.say(offHook, step{sound: words("no-server")})
+		}
+		time.AfterFunc(askAgain, func() {
+			select {
+			case d.news <- waitHere{}:
+			case <-d.b.done:
+			}
+		})
 	case d.phase != pairing: // a new code comes when somebody lifts the handset
 	case errors.Is(p.err, errDeclined):
 		d.say(offHook, step{sound: words("pair-no")})

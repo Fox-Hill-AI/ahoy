@@ -11,7 +11,8 @@ import (
 // Split shares one TLS port between the website and the relay, so that a phone
 // on a network that only lets https through can still be reached. After the TLS
 // handshake it looks at the first byte: a relay message starts with a byte below
-// 4, a web request with a letter. Closing web closes both.
+// 4, a web request with a letter. Without conf, the listener does TLS itself.
+// Closing web closes both.
 func Split(ln net.Listener, conf *tls.Config) (web, relay net.Listener) {
 	w := &half{ln: ln, in: make(chan net.Conn), closed: make(chan struct{})}
 	r := &half{ln: ln, in: make(chan net.Conn), closed: make(chan struct{})}
@@ -31,13 +32,16 @@ func Split(ln net.Listener, conf *tls.Config) (web, relay net.Listener) {
 				}
 				return
 			}
-			go sort(tls.Server(c, conf), w, r)
+			if conf != nil {
+				c = tls.Server(c, conf)
+			}
+			go sort(c, w, r)
 		}
 	}()
 	return w, r
 }
 
-func sort(c *tls.Conn, web, relay *half) {
+func sort(c net.Conn, web, relay *half) {
 	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
 	b := bufio.NewReaderSize(c, 2048)
 	first, err := b.Peek(1) // also does the handshake
@@ -58,7 +62,7 @@ func sort(c *tls.Conn, web, relay *half) {
 }
 
 type peeked struct {
-	*tls.Conn
+	net.Conn
 	r *bufio.Reader
 }
 

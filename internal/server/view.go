@@ -128,6 +128,13 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	}
 	if v.Server.Owner {
 		v.Server.Others = neighbors(w)
+		v.Server.Box = s.cfg.Box != ""
+		for _, p := range s.pairs {
+			if p.box && !p.decided() {
+				v.Waiting = append(v.Waiting, protocol.NewPhone{Code: p.code, Name: p.name})
+			}
+		}
+		slices.SortFunc(v.Waiting, func(a, b protocol.NewPhone) int { return cmp.Compare(a.Code, b.Code) })
 	}
 	var people []store.Person
 	var log []store.Call

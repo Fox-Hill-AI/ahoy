@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"strings"
@@ -104,31 +105,17 @@ func serve(ctx context.Context, args []string) error {
 		}
 		site, turns = relay.Split(ln, conf)
 	}
-	way, err := findWays(log, at, *relayHost, *relayPort, turns)
-	if err != nil {
-		return err
-	}
-	defer way.close()
+	t := terms{db: db, log: log, at: at, secure: secure, proxy: *proxy, relayHost: *relayHost, relayPort: *relayPort, turns: turns, emergency: *emergency}
 	if *turnURL != "" {
-		way.more = []protocol.ICEServer{{URLs: []string{*turnURL}, Username: *turnUser, Credential: *turnPass}}
+		t.more = []protocol.ICEServer{{URLs: []string{*turnURL}, Username: *turnUser, Credential: *turnPass}}
 	}
-	wake, err := pusher(db, at)
+	c, err := found(t)
 	if err != nil {
 		return err
 	}
-
-	s := server.New(server.Config{DB: db, Web: web.App(), Version: version, Log: log, URL: at, Secure: secure, BehindProxy: *proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Emergency: strings.FieldsFunc(*emergency, func(r rune) bool { return r == ',' || r == ' ' })})
-	sound, err := media.NewEngine(media.Config{Loopback: strings.Contains(at, "//localhost")})
-	if err != nil {
-		return err
-	}
-	lines := sipline.New(sipline.Config{Server: s, Media: sound, ICE: way.local, Version: version, Log: log})
-	s.SetTrunk(lines)
-	defer lines.Close()
-	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug)}
-
 	token, err := server.SetupToken(db)
 	if err != nil {
+		c.close()
 		return err
 	}
 	log.Info("Ahoy is running", "version", version, "address", at, "data", *dir)
@@ -138,22 +125,90 @@ func serve(ctx context.Context, args []string) error {
 	if strings.HasPrefix(at, "http://") {
 		log.Warn("This address is not secure (http), so browsers only allow a microphone on this computer itself. Use --domain, or see docs/install.md")
 	}
-
-	done := make(chan struct{})
-	go func() { s.Run(ctx); close(done) }()
-	failed := make(chan error, 1)
-	go func() { failed <- h.Serve(site) }()
 	go getCertificate(ctx)
+	return c.run(ctx, site)
+}
+
+// terms are what a phone company starts with.
+type terms struct {
+	db            *store.DB
+	log           *slog.Logger
+	at            string // how phones reach it, such as https://ahoy.example.com
+	secure, proxy bool
+	relayHost     string
+	relayPort     int
+	turns         net.Listener         // relay connections that come in over the https port
+	more          []protocol.ICEServer // relays somewhere else
+	emergency     string
+	box           string // the secret of a box that runs its telephones in this same program
+	// near is our address in the home network. It is there when the address phones use leads through a tunnel that only
+	// lets https in, so that the relay's own port works at home only.
+	near func() netip.Addr
+}
+
+// company is one running server with everything it needs.
+type company struct {
+	log     *slog.Logger
+	s       *server.Server
+	way     *ways
+	lines   *sipline.Trunk
+	handler http.Handler
+}
+
+func found(t terms) (*company, error) {
+	way, err := findWays(t)
+	if err != nil {
+		return nil, err
+	}
+	c := &company{log: t.log, way: way}
+	way.more = t.more
+	wake, err := pusher(t.db, t.at)
+	if err != nil {
+		c.close()
+		return nil, err
+	}
+	c.s = server.New(server.Config{DB: t.db, Web: web.App(), Version: version, Log: t.log, URL: t.at, Secure: t.secure, BehindProxy: t.proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Box: t.box, Emergency: strings.FieldsFunc(t.emergency, func(r rune) bool { return r == ',' || r == ' ' })})
+	sound, err := media.NewEngine(media.Config{Loopback: strings.Contains(t.at, "//localhost")})
+	if err != nil {
+		c.close()
+		return nil, err
+	}
+	c.lines = sipline.New(sipline.Config{Server: c.s, Media: sound, ICE: way.local, Version: version, Log: t.log})
+	c.s.SetTrunk(c.lines)
+	c.handler = c.s.Handler()
+	return c, nil
+}
+
+func (c *company) close() {
+	if c.lines != nil {
+		c.lines.Close()
+	}
+	c.way.close()
+}
+
+// run serves on every listener until ctx ends, and says goodbye to every phone.
+func (c *company) run(ctx context.Context, on ...net.Listener) error {
+	defer c.close()
+	h := &http.Server{Handler: c.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: slog.NewLogLogger(c.log.Handler(), slog.LevelDebug)}
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan struct{})
+	go func() { c.s.Run(ctx); close(done) }()
+	failed := make(chan error, len(on))
+	for _, l := range on {
+		go func() { failed <- h.Serve(l) }()
+	}
+	var err error
 	select {
-	case err := <-failed:
-		return err
+	case err = <-failed:
+		stop()
 	case <-ctx.Done():
 	}
 	<-done // every phone heard goodbye
-	lines.Close()
+	c.lines.Close()
 	bye, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	return h.Shutdown(bye)
+	return errors.Join(err, h.Shutdown(bye))
 }
 
 // address is how phones reach the server.

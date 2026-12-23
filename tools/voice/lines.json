@@ -1,5 +1,11 @@
 {
   "new": "Ahoy! This telephone is new here. Ask a grown-up to open the Helm, press Add a phone, and type these six numbers.",
+  "hello": "Ahoy! This telephone works. A grown-up can do the rest, on a cell phone or a computer that uses your home Wi-Fi.",
+  "go-to": "Open a web browser, and go to this address: ahoy, dot, local.",
+  "or-numbers": "If that doesn't open, go to this address instead.",
+  "go-to-numbers": "Open a web browser, and go to this address.",
+  "dot": "dot.",
+  "whose": "Ahoy! This telephone is new here. A grown-up can open the Helm, and choose whose it is.",
   "again": "Once more.",
   "paired": "All done! This telephone is part of the crew now. Dial a number to call someone.",
   "pair-no": "A grown-up said no to this telephone.",

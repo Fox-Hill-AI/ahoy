@@ -31,6 +31,9 @@ cd test && npm install && npx playwright install chromium
 AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
 ```
 
+`test/all.sh` runs everything in one go. Please run it before you send a change. GitHub runs the tests by itself only while the
+repository is public, because that is free there.
+
 ## What we look for
 
 - **It must stay simple enough for one parent to run.** One program, one file, no other services. New dependencies need a very good reason.

@@ -3,6 +3,7 @@ package ata
 import (
 	"encoding/xml"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
@@ -81,6 +82,33 @@ func TestSettings(t *testing.T) {
 	for from, want := range [...]int{200, 403, 200} {
 		if c, _ := get("/cfgc074ad123456.xml", [...]string{"10.77.0.10:4000", "10.77.0.11:4000", "10.77.0.10:4001"}[from], v2); c != want {
 			t.Errorf("shared network, step %d: %d", from, c)
+		}
+	}
+	// The adapter has a new address: as long as it still answers at the old one, this is somebody else.
+	online := true
+	s.Online = func(mac string) bool { return online && mac == "c074ad123456" }
+	for step, want := range [...]int{403, 200, 403} {
+		if step == 1 {
+			online = false
+		}
+		if c, _ := get("/cfgc074ad123456.xml", [...]string{"10.77.0.11:4000", "10.77.0.11:4000", "10.77.0.10:4000"}[step], v2); c != want {
+			t.Errorf("new address, step %d: %d", step, c)
+		}
+		online = true
+	}
+	// In front of another web server: only what belongs to an adapter stays here.
+	page := s.Before(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(299) }))
+	for _, x := range []struct {
+		path, agent string
+		want        int
+	}{{"/", "Mozilla/5.0", 299}, {"/config", "Mozilla/5.0", 299}, {"/cfgc074ad123456.xml", v2, 200}, {"/ht801v2fw.bin", v2, 404}, {"/", v2, 404}, {"/cfgc074ad123456.xml", "", 200}} {
+		r := httptest.NewRequest("GET", x.path, nil)
+		r.RemoteAddr = "10.77.0.11:4000"
+		r.Header.Set("User-Agent", x.agent)
+		w := httptest.NewRecorder()
+		page.ServeHTTP(w, r)
+		if w.Code != x.want {
+			t.Errorf("%s for %.12q: %d, not %d", x.path, x.agent, w.Code, x.want)
 		}
 	}
 	for i := range 20 {

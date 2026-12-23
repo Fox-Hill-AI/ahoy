@@ -30,13 +30,17 @@ var (
 
 // api talks to one Ahoy server.
 type api struct {
-	base string // https://ahoy.example.com
-	http *http.Client
+	base   string // https://ahoy.example.com
+	secret string // Config.Secret
+	http   *http.Client
 }
+
+const boxHeader = "Ahoy-Box" // carries the secret
 
 // newAPI checks the address. A phone's key and the names of a family cross this
 // connection, so a server that is not in the house must use https.
-func newAPI(ctx context.Context, server string) (*api, error) {
+func newAPI(ctx context.Context, cfg Config) (*api, error) {
+	server := cfg.Server
 	if !strings.Contains(server, "://") {
 		server = "https://" + server
 	}
@@ -44,7 +48,7 @@ func newAPI(ctx context.Context, server string) (*api, error) {
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, fmt.Errorf("the server's address must look like https://ahoy.example.com, not %q", server)
 	}
-	if u.Scheme == "http" {
+	if u.Scheme == "http" && cfg.Dial == nil {
 		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", u.Hostname())
 		if err != nil {
 			return nil, err
@@ -56,7 +60,10 @@ func newAPI(ctx context.Context, server string) (*api, error) {
 		}
 	}
 	c := &http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	return &api{base: u.Scheme + "://" + u.Host, http: c}, nil
+	if cfg.Dial != nil {
+		c.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return cfg.Dial(ctx) }}
+	}
+	return &api{base: u.Scheme + "://" + u.Host, secret: cfg.Secret, http: c}, nil
 }
 
 var tailnet = netip.MustParsePrefix("100.64.0.0/10") // encrypted already, on its way through a Tailscale network
@@ -80,6 +87,9 @@ func (a *api) call(ctx context.Context, method, path, key string, in, out any) e
 	r.Header.Set("Content-Type", kind)
 	if key != "" {
 		r.Header.Set("Authorization", "Bearer "+key)
+	}
+	if a.secret != "" {
+		r.Header.Set(boxHeader, a.secret)
 	}
 	w, err := a.http.Do(r)
 	if err != nil {
