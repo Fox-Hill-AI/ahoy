@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sync"
@@ -22,25 +23,47 @@ type account struct {
 	Key    string `json:"key"`
 }
 
-func openKeys(dir string) (*keys, error) {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return nil, err
-	}
+// errGarbled means that the file is there and can be read, but makes no sense.
+var errGarbled = errors.New("bridge.json is damaged")
+
+func readKeys(dir string) (*keys, error) {
 	k := &keys{path: filepath.Join(dir, "bridge.json"), m: map[string]account{}}
 	b, err := os.ReadFile(k.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return k, nil
 	}
-	if err == nil {
-		err = json.Unmarshal(b, &k.m)
+	if err != nil {
+		return nil, err
 	}
-	return k, err
+	if err := json.Unmarshal(b, &k.m); err != nil || k.m == nil {
+		return nil, errors.Join(errGarbled, err)
+	}
+	return k, nil
+}
+
+// openKeys is for the bridge itself. When the file makes no sense, it is put aside, and the telephones are new ones that
+// a captain has to give to somebody again. Otherwise they would stay silent for ever. A file that can't be read right now
+// stays an error, because that may pass.
+func openKeys(dir string, log *slog.Logger) (*keys, error) {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	k, err := readKeys(dir)
+	if !errors.Is(err, errGarbled) {
+		return k, err
+	}
+	at := filepath.Join(dir, "bridge.json")
+	if err := os.Rename(at, at+".bad"); err != nil {
+		return nil, err
+	}
+	log.Warn("the telephones have to be set up again: what we knew about them is damaged", "error", err, "kept as", at+".bad")
+	return readKeys(dir)
 }
 
 // Held says whether a telephone at the bridge that remembers its things in dir belongs to somebody on server. It is an
 // error when what is there can't be read.
 func Held(dir, server string) (bool, error) {
-	k, err := openKeys(dir)
+	k, err := readKeys(dir)
 	if err != nil {
 		return false, err
 	}

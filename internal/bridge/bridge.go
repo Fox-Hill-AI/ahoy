@@ -97,7 +97,7 @@ func New(ctx context.Context, cfg Config) (*Bridge, error) {
 	if b.api, err = newAPI(ctx, cfg); err != nil {
 		return nil, err
 	}
-	if b.keys, err = openKeys(cfg.Dir); err != nil {
+	if b.keys, err = openKeys(cfg.Dir, cfg.Log); err != nil {
 		return nil, err
 	}
 	b.eng, err = media.NewEngine(cfg.Media)

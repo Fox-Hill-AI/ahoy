@@ -60,7 +60,7 @@ func Open(path string) (*DB, error) {
 	}
 	// Synchronous FULL: what a parent has just decided must still be there when somebody pulls the plug a second later.
 	// Auto_vacuum INCREMENTAL lets Shrink work, and comes first, because it only counts for a file without anything in it.
-	q := url.Values{"_pragma": {"auto_vacuum(2)", "foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
+	q := url.Values{"_pragma": {"auto_vacuum(2)", "foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)", "journal_size_limit(20000000)"}, "_txlock": {"immediate"}}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -781,15 +781,40 @@ func (t *Tx) DeleteAsk(id string) error { return t.exec("DELETE FROM asks WHERE 
 
 /* ---------- keeping house ---------- */
 
+// few is how many messages go in one transaction. What is deleted gets written over, and that goes through the log first.
+// So many at once would need as much room on the disk again as they have had, and there may not be that much.
+const few = 10
+
+// dropMessages deletes a few messages, and says whether there may be more like them.
+func (t *Tx) dropMessages(which string, args ...any) (more bool, err error) {
+	res, err := t.tx.Exec(fmt.Sprintf("DELETE FROM messages WHERE id IN (SELECT id FROM messages WHERE %s LIMIT %d)", which, few), args...)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == few, err
+}
+
+// EmptyPerson and EmptyHome delete a few of the messages somebody has. Call them until there are no more, each time in a
+// transaction of its own, before the person or the home goes.
+func (t *Tx) EmptyPerson(id string) (more bool, err error) {
+	return t.dropMessages("person_id = ?", id)
+}
+
+// EmptyHome is EmptyPerson for a whole home.
+func (t *Tx) EmptyHome(id string) (more bool, err error) {
+	return t.dropMessages("person_id IN (SELECT id FROM people WHERE home_id = ?)", id)
+}
+
 // Tidy deletes whatever a home no longer wants to keep, and stale invites. A
 // call between two homes stays until the home that keeps it longest lets go.
-func (t *Tx) Tidy() error {
+// There may be more to do, like for EmptyPerson.
+func (t *Tx) Tidy() (more bool, err error) {
 	for _, q := range []string{
 		"DELETE FROM invites WHERE expires <= ?1",
 		"DELETE FROM asks WHERE created <= ?1 - 7 * 24 * 60 * 60 * 1000 OR (kind = 'time' AND created <= ?1 - 24 * 60 * 60 * 1000)",
 		"DELETE FROM changes WHERE at <= ?1 - 90 * 24 * 60 * 60 * 1000",
 		"DELETE FROM friend_time WHERE day < date(?1 / 1000, 'unixepoch', '-8 days')",
-		`DELETE FROM messages WHERE created <= ?1 - ?2 * (SELECT h.keep_messages FROM people p JOIN homes h ON h.id = p.home_id WHERE p.id = messages.person_id)`,
 		`DELETE FROM calls WHERE started <= ?1 - ?2 * COALESCE((SELECT MAX(h.keep_log) FROM people p JOIN homes h ON h.id = p.home_id WHERE p.id IN (calls.from_id, calls.to_id)), 0)`,
 	} {
 		args := []any{now(), day}
@@ -797,8 +822,8 @@ func (t *Tx) Tidy() error {
 			args = args[:1]
 		}
 		if err := t.exec(q, args...); err != nil && !errors.Is(err, ErrNotFound) {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return t.dropMessages("created <= ?1 - ?2 * (SELECT h.keep_messages FROM people p JOIN homes h ON h.id = p.home_id WHERE p.id = messages.person_id)", now(), day)
 }

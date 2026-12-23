@@ -406,8 +406,11 @@ func (b *box) watchPhones() {
 	}
 }
 
-// numbers is our own page's address. Hold b.mu.
+// numbers is our own page's address, or empty while there is no network. Hold b.mu.
 func (b *box) numbers() string {
+	if !b.us.IsValid() {
+		return ""
+	}
 	host := b.us.Addr().String()
 	if _, port, err := net.SplitHostPort(b.listen); err == nil && port != "80" {
 		host = net.JoinHostPort(host, port)

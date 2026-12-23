@@ -169,10 +169,22 @@ func (s *Server) Run(ctx context.Context) {
 	}
 }
 
+// bitByBit repeats f until there is nothing more to do, each time in a transaction of its own. Hold nothing: nobody's
+// call should wait until all of it is done.
+func (s *Server) bitByBit(what string, f func(*store.Tx) (more bool, err error)) {
+	for more := true; more; {
+		s.mu.Lock()
+		if err := s.save(what, func(tx *store.Tx) (err error) { more, err = f(tx); return err }); err != nil {
+			more = false
+		}
+		s.mu.Unlock()
+	}
+}
+
 func (s *Server) tidy() {
+	s.bitByBit("tidy up", (*store.Tx).Tidy)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.save("tidy up", func(tx *store.Tx) error { return tx.Tidy() })
 	for d, t := range s.tickets {
 		if time.Now().After(t.until) {
 			delete(s.tickets, d)
