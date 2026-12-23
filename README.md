@@ -47,6 +47,9 @@ go run ./cmd/ahoy serve
 It prints a link. Open it, name your home, and you are at the Helm. To see both ends of a call, add a kid, then open
 `http://localhost:8080` in a private window and tap **This is a new phone**.
 
+Only want to look? `sh demo/build.sh /tmp/try && python3 -m http.server --directory /tmp/try 8000` gives you a page with two
+kids' phones and the Helm, all pretend.
+
 For other devices the server needs a secure address (https), because browsers don't allow a microphone without one.
 [Install Ahoy](docs/install.md) shows five ways to get there, from a Raspberry Pi at home to a small rented server.
 

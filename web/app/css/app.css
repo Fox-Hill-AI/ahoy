@@ -384,6 +384,10 @@ summary { font-weight: 700; min-height: 32px; cursor: pointer }
   .grid.narrow { grid-template-columns: minmax(0, 560px) }
 }
 @media (max-height: 740px) {
+  .sees { gap: 8px; margin-bottom: 14px }
+  .sees .small-phone { width: 74px }
+  .sees .small-phone > b { font-size: 17px }
+  .sees .small-phone i { width: 15px; height: 15px }
   .kid h1 { font-size: 38px; margin-top: 10px }
   .kid .note { margin-top: 10px }
   .home > .rest { min-height: 14px }

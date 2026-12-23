@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Try Ahoy</title>
+<meta name="claude:search" content="A working try-out of Ahoy, a free, open-source phone platform for kids between 8 and 15 and their families. Two kids' phones and a parent's controls run side by side on a pink page: call from one phone to the other, play sounds, leave messages, ask for more time, and change the hours. Also: softphone demo, private calling app, parental controls, pirate look, rotary dial.">
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+:root{color-scheme:light;--dusk:#FFB3A1;--deep:#F59A86;--rum:#2A0C18;--night:#1C0810;--sail:#FFF6EE;--flare:#E8402A;--lagoon:#0F6B6E;
+  --display:"Grenze Gotisch","Rockwell",Georgia,serif;--text:"Figtree",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0;margin:0}
+html,body{height:100%}
+body{background:var(--dusk);color:var(--rum);font:500 16px/1.4 var(--text);display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100vh;height:100dvh;overflow:hidden}
+button,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--lagoon);outline-offset:2px}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px 6px}
+header img{height:32px;display:block}
+h1{font:700 40px/1 var(--display);letter-spacing:.2px}
+.tools{margin-left:auto;display:flex;gap:8px}
+.tools select,.tools button{height:44px;border:0;border-radius:22px;background:var(--rum);color:var(--sail);padding:0 16px;font-weight:600;font-size:15px;cursor:pointer}
+.tools select{appearance:none;padding-right:34px;background:var(--rum) url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" fill="none" stroke="%23FFF6EE" stroke-width="2" stroke-linecap="round"/></svg>') no-repeat right 14px center/12px}
+.next{display:flex;align-items:center;gap:10px;padding:2px 16px 10px;min-height:48px;font-size:15px;line-height:1.3}
+.next b{flex:none;background:var(--sail);border-radius:14px;padding:4px 10px;font-size:13px;font-weight:700}
+.next p{max-width:70ch}
+.next button{flex:none;margin-left:auto;background:none;border:0;min-height:44px;padding:0 4px;font-weight:700;font-size:15px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+nav{display:none}
+main{display:flex;justify-content:center;gap:clamp(24px,4vw,64px);padding:4px 24px 20px;min-height:0}
+figure{display:flex;flex-direction:column;gap:10px;width:min(390px,30vw);max-height:860px}
+figcaption{display:flex;align-items:baseline;gap:8px;padding-left:18px;font-weight:700;font-size:17px;white-space:nowrap}
+figcaption small{font-weight:500;font-size:14px}
+iframe{flex:1;width:100%;border:9px solid var(--rum);border-radius:44px;background:var(--night);display:block}
+.ringing iframe{animation:shake .5s linear infinite}
+@keyframes shake{0%,50%,100%{rotate:0deg}10%,30%{rotate:.7deg}20%,40%{rotate:-.7deg}}
+dialog{border:0;border-radius:32px;background:var(--sail);color:var(--rum);padding:28px;max-width:520px;width:calc(100% - 32px);margin:auto}
+dialog::backdrop{background:rgb(28 8 16/.6)}
+dialog h2{font:700 34px/1.05 var(--display);margin-bottom:12px}
+dialog p{margin-bottom:12px;max-width:60ch}
+dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(--rum);color:var(--sail);font-weight:700;cursor:pointer;margin-top:6px}
+@media (max-width:1079px){
+  body{grid-template-rows:auto auto auto minmax(0,1fr)}
+  h1{font-size:32px}
+  nav{display:flex;gap:4px;padding:0 12px 8px}
+  nav button{flex:1;height:46px;border:0;border-radius:23px;background:none;font-weight:700;font-size:15px;white-space:nowrap;cursor:pointer}
+  nav button[aria-pressed=true]{background:var(--rum);color:var(--sail)}
+  nav button.ringing{background:var(--flare);color:#fff;animation:pulse .8s ease-in-out infinite alternate}
+  @keyframes pulse{to{background:#B92C19}}
+  main{padding:0;gap:0;position:relative;display:block}
+  figure{position:absolute;inset:0;width:auto;max-height:none;visibility:hidden}
+  figure.shown{visibility:visible}
+  figcaption{display:none}
+  iframe{border:0;border-radius:0;height:100%}
+  .ringing iframe{animation:none}
+  .next{padding-bottom:6px;min-height:52px}
+}
+@media (max-width:1079px) and (min-width:640px){
+  main{padding:0 0 16px}
+  figure{width:min(430px,100%);margin:0 auto 16px}
+  iframe{border:9px solid var(--rum);border-radius:44px}
+}
+@media (max-width:480px){header h1{display:none}.tools select,.tools button{height:40px;padding-left:14px}.next{font-size:14px}}
+@media (min-width:1080px){body{grid-template-rows:auto auto minmax(0,1fr)}header{padding:18px 32px 0}header img{height:44px}.next{padding:0 32px 14px;font-size:17px}h1{margin-left:14px}}
+/* in a low window the phones keep their height and the page scrolls */
+@media (min-width:640px){body{height:auto;min-height:100vh;min-height:100dvh;overflow:visible}main{min-height:700px}.next{position:sticky;top:0;z-index:2;background:var(--dusk);padding-top:6px;padding-bottom:8px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <img src="lockup.svg" alt="Ahoy" width="88" height="32" style="width:auto">
+  <h1>Pick up a phone</h1>
+  <div class="tools">
+    <select id="hour" aria-label="Time of day">
+      <option value="open">Afternoon</option>
+      <option value="school">School hours</option>
+      <option value="quiet">Quiet time</option>
+      <option value="bed">Night</option>
+    </select>
+    <button id="about" type="button">About</button>
+  </div>
+</header>
+<div class="next"><b id="count">1 of 6</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
+<nav aria-label="Which phone to show"></nav>
+<main></main>
+<dialog id="info" aria-labelledby="info-title">
+  <h2 id="info-title">What’s real here</h2>
+  <p>This is the Ahoy app itself, running three times. What’s missing is the server: this page plays that part, so nothing you do leaves it, and everything is back to the start when you load it again.</p>
+  <p>A page like this can’t use your microphone. Calls are silent, apart from the sounds you play, and messages you leave are hummed by the page.</p>
+  <p>Mia, Juniper and Dad have a phone here. Theo, Zoe, Grandma and Uncle Mo are played by the page. All of them are made up.</p>
+  <button type="button" id="close">Back to the phones</button>
+</dialog>
+<script src="harbor.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const PHONES = [['juniper', 'Juniper', 'the kid’s phone'], ['mia', 'Mia', 'a friend, in another home'], ['dad', 'Dad', 'the Helm, for parents']];
+const TASKS = [
+  ['call', 'On Juniper’s phone, tap Mia’s yellow cat, then Call. Mia’s phone rings, and you can answer it there.'],
+  ['sound', 'While they talk, tap one of the sounds. Both phones play it.'],
+  ['message', 'Call Zoe, the ghost. She doesn’t pick up, so leave her a message.'],
+  ['more', 'On Juniper’s phone, open You and ask for more time. Then say yes on Dad’s phone.'],
+  ['hour', 'Set the time at the top to Night. Look who Juniper can still call.'],
+  ['hush', 'On Dad’s phone, hush Juniper’s phone for a while.'],
+];
+const done = new Set(), frames = {};
+let shown = 'juniper', hide;
+
+$('main').innerHTML = PHONES.map(([k, name, what]) => `<figure id="f-${k}"><figcaption>${name}<small>${what}</small></figcaption><iframe name="${k}" src="phone.html" title="${name}’s phone" allow="autoplay; clipboard-write; screen-wake-lock"></iframe></figure>`).join('');
+$('nav').innerHTML = PHONES.map(([k, name]) => `<button type="button" data-k="${k}">${name}</button>`).join('');
+for (const f of document.querySelectorAll('iframe')) frames[f.name] = f;
+
+function show(k) {
+  shown = k;
+  for (const [p] of PHONES) { $('#f-' + p).classList.toggle('shown', p === k); $(`nav [data-k=${p}]`).setAttribute('aria-pressed', p === k); }
+}
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.k); });
+
+// say puts a word from the page where the next thing to try stands, for a while.
+function say(text) {
+  $('#next').textContent = text;
+  clearTimeout(hide);
+  hide = setTimeout(() => { hide = 0; next(); }, 7000);
+}
+
+function next() {
+  const i = TASKS.findIndex(([k]) => !done.has(k));
+  $('#count').textContent = i < 0 ? 'All done' : `${done.size + 1} of ${TASKS.length}`;
+  if (!hide) $('#next').textContent = i < 0 ? 'That’s most of it. The rest is yours to explore: flags, looks, hours, new friends.' : TASKS[i][1];
+  $('#skip').hidden = i < 0;
+}
+const did = k => { if (TASKS.some(t => t[0] === k) && !done.has(k)) { done.add(k); setTimeout(next, 600); } };
+$('#skip').addEventListener('click', () => { const t = TASKS.find(([k]) => !done.has(k)); if (t) { done.add(t[0]); hide = clearTimeout(hide); next(); } });
+
+// What the pretend server tells the page.
+function news(what, x) {
+  if (what === 'ring') { for (const el of [$('#f-' + x.who), $(`nav [data-k=${x.who}]`)]) el?.classList.add('ringing'); if (shown !== x.who && innerWidth < 1080) say(`${PHONES.find(p => p[0] === x.who)[1]}’s phone is ringing. Tap ${PHONES.find(p => p[0] === x.who)[1]} below to pick it up.`); }
+  else if (what === 'quiet') for (const el of [$('#f-' + x.who), $(`nav [data-k=${x.who}]`)]) el?.classList.remove('ringing');
+  else if (what === 'live') { hide = clearTimeout(hide); next(); if ([x.a, x.b].includes('mia')) did('call'); }
+  else if (what === 'say') say(x.say);
+  else did(what);
+}
+
+Harbor.begin((k, m) => frames[k].contentWindow?.postMessage({ ahoy: true, down: m }, '*'), news);
+addEventListener('message', async e => {
+  const k = Object.keys(frames).find(k => frames[k].contentWindow === e.source), m = e.data;
+  if (!k || !m?.ahoy) return;
+  if (m.up) { Harbor.up(k, m.up); return; }
+  e.source.postMessage({ ahoy: true, n: m.n, ...await Harbor.request(k, m.method, m.path, m.body) }, '*');
+});
+$('#hour').addEventListener('change', e => { Harbor.hour(e.target.value); did('hour'); });
+$('#about').addEventListener('click', () => $('#info').showModal());
+$('#close').addEventListener('click', () => $('#info').close());
+show('juniper');
+next();
+}
+</script>
+</body>
+</html>

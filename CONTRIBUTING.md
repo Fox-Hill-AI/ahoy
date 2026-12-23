@@ -16,6 +16,12 @@ go run ./cmd/ahoy bridge --pretend --server http://localhost:8080   # an old pho
 go vet ./... && go test ./...
 ```
 
+To see a change without setting up a home, build the try-out page: the real app three times, with a pretend server around it.
+
+```sh
+sh demo/build.sh /tmp/try && python3 -m http.server --directory /tmp/try 8000   # then open http://localhost:8000
+```
+
 Some tests talk to a real Asterisk of their own. They need the program, not a running one:
 `sudo apt install asterisk && sudo systemctl disable --now asterisk`. The browser tests need Node, and `certutil` from `libnss3-tools`:
 
