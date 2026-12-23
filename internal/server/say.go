@@ -101,6 +101,8 @@ func sayStop(why, name string) string {
 		return "The sound couldn’t connect. Try again."
 	case protocol.WhyNoLine:
 		return "This phone can’t reach " + name + " right now."
+	case protocol.WhyNumber:
+		return "That number doesn’t work. Ask a grown-up to check it."
 	case protocol.WhyCaptain:
 		return "A grown-up ended the call."
 	case protocol.WhyRemoved:

@@ -456,17 +456,17 @@ func (t *Tx) DeleteInvite(id string) error { return t.exec("DELETE FROM invites 
 
 // Line is a SIP connection to another platform.
 type Line struct {
-	ID, HomeID, Name, Server, Transport, User, AuthUser, Password, CallerID, Country string
-	Register                                                                         bool
-	Rings                                                                            []string
-	Address                                                                          string
-	Emergency                                                                        bool
+	ID, HomeID, Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix string
+	Register                                                                                 bool
+	Rings                                                                                    []string
+	Address                                                                                  string
+	Emergency                                                                                bool
 }
 
-const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, register, rings, address, emergency"
+const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency"
 
 func scanLine(l *Line, scan func(...any) error) error {
-	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency)
+	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency)
 }
 
 // Line finds one line.
@@ -481,12 +481,12 @@ func (t *Tx) Lines(home string) ([]Line, error) {
 
 // AddLine stores a new line.
 func (t *Tx) AddLine(l Line) error {
-	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Register, enc(l.Rings), l.Address, l.Emergency, now())
+	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, now())
 }
 
 // SaveLine stores a changed line.
 func (t *Tx) SaveLine(l Line) error {
-	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, register=?, rings=?, address=?, emergency=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Register, enc(l.Rings), l.Address, l.Emergency, l.ID)
+	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.ID)
 }
 
 // DeleteLine removes a line. Contacts on it stay, but cannot be reached.

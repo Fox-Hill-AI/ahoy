@@ -317,7 +317,7 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 	p.send(protocol.Down{Type: protocol.Calling, Ref: m.Ref, Call: c.id, Peer: &peer, State: "trying"})
 
 	if contact.PersonID == "" {
-		line := w.Lines[contact.LineID]
+		line, _ := lineOf(w, contact, me.HomeID)
 		c.callees = []*callee{{seen: peer, line: &line}}
 		s.ringLine(c, contact.Number)
 		return
@@ -380,6 +380,7 @@ func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number str
 		c.help = true
 		c.callees = []*callee{{seen: peer, line: &l}}
 		p.send(protocol.Down{Type: protocol.Calling, Ref: ref, Call: c.id, Peer: &peer, State: "trying"})
+		s.helped[l.ID] = helped{me.ID, time.Now()}
 		s.ringLine(c, number)
 		s.shout(me.HomeID, me.Name+" is calling "+number+".")
 		return
@@ -388,6 +389,15 @@ func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number str
 	s.shout(me.HomeID, me.Name+" tried to call "+number+". This phone can’t.")
 	s.refuse(p, ref, protocol.WhyEmergency, emergencyWords(number), time.Time{})
 }
+
+// helped remembers an emergency call. When it breaks off, the people who can help
+// call back, from a number that is in nobody's crew.
+type helped struct {
+	person string
+	at     time.Time
+}
+
+const callBack = 2 * time.Hour
 
 // byDigits finds whom somebody meant: 1 to 9 is a crew key, anything longer a number.
 func (s *Server) byDigits(me store.Person, digits string) (store.Contact, bool) {
@@ -399,7 +409,7 @@ func (s *Server) byDigits(me store.Person, digits string) (store.Contact, bool) 
 		return store.Contact{}, false
 	}
 	for _, c := range w.Crew[me.ID] {
-		if c.Number != "" && c.Number == fullNumber(digits, w.Lines[c.LineID].Country) {
+		if l, _ := lineOf(w, c, me.HomeID); c.Number != "" && c.Number == fullNumber(digits, l.Country) {
 			return c, true
 		}
 	}
@@ -423,7 +433,7 @@ func (s *Server) may(me store.Person, c store.Contact, now time.Time) verdict {
 		return verdict{why: string(d.Reason), say: sayMine(d, name, now), until: d.Until}
 	}
 	if c.PersonID == "" {
-		if l, ok := w.Lines[c.LineID]; !ok || l.HomeID != me.HomeID || s.trunk == nil {
+		if _, ok := lineOf(w, c, me.HomeID); !ok || s.trunk == nil {
 			return verdict{why: protocol.WhyNoLine, say: sayStop(protocol.WhyNoLine, name)}
 		}
 		return verdict{ok: true, mine: d.Limit}
@@ -747,7 +757,12 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 		return nil, ErrRefused
 	}
 	from := &phone{home: line.HomeID, tab: "line", send: send, kick: func() {}}
-	number = fullNumber(onlyDigits(number), line.Country)
+	number = fullNumber(number, line.Country)
+	if h := s.helped[line.ID]; time.Since(h.at) < callBack {
+		if _, known := w.KnowsNumber(h.person, number); !known {
+			return s.callBack(line, h.person, number, from)
+		}
+	}
 	var callees []*callee
 	var along []store.Person
 	why := string(rules.NotInCrew)
@@ -793,6 +808,25 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 	return func(m protocol.Up) { m.Call = c.id; s.handle(from, m) }, nil
 }
 
+// callBack rings whoever called for help, and every captain, whatever the rules say.
+func (s *Server) callBack(line store.Line, person, number string, from *phone) (func(protocol.Up), error) {
+	w := s.world()
+	who := append([]store.Person{w.People[person]}, w.Captains(line.HomeID)...)
+	peer := protocol.Peer{Name: cmp.Or(number, "Emergency services"), Number: number, Grown: true, Via: "number", Help: true}
+	c := s.newCall(line.HomeID, from, "", peer)
+	c.help = true
+	for _, p := range who {
+		if p.ID != "" && !slices.ContainsFunc(c.callees, func(e *callee) bool { return e.person == p.ID }) {
+			c.callees = append(c.callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}})
+		}
+	}
+	s.ringAll(c)
+	if s.calls[c.id] != c {
+		return nil, errors.Join(ErrRefused, errors.New(protocol.WhyOffline))
+	}
+	return func(m protocol.Up) { m.Call = c.id; s.handle(from, m) }, nil
+}
+
 /* ---------- small questions ---------- */
 
 func (s *Server) talking(person string) bool { return s.talkingExcept(person, nil) }
@@ -817,7 +851,11 @@ func onlyDigits(s string) string {
 
 // fullNumber writes a number with its country code, so that one person has one
 // number however it is dialed. Short numbers are extensions and stay as they are.
-func fullNumber(digits, country string) string {
+func fullNumber(number, country string) string {
+	digits := onlyDigits(number)
+	if strings.HasPrefix(strings.TrimSpace(number), "+") {
+		return digits
+	}
 	digits = strings.TrimPrefix(digits, "011")
 	switch {
 	case len(digits) < 7 || country == "":

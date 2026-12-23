@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the sentences an old telephone speaks (internal/bridge/voice).
+"""Makes the sentences an old telephone speaks (internal/voices).
 
 The voice is Kokoro 0.19 (Apache-2.0), run on this computer:
 
@@ -14,7 +14,7 @@ import json, pathlib, subprocess, sys
 import numpy as np, sherpa_onnx
 
 model, here = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).parent
-out = here.parent.parent / "internal/bridge/voice"
+out = here.parent.parent / "internal/voices"
 only = set(sys.argv[2:])
 tts = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(model=sherpa_onnx.OfflineTtsModelConfig(
     kokoro=sherpa_onnx.OfflineTtsKokoroModelConfig(model=str(model / "model.onnx"), voices=str(model / "voices.bin"),

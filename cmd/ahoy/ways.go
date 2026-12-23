@@ -74,6 +74,17 @@ func (w *ways) servers(user string) []protocol.ICEServer {
 	return append(out, w.more...)
 }
 
+// local is servers for the ends of calls that are inside this program: calls over
+// a phone line. They reach our relay without leaving the computer.
+func (w *ways) local(user string) []protocol.ICEServer {
+	var out []protocol.ICEServer
+	if len(w.turn) > 0 {
+		name, password := w.relay.Credentials(user)
+		out = append(out, protocol.ICEServer{URLs: []string{"turn:" + w.relay.Local() + "?transport=udp"}, Username: name, Credential: password})
+	}
+	return append(out, w.more...)
+}
+
 func (w *ways) relays() bool { return len(w.turn)+len(w.more) > 0 }
 
 func (w *ways) close() {

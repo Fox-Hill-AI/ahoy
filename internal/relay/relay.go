@@ -36,6 +36,7 @@ const (
 // Server is a running relay.
 type Server struct {
 	turn   *turn.Server
+	local  net.PacketConn
 	secret []byte
 	hub    *hub
 
@@ -113,9 +114,15 @@ func Start(c Config) (*Server, error) {
 			OnAllocationDeleted: func(_, _ net.Addr, _, user, _ string) { s.count(user, -1) },
 		},
 	}
+	var err error
+	if s.local, err = net.ListenPacket("udp4", "127.0.0.1:0"); err != nil {
+		return nil, err
+	}
+	cfg.PacketConnConfigs = append(cfg.PacketConnConfigs, turn.PacketConnConfig{PacketConn: s.local, RelayAddressGenerator: s.hub, PermissionHandler: only})
 	if c.Port != 0 {
 		four, err := listen4(c.Port)
 		if err != nil {
+			_ = s.local.Close()
 			return nil, err
 		}
 		cfg.PacketConnConfigs = append(cfg.PacketConnConfigs, turn.PacketConnConfig{PacketConn: four, RelayAddressGenerator: s.hub, PermissionHandler: only})
@@ -126,7 +133,6 @@ func Start(c Config) (*Server, error) {
 	if c.Stream != nil {
 		cfg.ListenerConfigs = append(cfg.ListenerConfigs, turn.ListenerConfig{Listener: c.Stream, RelayAddressGenerator: s.hub, PermissionHandler: only})
 	}
-	var err error
 	if s.turn, err = turn.NewServer(cfg); err != nil {
 		for _, p := range cfg.PacketConnConfigs {
 			_ = p.PacketConn.Close()
@@ -144,6 +150,10 @@ func (s *Server) count(user string, d int) {
 		delete(s.inUse, user)
 	}
 }
+
+// Local is where a program on this computer reaches the relay: the ends of calls
+// that go out over a phone line are here, and meet the phones on the relay.
+func (s *Server) Local() string { return s.local.LocalAddr().String() }
 
 // Close stops the relay and every call on it.
 func (s *Server) Close() error { return s.turn.Close() }

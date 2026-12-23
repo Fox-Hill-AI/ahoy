@@ -32,7 +32,7 @@ const sounds = await p.evaluate(async () => {
   return out;
 });
 for (const [n, x] of Object.entries(sounds)) {
-  execFileSync('sox', ['-t', 'f32', '-r', '48000', '-c', '1', '-', '-t', 'ul', '-r', '8000', `${root}internal/bridge/voice/fun-${n}.ul`, 'highpass', '180', 'lowpass', '3500', 'norm', '-9'], { input: Buffer.from(Float32Array.from(x).buffer) });
+  execFileSync('sox', ['-t', 'f32', '-r', '48000', '-c', '1', '-', '-t', 'ul', '-r', '8000', `${root}internal/voices/fun-${n}.ul`, 'highpass', '180', 'lowpass', '3500', 'norm', '-9'], { input: Buffer.from(Float32Array.from(x).buffer) });
   console.log(n.padEnd(8), (x.length / 48000).toFixed(2), 's');
 }
 await b.close();

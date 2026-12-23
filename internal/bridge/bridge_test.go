@@ -17,6 +17,7 @@ import (
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
+	"github.com/Fox-Hill-AI/ahoy/internal/sipline"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
 	"github.com/Fox-Hill-AI/ahoy/line/simline"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
@@ -44,6 +45,7 @@ type home struct {
 	c    *http.Client
 	db   *store.DB
 	srv  *server.Server
+	pbx  *sipline.Trunk
 	log  *logbook
 	dir  string
 	web  *httptest.Server
@@ -59,6 +61,12 @@ func newHome(t *testing.T) *home {
 	}
 	h := &home{t: t, db: db, log: &logbook{}, dir: t.TempDir()}
 	h.srv = server.New(server.Config{DB: db})
+	sound, err := media.NewEngine(media.Config{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.pbx = sipline.New(sipline.Config{Server: h.srv, Media: sound, Roots: trusted, Log: slog.New(slog.NewTextHandler(h.log, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	h.srv.SetTrunk(h.pbx)
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
 	go func() { h.srv.Run(ctx); close(ran) }()
@@ -70,6 +78,7 @@ func newHome(t *testing.T) *home {
 		h.unplug()
 		cancel()
 		<-ran
+		h.pbx.Close()
 		h.web.Close()
 		_ = db.Close()
 		if t.Failed() {

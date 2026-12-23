@@ -685,7 +685,7 @@ func (s *Server) addContact(w http.ResponseWriter, r *http.Request, _ store.Devi
 		fail(w, http.StatusBadRequest, "line", "Connect a phone line first. Then you can add phone numbers.")
 		return
 	}
-	c.LineID, c.Number = line.ID, fullNumber(onlyDigits(*in.Number), line.Country)
+	c.LineID, c.Number = line.ID, fullNumber(*in.Number, line.Country)
 	if s.emergency[c.Number] || len(c.Number) < 2 {
 		fail(w, http.StatusBadRequest, "number", "That number can’t be in a crew.")
 		return
@@ -712,6 +712,15 @@ func pickLine(w *store.World, home string, id *string) (store.Line, bool) {
 		}
 	}
 	return store.Line{}, false
+}
+
+// lineOf is the line that reaches a number. When the one it was made for is gone,
+// any other line of the home will do.
+func lineOf(w *store.World, c store.Contact, home string) (store.Line, bool) {
+	if l, ok := pickLine(w, home, &c.LineID); ok {
+		return l, true
+	}
+	return pickLine(w, home, nil)
 }
 
 // myContact loads a contact from the crew of somebody in the captain's home.
@@ -743,7 +752,7 @@ func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Dev
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
 				return err
 			}
-			if n := fullNumber(onlyDigits(*in.Number), l.Country); len(n) > 1 && !s.emergency[n] {
+			if n := fullNumber(*in.Number, l.Country); len(n) > 1 && !s.emergency[n] {
 				c.Number = n
 			}
 		}
@@ -917,12 +926,15 @@ func (s *Server) moreTime(w http.ResponseWriter, r *http.Request, _ store.Device
 /* ---------- lines ---------- */
 
 type lineIn struct {
-	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Address *string
-	Register, Emergency                                                           *bool
-	Rings                                                                         []string
+	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix, Address *string
+	Register, Emergency                                                                   *bool
+	Rings                                                                                 []string
 }
 
-var hostPort = regexp.MustCompile(`^[A-Za-z0-9.:\[\]-]{1,200}$`)
+var (
+	hostPort = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?$`)
+	prefix   = regexp.MustCompile(`^\+?[0-9*#]{0,8}$`)
+)
 
 func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	text := func(to *string, v *string, n int) {
@@ -946,6 +958,9 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	}
 	if in.Country != nil {
 		l.Country = onlyDigits(clip(*in.Country, 4))
+	}
+	if in.Prefix != nil {
+		l.Prefix = strings.TrimSpace(*in.Prefix)
 	}
 	if in.Transport != nil {
 		l.Transport = *in.Transport
@@ -975,6 +990,8 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 		return "The server looks like sip.example.com or 192.168.1.20:5060."
 	case l.Transport != "udp" && l.Transport != "tcp" && l.Transport != "tls":
 		return "Choose UDP, TCP or TLS."
+	case !prefix.MatchString(l.Prefix):
+		return "Dial first takes digits, * and #, or a + in front."
 	case l.User == "" || strings.ContainsAny(l.User+l.AuthUser+l.CallerID, " <>\"@;"):
 		return "Fill in the user name, without spaces or @."
 	}

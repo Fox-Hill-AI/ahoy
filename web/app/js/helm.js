@@ -10,7 +10,7 @@ const WHO = { crew: 'the whole crew', grown: 'grown-ups only', none: 'only “an
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const REASONS = {
   'hung-up': '', declined: 'Not now', 'no-answer': 'Nobody answered', busy: 'Busy', offline: 'Phone was off', 'answered-elsewhere': 'Answered on another phone', 'time-up': 'Time was up', lost: 'Connection broke', failed: 'Sound didn’t connect',
-  'no-line': 'No phone line', 'no-emergency': 'This phone can’t call for emergency help', 'ended-by-captain': 'Ended from the Helm', removed: 'Taken out of the crew', 'their-hours': 'Their phone was resting', 'not-in-crew': 'Not in the crew', waiting: 'Their family hasn’t said yes', 'in-off': 'Not allowed to ring in', 'out-off': 'Not allowed to call out', hushed: 'Hushed', hours: 'Outside the hours', minutes: 'Friend time was used up',
+  'no-line': 'No phone line', 'no-such-number': 'The number doesn’t work', 'no-emergency': 'This phone can’t call for emergency help', 'ended-by-captain': 'Ended from the Helm', removed: 'Taken out of the crew', 'their-hours': 'Their phone was resting', 'not-in-crew': 'Not in the crew', waiting: 'Their family hasn’t said yes', 'in-off': 'Not allowed to ring in', 'out-off': 'Not allowed to call out', hushed: 'Hushed', hours: 'Outside the hours', minutes: 'Friend time was used up',
 };
 
 const find = id => state.helm.people.find(p => p.id === id);
@@ -400,7 +400,7 @@ export function homePage() {
 /* ---------- a phone line ---------- */
 
 function lineForm(l) {
-  const v = l || { name: '', server: '', transport: 'udp', user: '', authUser: '', callerId: '', country: '1', register: true, rings: kids().map(p => p.id), emergency: false, address: '' }, x = { transport: v.transport, register: v.register, rings: [...v.rings] };
+  const v = l || { name: '', server: '', transport: 'udp', user: '', authUser: '', callerId: '', country: '1', prefix: '', register: true, rings: kids().map(p => p.id), emergency: false, address: '' }, x = { transport: v.transport, register: v.register, rings: [...v.rings] };
   const f = {}, input = (k, o = {}) => (f[k] = h('input', { type: 'text', value: v[k] || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', ...o }));
   sheet(l ? l.name : 'Connect a phone line', close => h('form', { onsubmit: async e => {
     e.preventDefault();
@@ -412,7 +412,7 @@ function lineForm(l) {
   h('p.fine', 'Your phone company or phone system gives you these. For a system at home, such as FreePBX, make an extension for Ahoy.'),
   field('Name', input('name', { placeholder: 'Home number', required: true, autocapitalize: 'sentences' })), field('Server', input('server', { placeholder: 'sip.example.com', required: true, inputmode: 'url' })), field('User name', input('user', { required: true })), field('Password', input('password', { type: 'password', autocomplete: 'new-password', placeholder: l ? 'Unchanged' : '' })),
   h('h3', 'Who rings when somebody calls in'), h('p.fine', 'Only numbers in their crew get through.'), kids().concat(captains()).map(p => toggle(p.name, x.rings.includes(p.id), on => { x.rings = on ? [...x.rings, p.id] : x.rings.filter(i => i !== p.id); })),
-  h('details', h('summary', 'More settings'), field('Connection', chooser([['udp', 'UDP'], ['tcp', 'TCP'], ['tls', 'TLS (encrypted)']], x.transport, t => { x.transport = t; })), toggle('Sign in', x.register, on => { x.register = on; }, 'Off for providers that know this server’s address'), field('Sign-in name', input('authUser'), 'Only if it differs from the user name'), field('Number shown to others', input('callerId')), field('Country code', input('country', { inputmode: 'numeric', maxlength: 4 }))),
+  h('details', h('summary', 'More settings'), field('Connection', chooser([['udp', 'UDP'], ['tcp', 'TCP'], ['tls', 'TLS (encrypted)']], x.transport, t => { x.transport = t; })), toggle('Sign in', x.register, on => { x.register = on; }, 'Off for providers that know this server’s address'), field('Sign-in name', input('authUser'), 'Only if it differs from the user name'), field('Number shown to others', input('callerId')), field('Country code', input('country', { inputmode: 'numeric', maxlength: 4 })), field('Dial first', input('prefix', { maxlength: 9 }), 'Goes in front of every full number. For example 9, or + for Twilio')),
   h('details', h('summary', '911 on this line'), h('p', 'Only if this line can really reach 911 with the right address. Ask your phone company to set the address, then make their test call.'), field('Address they have for you', input('address')), toggle('911 works on this line', v.emergency, async on => { if (on && !await ask('Are you sure?', 'You asked your phone company to set this address, and a test call showed it. When the power or the internet is out, 911 won’t work from these phones.', 'Yes, it works')) return false; x.emergency = on; })),
   h('button.btn.wide', { type: 'submit' }, l ? 'Save' : 'Connect'),
   l && h('button.link.bad', { onclick: async () => { if (await ask(`Remove ${l.name}?`, 'Phone numbers in the crews stop working.', 'Remove', { danger: true }) && await act(api('DELETE', 'lines/' + l.id), 'Removed')) close(); } }, 'Remove this line')));

@@ -85,6 +85,7 @@ const (
 	WhyLost      = "lost"               // the connection broke
 	WhyFailed    = "failed"             // the sound could not connect
 	WhyNoLine    = "no-line"            // no connection to ordinary phones
+	WhyNumber    = "no-such-number"     // the other phone system doesn't know it
 	WhyEmergency = "no-emergency"       // this phone cannot call for help
 	WhyCaptain   = "ended-by-captain"   // a grown-up ended it from the Helm
 	WhyRemoved   = "removed"            // taken out of the crew during the call

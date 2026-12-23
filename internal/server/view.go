@@ -149,7 +149,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 }
 
 func (s *Server) lineView(l store.Line) protocol.Line {
-	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, State: "error", Problem: "This server can’t use lines."}
+	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Prefix: l.Prefix, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, State: "error", Problem: "This server can’t use lines."}
 	if v.Rings == nil {
 		v.Rings = []string{}
 	}

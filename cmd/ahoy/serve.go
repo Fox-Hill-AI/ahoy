@@ -15,8 +15,10 @@ import (
 
 	"github.com/caddyserver/certmagic"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/relay"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
+	"github.com/Fox-Hill-AI/ahoy/internal/sipline"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/web"
@@ -115,6 +117,13 @@ func serve(ctx context.Context, args []string) error {
 	}
 
 	s := server.New(server.Config{DB: db, Web: web.App(), Version: version, Log: log, URL: at, Secure: secure, BehindProxy: *proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Emergency: strings.FieldsFunc(*emergency, func(r rune) bool { return r == ',' || r == ' ' })})
+	sound, err := media.NewEngine(media.Config{Loopback: strings.Contains(at, "//localhost")})
+	if err != nil {
+		return err
+	}
+	lines := sipline.New(sipline.Config{Server: s, Media: sound, ICE: way.local, Version: version, Log: log})
+	s.SetTrunk(lines)
+	defer lines.Close()
 	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug)}
 
 	token, err := server.SetupToken(db)
@@ -140,6 +149,7 @@ func serve(ctx context.Context, args []string) error {
 	case <-ctx.Done():
 	}
 	<-done // every phone heard goodbye
+	lines.Close()
 	bye, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return h.Shutdown(bye)

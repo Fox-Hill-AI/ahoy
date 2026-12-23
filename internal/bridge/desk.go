@@ -12,6 +12,7 @@ import (
 	"github.com/pion/rtp"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/voices"
 	"github.com/Fox-Hill-AI/ahoy/line"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/rules"
@@ -22,13 +23,13 @@ const (
 	tick       = 20 * time.Millisecond
 	ahead      = 200 * time.Millisecond // of sound that is always queued
 	keyWait    = 1500 * time.Millisecond
-	numberWait = 3 * time.Second       // when more digits may come
-	restAfter  = 45 * time.Second      // of dial tone without a digit
-	bellFor    = 4 * time.Second       // the supper bell
-	joinTries  = 25 * time.Second      // without a server before a broken call is over
-	longest    = 60 * media.Rate       // of a message
-	shortest   = media.Rate            // of a message worth sending
-	clickOff   = media.Rate / 5        // the end of a recording is the handset going down
+	numberWait = 3 * time.Second  // when more digits may come
+	restAfter  = 45 * time.Second // of dial tone without a digit
+	bellFor    = 4 * time.Second  // the supper bell
+	joinTries  = 25 * time.Second // without a server before a broken call is over
+	longest    = 60 * media.Rate  // of a message
+	shortest   = media.Rate       // of a message worth sending
+	clickOff   = media.Rate / 5   // the end of a recording is the handset going down
 )
 
 // phase is what the handset is doing while it is up.
@@ -580,7 +581,7 @@ func (d *desk) server(m protocol.Down) {
 		}
 	case protocol.Sound:
 		if m.Call == d.call {
-			d.over = append([]byte(nil), fun(m.Sound)...)
+			d.over = append([]byte(nil), voices.Fun(m.Sound)...)
 		}
 	case protocol.Stop:
 		d.stopped(m)

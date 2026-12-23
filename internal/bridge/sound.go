@@ -1,7 +1,6 @@
 package bridge
 
 import (
-	"embed"
 	"encoding/binary"
 	"math"
 	"slices"
@@ -11,26 +10,18 @@ import (
 	"github.com/pion/rtp"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/voices"
 	"github.com/Fox-Hill-AI/ahoy/line"
 )
-
-// The sentences an old telephone speaks, made by tools/voice/speak.py, and the
-// fun sounds, made by tools/voice/fun.mjs. Raw G.711 mu-law.
-//
-//go:embed voice/*.ul
-var voices embed.FS
 
 // words gives one sentence, with a breath after it. A missing one is silence.
 func words(names ...string) []byte {
 	var out []byte
 	for _, n := range names {
-		b, _ := voices.ReadFile("voice/" + n + ".ul")
-		out = append(append(out, b...), media.Hush(140)...)
+		out = append(append(out, voices.Line(n)...), media.Hush(140)...)
 	}
 	return out
 }
-
-func fun(name string) []byte { b, _ := voices.ReadFile("voice/fun-" + name + ".ul"); return b }
 
 // The sounds of an American telephone. An old phone should sound like one.
 var (

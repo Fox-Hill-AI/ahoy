@@ -87,6 +87,7 @@ CREATE TABLE lines (
   password  TEXT NOT NULL,
   caller_id TEXT NOT NULL,
   country   TEXT NOT NULL,
+  prefix    TEXT NOT NULL DEFAULT '',
   register  INTEGER NOT NULL,
   rings     TEXT NOT NULL,
   address   TEXT NOT NULL DEFAULT '',

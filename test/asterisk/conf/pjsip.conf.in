@@ -1,0 +1,135 @@
+[global]
+type=global
+user_agent=AhoyTestPBX
+; keep every OPTIONS / timer deterministic for tests
+max_initial_qualify_time=1
+
+[system]
+type=system
+timer_t1=500
+
+; ---------- transports ----------
+[udp]
+type=transport
+protocol=udp
+bind=@BIND@:@SIP_PORT@
+
+[tcp]
+type=transport
+protocol=tcp
+bind=@BIND@:@SIP_PORT@
+
+[tls]
+type=transport
+protocol=tls
+bind=@BIND@:@TLS_PORT@
+cert_file=@RUN@/etc/cert.pem
+priv_key_file=@RUN@/etc/key.pem
+method=tlsv1_2
+
+; ---------- templates ----------
+[ext](!)
+type=endpoint
+context=ahoy
+disallow=all
+allow=ulaw
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+dtmf_mode=rfc4733
+timers=yes
+send_pai=yes
+trust_id_inbound=no
+
+[aor](!)
+type=aor
+max_contacts=2
+remove_existing=yes
+minimum_expiration=5
+maximum_expiration=3600
+default_expiration=120
+qualify_frequency=0
+
+[pw](!)
+type=auth
+auth_type=userpass
+
+; ---------- 101: the extension Ahoy registers as ----------
+[101](ext)
+auth=101
+aors=101
+callerid="Ahoy One" <101>
+[101](pw)
+username=101
+password=secret101
+[101](aor)
+; the PBX pings us with OPTIONS every 2 s
+qualify_frequency=2
+
+; ---------- 102: auth username differs from the extension number ----------
+[102](ext)
+auth=102
+aors=102
+callerid="Ahoy Two" <102>
+identify_by=auth_username,username
+[102](pw)
+username=auth-102
+password=secret102
+[102](aor)
+
+; ---------- 103: SRTP (SDES) demanded, over TLS or anything else ----------
+[103](ext)
+auth=103
+aors=103
+callerid="Ahoy Secure" <103>
+media_encryption=sdes
+media_encryption_optimistic=no
+[103](pw)
+username=103
+password=secret103
+[103](aor)
+
+; ---------- 104: session timers always on, 90 s ----------
+[104](ext)
+auth=104
+aors=104
+callerid="Ahoy Timers" <104>
+timers=always
+timers_min_se=90
+timers_sess_expires=90
+[104](pw)
+username=104
+password=secret104
+[104](aor)
+
+; ---------- 105/106: direct media, so Asterisk sends a re-INVITE to each side ----------
+[105](ext)
+auth=105
+aors=105
+direct_media=yes
+callerid="Direct A" <105>
+[105](pw)
+username=105
+password=secret105
+[105](aor)
+[106](ext)
+auth=106
+aors=106
+direct_media=yes
+callerid="Direct B" <106>
+[106](pw)
+username=106
+password=secret106
+[106](aor)
+
+; ---------- 107: speaks A-law only, as phone systems outside North America do ----------
+[107](ext)
+auth=107
+aors=107
+allow=!all,alaw
+callerid="Ahoy Seven" <107>
+[107](pw)
+username=107
+password=secret107
+[107](aor)

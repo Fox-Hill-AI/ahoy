@@ -25,6 +25,7 @@
   "lost": "The connection broke. Try again.",
   "failed": "The sound couldn't connect. Try again.",
   "no-line": "This telephone can't reach that number right now.",
+  "no-such-number": "That number doesn't work. Ask a grown-up to check it.",
   "ended-by-captain": "A grown-up ended the call.",
   "removed": "This call can't go on. Ask a grown-up.",
   "no-emergency": "This telephone can't call for emergency help. Find a grown-up, or another phone.",

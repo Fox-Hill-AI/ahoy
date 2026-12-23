@@ -88,6 +88,7 @@ type Server struct {
 	cached  *store.World
 	spent   map[string]time.Duration // friend time today, by person, while cached
 	stale   *time.Timer
+	helped  map[string]helped // the last emergency call, by line
 	closed  bool
 	wakes   sync.WaitGroup
 }
@@ -101,7 +102,7 @@ func New(cfg Config) *Server {
 		cfg.Emergency = []string{"911"}
 	}
 	s := &Server{db: cfg.DB, log: cfg.Log, cfg: cfg, trunk: cfg.Trunk, emergency: map[string]bool{},
-		phones: map[*phone]bool{}, calls: map[string]*call{}, tickets: map[string]ticket{}, pairs: map[string]*pairing{}, spent: map[string]time.Duration{}}
+		phones: map[*phone]bool{}, calls: map[string]*call{}, tickets: map[string]ticket{}, pairs: map[string]*pairing{}, spent: map[string]time.Duration{}, helped: map[string]helped{}}
 	for _, n := range cfg.Emergency {
 		s.emergency[n] = true
 	}

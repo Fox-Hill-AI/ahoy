@@ -121,6 +121,8 @@ type Line struct {
 	AuthUser  string `json:"authUser,omitempty"`
 	CallerID  string `json:"callerId,omitempty"`
 	Country   string `json:"country,omitempty"` // for numbers dialed without one, e.g. "1"
+	// Prefix is dialed before every full number, such as "9", or "+" for Twilio.
+	Prefix string `json:"prefix,omitempty"`
 	// Register signs in like a phone. Off for providers that know the server's address.
 	Register bool `json:"register"`
 	// Rings lists the people who ring when a call comes in on this line.

@@ -1,0 +1,19 @@
+[directories]
+astetcdir => @RUN@/etc
+astmoddir => @MODDIR@
+astvarlibdir => @RUN@/lib
+astdbdir => @RUN@/lib
+astkeydir => @RUN@/lib
+astdatadir => @DATADIR@
+astagidir => @RUN@/lib
+astspooldir => @RUN@/spool
+astrundir => @RUN@
+astlogdir => @RUN@/log
+astsbindir => /usr/sbin
+
+[options]
+verbose = 3
+nocolor = yes
+dontwarn = yes
+hideconnect = yes
+transmit_silence = no

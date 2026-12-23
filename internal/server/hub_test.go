@@ -650,6 +650,23 @@ func TestLines(t *testing.T) {
 			t.Errorf("dialed %q", trunk.number)
 		}
 		d.last(protocol.Bell)
+
+		// It breaks off, and the emergency center calls back from any number.
+		trunk.up(protocol.Up{Type: protocol.HangUp})
+		j.got, d.got = nil, nil
+		back, err := f.s.FromLine("l", "15055550911", "", func(protocol.Down) {})
+		if err != nil {
+			t.Fatal("the emergency center can't call back:", err)
+		}
+		if r := j.last(protocol.Ring); !r.Peer.Help || r.Peer.Name != "15055550911" {
+			t.Errorf("rings as %+v", r.Peer)
+		}
+		d.last(protocol.Ring)
+		back(protocol.Up{Type: protocol.HangUp})
+		time.Sleep(3 * time.Hour)
+		if _, err := f.s.FromLine("l", "15055550911", "", func(protocol.Down) {}); err == nil {
+			t.Error("hours later the number still gets through")
+		}
 	})
 }
 
