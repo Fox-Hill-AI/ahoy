@@ -1,0 +1,9 @@
+#!/bin/sh
+# Starts the calls if ahoy.txt on the memory card says where the Ahoy server is, and the line test if not.
+card=${AHOY_CARD:-/boot/firmware}
+here=$(dirname "$0")
+server=$(LC_ALL=C sed 's/^\xef\xbb\xbf//; s/\r$//' "$card/ahoy.txt" 2>/dev/null | grep -i -m1 '^[[:space:]]*server[[:space:]]*=' | cut -d= -f2- | tr -d '[:space:]')
+if [ -x "$here/ahoy" ] && { [ -n "$server" ] || [ ! -x "$here/linetest" ]; }; then
+	exec "$here/ahoy" bridge --cable eth0 --card "$card"
+fi
+exec "$here/linetest" -cable eth0 -store /var/lib/ahoy/adapters.json -phone "$card/phone.txt"

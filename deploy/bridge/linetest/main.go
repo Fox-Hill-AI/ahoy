@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/ata"
@@ -38,12 +39,21 @@ func main() {
 	flag.Parse()
 	if err := run(*cable, *addr, *store, *about, *volts, *first, *loud); err != nil {
 		fmt.Fprintln(os.Stderr, "linetest:", err)
+		if inUse(err) {
+			fmt.Fprintln(os.Stderr, "Another program on this computer is in the way. Is the line test still open in another window? Close that one and start again.")
+		}
 		if runtime.GOOS == "windows" { // started with a double click, the window would close at once
 			fmt.Fprintln(os.Stderr, "Press Enter to close.")
 			fmt.Scanln()
 		}
 		os.Exit(1)
 	}
+}
+
+// inUse tells whether another program already listens where we want to. Windows has its own number for that.
+func inUse(err error) bool {
+	var no syscall.Errno
+	return errors.Is(err, syscall.EADDRINUSE) || errors.As(err, &no) && runtime.GOOS == "windows" && no == 10048
 }
 
 func run(cable, addr, storePath, about string, volts int, first, loud bool) error {
@@ -111,13 +121,18 @@ const byHand = `
 Line test. This computer is %[1]s. Keep this window open.
 
  1. Plug the old phone into the adapter's phone socket, the adapter into your router, and then its power.
- 2. Find the adapter's address: with a touch-tone phone, lift the handset and dial *** 02, or look in your router.
- 3. Open that address in a browser. The name is admin, the password is on the sticker. Choose a new password.
- 4. In the settings for upgrades and provisioning, set "Config Upgrade Via" to HTTP and "Config Server Path" to %[1]s
- 5. Save, apply, and restart the adapter. It then fetches everything else from here.
-    If Windows asks, allow this program on private networks.
+ 2. Find the adapter's address: with a touch-tone phone, lift the handset and dial *** 02. If the phone is silent or has
+    a dial, look in your router. A new adapter may switch its phone socket on only after step 5.
+ 3. Open that address in a browser. If no page comes, put https:// in front. The browser may warn you about the page:
+    the adapter made its own certificate, so go on. The name is admin, the password is on the sticker.
+ 4. Open Maintenance, Upgrade, Config File. Under "Configure via Network", set "Config Upgrade Via" to HTTP and
+    "Config Server Path" to %[1]s
+ 5. Save, apply, and restart the adapter. It then fetches everything else from here, and "ready" appears below.
 
-If the bell is weak, or your digits don't show up here, change phone.txt next to this program and start it again.
+If "ready" doesn't come within two minutes: this network has to be a "Private network" in the settings of Windows, and
+if Windows asks, allow this program on private networks. Then restart the adapter.
+If the bell is weak, or your digits don't show up here, change phone.txt next to this program, close this window and
+start the program again. Then restart the adapter.
 The adapter's web password changes with this. The new one is in adapters.json, next to this program too.
 Stop with Ctrl-C.
 
@@ -224,6 +239,7 @@ func try(l line.Line) {
 			}
 			switch e.Kind {
 			case line.Lost:
+				calm()
 				light.Show(light.Trouble)
 			case line.Ringing:
 				light.Show(light.Ringing)
@@ -260,7 +276,7 @@ func try(l line.Line) {
 					next = 0
 					calm()
 					ring = time.AfterFunc(2*time.Second, func() { l.Ring(line.Caller{Name: fmt.Sprintf("Pattern %d", n), Number: "2469", Pattern: n}) })
-					quiet = time.AfterFunc(22*time.Second, l.StopRing)
+					quiet = time.AfterFunc(22*time.Second, func() { l.StopRing(); light.Show(light.Ready) })
 				}
 			default:
 				say("%s %s", e.Kind, e.Why)

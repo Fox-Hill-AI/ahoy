@@ -13,19 +13,27 @@ was tried with simulated adapters on a PC, never on a Raspberry Pi or with a rea
 
 ## Write a card
 
-1. In Raspberry Pi Imager 2 choose the board, "Raspberry Pi OS Lite (64-bit)" and the card. Fill in the Wi-Fi name, its
-   password, the country, and a user name with a password. Pick the system from Imager's own list: with a downloaded
+1. In Raspberry Pi Imager 2 choose the board, "Raspberry Pi OS (other)", "Raspberry Pi OS Lite (64-bit)" and the card.
+   Choose the capital city (that sets the country for the Wi-Fi) and fill in a user name with a password, the Wi-Fi name
+   (SSID) and its password. Pick the system from Imager's own list: with a downloaded
    file it leaves all of this out.
 2. Put the card in again. Unpack `ahoy-card.zip` onto the drive called `bootfs`, so that `ahoy` and `vendor-data` lie
    next to `config.txt`.
-3. Put the card in the box and give it power. It installs itself and restarts once. `ahoy/install-log.txt` on the card
-   says how it went.
+3. Put the card in the box and give it power, and give power to the adapter only when the light blinks blue, or after ten
+   minutes: the adapter asks for its settings when it starts. The box installs itself and restarts once.
+   `ahoy/install-log.txt` on the card says how it went. The system looks for `vendor-data` only the very first time it
+   starts, so after a mistake write the card again.
 
 If a system is running already: copy the folder `ahoy` to it and run `sudo sh ahoy/install.sh`, then restart.
 
-To change the Wi-Fi later, fill in `wifi.txt` on the card. What the old phone needs (a harder ring, dialing first) stands in
-`phone.txt` on the card, and `linetest.exe` reads the same file next to itself. `ahoy bridge` should read it too, with
-`ata.ReadPhone("/boot/firmware/phone.txt")`.
+These files on the card are for people. The box reads the first three each time it starts:
+
+| | |
+|---|---|
+| `ahoy.txt` | the address of the family's Ahoy server. While it is missing, the box is a line test: it tries out the phone and can't call anybody |
+| `phone.txt` | what the old phone needs: a harder ring, or dialing first. `linetest.exe` reads the same file next to itself |
+| `wifi.txt` | another Wi-Fi. The box forgets the password in it as soon as it has read it |
+| `ahoy/install-log.txt` | how the installation went |
 
 ## How it hangs together
 
@@ -34,9 +42,9 @@ To change the Wi-Fi later, fill in `wifi.txt` on the card. What the old phone ne
   `internal/ata`. Nothing is forwarded between the cable and the home network. If the box is plugged into the home router
   by mistake, it notices the router and stays silent, and the light shows trouble.
 - The adapter calls the box when the handset goes up, so every tone and prompt comes from us.
-- `ahoy-bridge.service` runs `ahoy bridge` as the user `ahoy`, with only two extra rights: low port
-  numbers, and looking for other networks on the cable.
-  Its files are in `/var/lib/ahoy`.
+- `ahoy-bridge.service` runs `files/start` as the user `ahoy`, with only two extra rights: low port numbers, and looking
+  for other networks on the cable. `start` picks `ahoy bridge` or `linetest`. Both keep the adapter's passwords in
+  `/var/lib/ahoy/adapters.json`, so changing from one to the other needs nothing new on the adapter.
 - The light on the front is a KY-016 module on the pins 9, 11, 13 and 15. See `internal/light`.
 
 ## Way out if a phone's digits don't arrive

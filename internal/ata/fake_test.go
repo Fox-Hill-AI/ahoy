@@ -362,10 +362,10 @@ func (f *fake) serve(m string) {
 			f.t.Errorf("the ring is not for the address we gave: %.60q", m)
 		}
 		tag := strconv.FormatUint(rand.Uint64(), 36)
-		f.answer(m, "100 Trying", "", "", "")
 		f.mu.Lock()
 		if f.noRing {
 			f.mu.Unlock()
+			f.answer(m, "100 Trying", "", "", "")
 			return
 		}
 		f.call = &fakeCall{id: head(m, "Call-ID"), local: tag, remote: tagOf(head(m, "From")), to: strings.Trim(head(m, "Contact"), "<>"), media: mediaOf(m), invite: m}
@@ -373,6 +373,7 @@ func (f *fake) serve(m string) {
 		f.rang++
 		f.seq, f.heard = 100, nil
 		f.mu.Unlock()
+		f.answer(m, "100 Trying", "", "", "") // only now: a CANCEL may follow at once, and has to find the call
 		f.answer(m, "180 Ringing", tag, "", "")
 	case "CANCEL":
 		if !same {

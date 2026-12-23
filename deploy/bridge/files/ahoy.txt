@@ -1,0 +1,7 @@
+This tells your Ahoy Bridge where your family's Ahoy server is. While the address is missing, the box is a line
+test: it tries out the old phone, but it can't call anybody.
+
+Write the address behind "server", save this file, put the card back in the box and give it power. An address looks
+like this: https://ahoy.example.com
+
+server =
