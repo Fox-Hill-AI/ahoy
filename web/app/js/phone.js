@@ -13,7 +13,7 @@ const go = where => { location.hash = where; };
 function sky(me) {
   const l = look(me.look), [, bg, ink] = SKIES[l.sky] || SKIES.dusk;
   if (me.now.mode === 'bed') return { style: {}, class: 'night' };
-  return bg ? { style: { '--sky': bg, '--sky-ink': ink }, class: ink === '#2A0C18' ? 'day' : 'deep' } : { style: {}, class: '' };
+  return bg ? { style: { '--sky': bg, '--sky-ink': ink }, class: (ink === '#2A0C18' ? 'day ' : 'deep ') + l.sky } : { style: {}, class: '' };
 }
 
 const scene = (me, cls, ...inside) => { const s = sky(me); return h('main.scr.kid', { class: `${cls} ${s.class}`, style: s.style }, ...inside); };
@@ -47,21 +47,30 @@ export function home() {
   const me = state.phone, l = look(me.look), [title, sub] = headline(me);
   if (!me.crew.some(m => m.id === chosen)) chosen = null;
   const unheard = me.messages.filter(m => !m.heard);
+  const aid = l.help === 'yes' && !me.you.grown; // grown-ups don't need to ring a grown-up
   const words = l.keypad === 'yes' || me.emergency;
   return scene(me, 'home',
     top(me),
     h('h1', title),
     sub && h('p.sub', sub),
     me.crew.length > 0 && (l.layout === 'list' ? list(me) : l.layout === 'keys' ? keys(me) : dial(me)),
+    l.messages === 'yes' && news(unheard),
     h('div.rest'),
     h('div.side',
       words && h('button.pill', { onclick: () => go('keypad') }, icon('numpad'), 'Number keys'),
       !me.look?.lock && h('button.pill', { onclick: () => go('look') }, icon('paint-brush'), 'Dress up')),
-    h('div.row', { class: 'n' + (1 + (l.messages === 'yes') + (l.help === 'yes')) },
+    h('div.row', { class: 'n' + (1 + (l.messages === 'yes') + aid) },
       l.messages === 'yes' && h('button.big', { onclick: () => go('messages') }, icon('cassette-tape'), 'Messages', unheard.length > 0 && h('span.n', { 'aria-label': `${unheard.length} new` }, unheard.length)),
       h('button.big.call', { 'aria-disabled': String(!chosen), onclick: () => ringChosen() }, icon('phone-call-fill'), 'Call'),
-      l.help === 'yes' && h('button.big.help', { onclick: help }, icon('lifebuoy'), 'Help')),
+      aid && h('button.big.help', { onclick: help }, icon('lifebuoy'), 'Help')),
     !me.emergency && h('p.note', 'This phone can’t call 911.'));
+}
+
+// news shows the newest message right on the front page.
+function news(unheard) {
+  const m = unheard.at(-1);
+  return m && h('div.msg.news', h('button.play', { 'aria-label': `Play the message from ${m.from.name}`, onclick: () => play(m) }, icon(tape?.id === m.id ? 'pause-fill' : 'play-fill')),
+    h('span', h('b', `${m.from.name} left you a message`), h('small', `${day(m.at)} at ${clock(m.at)}, ${long(m.seconds)}`)));
 }
 
 function help() {
@@ -170,7 +179,7 @@ let box, shown = '';
 // callView covers everything while there is a call. It is drawn again only when
 // the call reaches a new phase, so nothing jumps under a finger.
 export function callView(c) {
-  if (!c) { box?.remove(); box = null; shown = ''; return; }
+  if (!c) { if (box) chosen = null; box?.remove(); box = null; shown = ''; return; }
   const phase = [c.phase, c.id, c.message ? 'm' : '', c.rings, c.muted, c.again].join();
   if (!box) { box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call' }); document.body.append(box); }
   if (phase === shown) return;

@@ -161,6 +161,20 @@ var flags = []protocol.Flag{{P: "teacup", A: "berry", B: "dusk"}, {P: "whale", A
 
 func nextFlag(n int) protocol.Flag { return flags[n%len(flags)] }
 
+// flagBesides finds a flag for a new friend that nobody around person flies yet.
+func flagBesides(w *store.World, person string, more ...protocol.Flag) protocol.Flag {
+	more = append(more, w.People[person].Flag)
+	for _, c := range w.Crew[person] {
+		more = append(more, w.Peer(c).Flag)
+	}
+	for _, f := range flags {
+		if !slices.ContainsFunc(more, func(o protocol.Flag) bool { return o.P == f.P }) {
+			return f
+		}
+	}
+	return nextFlag(len(more))
+}
+
 func cleanFlag(f protocol.Flag) protocol.Flag {
 	if !word.MatchString(f.P) || !word.MatchString(f.A) || !word.MatchString(f.B) {
 		return nextFlag(0)

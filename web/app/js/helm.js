@@ -40,7 +40,7 @@ const isSchoolDay = (r, plus = 0) => r.schoolDays[(weekdayNow() + plus) % 7] && 
 const today = r => isSchoolDay(r) ? r.week : r.end;
 
 function bar(blocks, who, now) {
-  const at = m => `${m / 14.4}%`, el = h('div.day', { 'aria-hidden': 'true' });
+  const at = m => `${m / 14.4}%`, el = h('div.daybar', { 'aria-hidden': 'true' });
   blocks.forEach((b, i) => {
     const end = blocks[i + 1]?.start ?? 1440;
     el.append(h('i', { class: who[b.mode], style: { left: at(b.start), width: at(end - b.start) } }));
@@ -48,6 +48,9 @@ function bar(blocks, who, now) {
   if (now) el.append(h('u', { style: { left: at(minutesNow()) } }));
   return [el, h('div.hrs', { 'aria-hidden': 'true' }, h('span', 'midnight'), h('span', 'noon'), h('span', 'midnight'))];
 }
+
+// once keeps one entry of a call between two people of this home.
+const once = list => list.filter(e => e.out || !list.some(o => o.out && o.id === e.id));
 
 const always = p => p.crew.filter(c => c.always && !c.waiting).map(c => c.name);
 function sentence(p) {
@@ -71,14 +74,14 @@ function notYet() {
 export function helm() {
   const s = state.helm, list = kids();
   return frame('helm', 'At the helm', h('div.grid',
-    s.live.map(live),
+    once(s.live).map(live),
     waiting(),
     !s.server.secure && location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname) && h('section.card.ask', h('h3', 'Phones can’t use their microphone yet'), h('p', 'Browsers only allow it when Ahoy is opened with https. The guide shows how to switch that on.')),
     list.map(p => h('section.card.kidcard',
       row(flag(p.flag), p.name, sentence(p), null, () => go('helm/p/' + p.id)),
       bar(today(p.rules), p.rules.who, true),
       p.now.friendMinutes >= 0 && p.rules.dailyMinutes > 0 && h('p.min', `${p.now.friendMinutes} of ${p.rules.dailyMinutes} friend minutes left today`),
-      h('div.pair', hushButton(p), h('button.btn.q', { onclick: () => go('helm/p/' + p.id) }, icon('users'), 'Crew and hours')))),
+      h('div.pair', hushButton(p), h('button.btn.q', { onclick: () => go('helm/p/' + p.id) }, 'Crew and hours')))),
     h('section.card', { class: list.length ? '' : 'ask' },
       h('h3', list.length ? 'Another child?' : 'Who gets the first phone?'),
       h('p', list.length ? 'Each child has their own crew, hours and flag.' : 'Add a child. Then you choose who may ring, and when.'),
@@ -181,7 +184,7 @@ export function person(id) {
     !p.grown && h('section.card', h('h3', 'Hours'), h('p', isSchoolDay(r) ? 'Today is a school day.' : off ? 'Today is a day off.' : 'Today is not a school day.'),
       bar(today(r), r.who, true),
       h('ul.legend', [['crew', 'The whole crew can ring'], ['grown', 'Grown-ups only'], ['none', 'Only “any time” people']].filter(([w]) => today(r).some(b => r.who[b.mode] === w)).map(([w, t]) => h('li', h('i', { class: w }), t))),
-      h('div.pair', h('button.btn.q', { onclick: () => go(`helm/p/${p.id}/hours`) }, icon('clock'), 'Change the hours'), hushButton(p)),
+      h('div.pair', h('button.btn.q', { onclick: () => go(`helm/p/${p.id}/hours`) }, icon('clock'), 'Edit hours'), hushButton(p)),
       (isSchoolDay(r) || off) && toggle('Day off today', off, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dayOff: v ? dateNow() : '' })), 'For a snow day: weekend hours, just today'),
       !off && (isSchoolDay(r, 1) || nextOff) && toggle('Day off tomorrow', nextOff, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dayOff: v ? dateNow(1) : '' })))),
 
@@ -199,7 +202,7 @@ export function person(id) {
   ), 'helm');
 }
 
-const contactLine = (p, c) => c.waiting ? 'Waiting for their family' : !c.in && !c.out ? 'Paused' : !c.in ? `${p.name} can call them` : !c.out ? `Can ring ${p.name}` : c.always ? 'Any time, even in quiet hours' : [c.grown ? 'Grown-up' : c.home || 'Friend', c.via === 'number' && c.number, c.max && `${c.max} minutes a call`].filter(Boolean).join(', ');
+const contactLine = (p, c) => c.waiting ? 'Waiting for their family' : !c.in && !c.out ? 'Paused' : !c.in ? `${p.name} can call them` : !c.out ? `Can ring ${p.name}` : c.always ? 'Any time, day or night' : [c.grown ? 'Grown-up' : c.home || 'Friend', c.via === 'number' && c.number, c.max && `${c.max}-minute calls`].filter(Boolean).join(', ');
 
 function chooser(list, value, change) {
   const s = h('select', { onchange: () => change(list[s.selectedIndex][0]) }, (list.some(([v]) => v === value) ? list : (list = [...list, [value, String(value)]])).map(([v, t]) => h('option', { selected: v === value }, t)));
@@ -365,7 +368,7 @@ export const leaveHours = () => { draft = null; };
 
 let filter = 'all';
 export function log() {
-  const all = state.helm.log.filter(e => filter === 'all' || (filter === 'talked' ? e.seconds > 0 : !e.seconds)), days = new Map();
+  const all = once(state.helm.log).filter(e => filter === 'all' || (filter === 'talked' ? e.seconds > 0 : !e.seconds)), days = new Map();
   for (const e of all) { const d = day(e.at); if (!days.has(d)) days.set(d, []); days.get(d).push(e); }
   const keep = state.helm.home.keepLog;
   return frame('helm/log', 'The log', h('div.grid.narrow',
@@ -390,7 +393,7 @@ export function homePage() {
     card('This phone', ring.why ? h('p', ring.why) : toggle('Tell me about calls when Ahoy is closed', ring.on, async v => { const r = await turnOnRinging(v); if (r.say) toast(r.say, { bad: !r.ok }); return r.ok; }, 'A notification, not a ringing phone. Keep Ahoy open on a child’s phone.')),
     card('Phone lines', h('p', 'Call ordinary numbers, or connect Ahoy to another phone system. Works with anything that speaks SIP.'), h('div.items', s.lines.map(l => row(h('span.disc', { class: l.state === 'ready' ? 'on' : '' }, icon('plugs-connected')), l.name, l.state === 'ready' ? `Ready${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting' : l.problem || 'Not working', null, () => lineForm(l)))), h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a line')),
     card('House', field('Name', h('div.line', name, h('button.btn.q', { onclick: () => patch({ name: name.value }, 'Saved') }, 'Save'))), field('Time zone', chooser(zones.map(z => [z, z.replaceAll('_', ' ')]), s.home.tz, v => patch({ tz: v }, 'Saved'))), field('Keep the call log', chooser(keep, s.home.keepLog, v => patch({ keepLog: v }, 'Saved'))), field('Keep messages', chooser(keep.slice(0, 4).map(([v, t]) => [v, v ? t : 'Take no messages']), s.home.keepMessages, v => patch({ keepMessages: v }, 'Saved')))),
-    card('This server', h('ul.facts', h('li', icon(s.server.secure ? 'lock' : 'lock-open'), s.server.secure ? 'Opened with https' : 'Not opened with https, so other phones can’t use their microphone'), h('li', icon(s.server.relay ? 'check' : 'warning-circle'), s.server.relay ? 'Can carry calls that find no direct way' : 'No relay: some calls away from home won’t connect'), h('li', icon('shield-check'), 'Calls between Ahoy phones go straight from phone to phone, encrypted'), h('li', icon('info'), `Ahoy ${s.server.version}`))),
+    card('This server', h('ul.facts', h('li', icon(s.server.secure ? 'lock' : 'lock-open'), s.server.secure ? 'Opened with https' : 'Not opened with https, so other phones can’t use their microphone'), h('li', icon(s.server.relay ? 'check' : 'warning-circle'), s.server.relay ? 'Can carry calls that find no direct way' : 'No relay: some calls away from home won’t connect'), h('li', icon('shield-check'), 'Calls between Ahoy phones are encrypted all the way'), h('li', icon('info'), `Ahoy ${s.server.version}`))),
     warn911()));
 }
 

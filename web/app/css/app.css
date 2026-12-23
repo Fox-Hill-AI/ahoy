@@ -14,7 +14,7 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .plain { padding: 40px }
 
 /* ---------- a screen ---------- */
-.scr { min-height: 100svh; max-width: 460px; margin: auto; display: flex; flex-direction: column; position: relative; padding: calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)) }
+.scr { min-height: 100svh; max-width: 460px; margin: auto; display: flex; flex-direction: column; position: relative; overflow-x: clip; padding: calc(14px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left)) }
 .scr h1 { font-size: clamp(40px, 11.4vw, 52px); margin: 18px 0 0 }
 .top { display: flex; align-items: center; gap: 10px; min-height: 44px }
 .top .mark { width: 46px; flex: none }
@@ -38,7 +38,8 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .link svg.i { width: 18px; height: 18px }
 .link.bad { color: var(--end-text) }
 .pair { display: flex; gap: 10px }
-.pair > .btn { flex: 1; padding-inline: 14px }
+.pair > .btn { flex: 1; padding-inline: 10px }
+.card .pair > .btn { font-size: 15px; gap: 7px }
 
 /* ---------- the phone ---------- */
 .kid { background: var(--sky, var(--ground-loud)); color: var(--sky-ink, var(--ink)); --ring: var(--doubloon) }
@@ -50,7 +51,7 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .kid h1 { min-height: 1.9em; display: flex; align-items: flex-end }
 .kid:not(.home) h1 { min-height: 0 }
 
-.dial { position: relative; margin: calc(20px + 100% * var(--up)) 4px 0; aspect-ratio: 1; flex: none; max-width: 420px }
+.dial { --size: min(100% - 8px, 420px, 46svh); position: relative; width: var(--size); margin: calc(20px + var(--size) * var(--up)) auto 0; aspect-ratio: 1; flex: none }
 .figure { position: absolute; left: 50%; top: 50%; width: 102.6%; translate: -50% -56.52%; overflow: visible; pointer-events: none }
 .plate { position: absolute; inset: 3.4%; border-radius: 50%; background: var(--sail); color: var(--rum); color-scheme: light }
 .plate > button, .plate > i { position: absolute; width: 23.6%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%; transition: scale var(--quick) }
@@ -59,7 +60,8 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .plate > button:active { scale: .92 }
 .plate > .more { background: #FBDCD0; display: grid; place-items: center }
 .plate > .more svg.i { width: 40px; height: 40px }
-.plate > [aria-pressed=true] { outline: 5px solid var(--rum); outline-offset: 3px; z-index: 1 }
+.plate > [aria-pressed=true] { box-shadow: 0 0 0 3px var(--sail), 0 0 0 7px var(--rum); z-index: 1 }
+.plate > :focus-visible { outline-offset: 8px }
 .asleep .flag { opacity: .38 }
 .hub { position: absolute; inset: 27.5%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 3px; pointer-events: none }
 .hub b { font-size: clamp(22px, 6.4vw, 28px); font-weight: 800; line-height: 1.05; overflow-wrap: anywhere }
@@ -72,6 +74,7 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .keys button { display: grid; justify-items: center; gap: 7px; padding: 6px 2px 10px; border-radius: 28px; font-weight: 700; font-size: 16px; line-height: 1.15; transition: scale var(--quick) }
 .keys button:active { scale: .94 }
 .keys .flag { width: 100%; max-width: 124px }
+.keys .flag, .list .flag { box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 20%, transparent) }
 .keys span { max-width: 100%; overflow: hidden; text-overflow: ellipsis }
 .keys [aria-pressed=true], .list [aria-pressed=true] { background: var(--panel); color: var(--ink) }
 .list { display: grid; gap: 6px; margin-top: 18px }
@@ -90,6 +93,7 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .big.call { background: var(--call); color: var(--on-call); font-size: 19px }
 .big.call svg.i { width: 44px; height: 44px }
 .big.help { background: var(--help); color: var(--on-help) }
+.doubloon .big.help { background: var(--rum); color: var(--doubloon) }
 .n { position: absolute; top: -6px; right: -4px; min-width: 30px; height: 30px; border-radius: 15px; background: var(--end); color: var(--on-end); display: grid; place-items: center; font-size: 17px; font-weight: 800; padding: 0 8px }
 
 .digits { display: grid; place-items: center; min-height: 76px; margin: 14px 0 6px; font-size: 38px; font-weight: 750; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: center; line-height: 1.1 }
@@ -108,6 +112,8 @@ svg.i { width: 24px; height: 24px; fill: currentColor; flex: none; display: bloc
 .msg .play { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--press); color: var(--on-press); flex: none }
 .msg.old .play { background: var(--panel-2); color: var(--ink) }
 .msg .bin { background: none }
+.news { margin-top: 22px }
+.news b { font-size: 16px }
 
 /* somebody rings: the whole screen is their flag */
 .over { position: fixed; inset: 0; z-index: 10; background: var(--fg0); color: var(--fg1); display: flex; flex-direction: column; align-items: center; text-align: center; padding: calc(24px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom)); overflow: auto }
@@ -175,8 +181,8 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .cards { display: grid; grid-auto-flow: column; grid-auto-columns: 92px; gap: 10px; overflow-x: auto; margin: 0 -20px; padding: 4px 20px 8px; scrollbar-width: none; overscroll-behavior-x: contain }
 .cards button { display: grid; justify-items: center; align-content: space-between; gap: 8px; padding: 10px 6px; border-radius: 20px; background: var(--panel); color: var(--ink); font-weight: 650; font-size: 14px; line-height: 1.15 }
 .cards button[aria-checked=true] { background: var(--press); color: var(--on-press) }
-.mini { position: relative; width: 62px; height: 76px }
-.mini .figure { width: 56px; top: 60% }
+.mini { position: relative; width: 74px; height: 80px; border-radius: 14px; background: var(--ground-loud); overflow: hidden }
+.mini .figure { width: 54px; top: 60% }
 .dot { width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line) }
 .dot.note { background: var(--panel-2); color: var(--ink); margin: 0 }
 .opts { background: var(--panel); color: var(--ink); border-radius: 20px; padding: 4px 16px }
@@ -191,7 +197,7 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .card p { color: var(--ink-2); font-size: 15px; text-wrap: pretty }
 .card p:empty { display: none }
 .ask { background: var(--doubloon); color: var(--rum); --panel-2: rgb(42 12 24/.13); --press: var(--rum); --on-press: var(--sail); --ink: var(--rum); --ink-2: var(--rum) }
-.live { background: var(--call); color: var(--on-call); --panel-2: color-mix(in srgb, var(--on-call) 18%, transparent); --ink: var(--on-call); --ink-2: var(--on-call) }
+.card.live { background: var(--call); color: var(--on-call); --panel-2: color-mix(in srgb, var(--on-call) 18%, transparent); --ink: var(--on-call); --ink-2: var(--on-call) }
 .items { display: grid }
 .item { display: flex; align-items: center; gap: 12px; min-height: 64px; width: 100%; text-align: left; padding: 6px 0; border-top: 1px solid var(--line) }
 .item:first-child, .kidcard .item { border-top: 0 }
@@ -203,7 +209,7 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .item audio { width: 130px; height: 40px }
 .kidcard .flag { width: 54px }
 .kidcard b { font-size: 19px; font-weight: 750 }
-.live .item, .card > .item { padding: 0; min-height: 0; border: 0 }
+.card.live .item, .card > .item { padding: 0; min-height: 0; border: 0 }
 .pickme { display: flex; align-items: center; gap: 12px; flex: 1; text-align: left; min-height: 52px }
 .disc { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); flex: none }
 .disc.on { background: var(--call); color: var(--on-call) }
@@ -211,11 +217,11 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .dir { color: var(--call) }
 .dir.no { color: var(--ink-2) }
 kbd { font: 700 14px/26px var(--text); min-width: 26px; text-align: center; border-radius: 8px; background: var(--panel-2); color: var(--ink-2); flex: none }
-.day { position: relative; height: 40px; border-radius: 12px; background: var(--panel-2); overflow: hidden }
-.day i { position: absolute; inset-block: 0 }
-.day i.crew, .legend i.crew { background: var(--call) }
-.day i.grown, .legend i.grown { background: repeating-linear-gradient(135deg, var(--call) 0 4px, transparent 4px 9px) }
-.day u { position: absolute; inset-block: 0; width: 4px; margin-left: -2px; background: var(--end); border-radius: 2px }
+.daybar { position: relative; height: 40px; border-radius: 12px; background: var(--panel-2); overflow: hidden }
+.daybar i { position: absolute; inset-block: 0 }
+.daybar i.crew, .legend i.crew { background: var(--call) }
+.daybar i.grown, .legend i.grown { background: repeating-linear-gradient(135deg, var(--call) 0 4px, transparent 4px 9px) }
+.daybar u { position: absolute; inset-block: 0; width: 4px; margin-left: -2px; background: var(--end); border-radius: 2px }
 .hrs { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); margin-top: -6px }
 .legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; font-size: 14px }
 .legend li { display: flex; align-items: center; gap: 7px }
@@ -268,8 +274,11 @@ details { border-top: 1px solid var(--line); padding-top: 12px; display: block }
 details > * + * { margin-top: 14px }
 summary { font-weight: 700; min-height: 32px; cursor: pointer }
 .blocks { display: grid; gap: 8px }
-.block { display: grid; grid-template-columns: 128px 1fr 44px; gap: 8px; align-items: center }
-.block .t { padding-left: 14px; font-weight: 600 }
+.block { display: grid; grid-template-columns: 108px 1fr 44px; gap: 8px; align-items: center }
+.block input, .block select { padding-left: 12px !important; font-size: 15px !important }
+.block select { padding-right: 30px }
+.block input::-webkit-calendar-picker-indicator { display: none }
+.block .t { padding-left: 12px; font-size: 15px; font-weight: 600 }
 .week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px }
 .week button { aspect-ratio: 1; border-radius: 50%; background: var(--panel-2); font-weight: 700; font-size: 14px }
 .week [aria-pressed=true] { background: var(--call); color: var(--on-call) }
@@ -284,11 +293,13 @@ summary { font-weight: 700; min-height: 32px; cursor: pointer }
 .sheet .round { background: var(--panel-2) }
 .sheet .in { padding: 6px 22px calc(26px + env(safe-area-inset-bottom)); overflow: auto; display: grid; gap: 16px; align-content: start }
 .sheet .in > div:not([class]) { display: grid; gap: 16px }
+.sheet .in > .opt + .opt { margin-top: -16px }
 .bellview { text-align: center; display: grid; justify-items: center; gap: 10px }
 .swing svg.i { width: 130px; height: 130px; color: var(--doubloon) }
 .swing { transform-origin: 50% 0; animation: swing .5s ease-in-out infinite alternate }
 .say { font-size: 24px; font-weight: 750; text-wrap: balance }
 .toasts { position: fixed; inset: auto 0 calc(100px + env(safe-area-inset-bottom)); margin: 0 auto; width: 100%; padding: 0 20px; display: grid; gap: 8px; justify-items: center; pointer-events: none; border: 0; background: none; z-index: 30 }
+:has(> #app > .kid) .toasts { inset: calc(70px + env(safe-area-inset-top)) 0 auto }
 .toast { display: flex; align-items: center; gap: 10px; background: var(--rum); color: var(--sail); border-radius: 24px; padding: 12px 20px 12px 14px; font-weight: 650; box-shadow: var(--float); max-width: 420px; animation: up var(--quick); transition: opacity .3s }
 .toast.bad { background: var(--sail); color: #A92012 }
 .toast.gone { opacity: 0 }
@@ -300,7 +311,8 @@ summary { font-weight: 700; min-height: 32px; cursor: pointer }
 }
 @media (min-width: 900px) {
   .helm { max-width: 980px }
-  .grid { grid-template-columns: 1fr 1fr; gap: 18px }
+  .grid:not(.narrow) { display: block; columns: 2; column-gap: 18px }
+  .grid:not(.narrow) > * { break-inside: avoid; margin-bottom: 18px }
   .grid.narrow { grid-template-columns: minmax(0, 560px) }
 }
 @media (max-height: 740px) {
@@ -312,7 +324,7 @@ summary { font-weight: 700; min-height: 32px; cursor: pointer }
 @media (orientation: landscape) and (max-height: 520px) {
   .home { max-width: 860px; display: grid; grid-template: auto auto auto 1fr auto auto / minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; min-height: 100svh }
   .home .top { grid-column: 2 } .home h1, .home .sub, .home .side, .home .row, .home .rest, .home .note { grid-column: 2 }
-  .home .dial { grid-area: 1 / 1 / -1 / 2; width: min(100%, 78svh); align-self: end; margin-inline: auto }
+  .home .dial { grid-area: 1 / 1 / -1 / 2; --size: min(100%, 76svh); align-self: end }
   .home .keys, .home .list { grid-area: 1 / 1 / -1 / 2; align-self: center }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important } }

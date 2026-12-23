@@ -77,7 +77,7 @@ export const minutesNow = () => { const [a, b] = parts(new Date(), { hour: '2-di
 export const weekdayNow = () => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts(new Date(), { weekday: 'short' }));
 export const dateNow = (plus = 0) => { const [m, d, y] = dayKey(Date.now() + plus * 864e5).split('/'); return `${y}-${m}-${d}`; };
 export const spell = min => `${(Math.floor(min / 60) + 11) % 12 + 1}${min % 60 ? ':' + String(min % 60).padStart(2, '0') : ''} ${min % 1440 < 720 ? 'am' : 'pm'}`;
-export const long = s => s < 60 ? `${s} seconds` : s < 120 ? '1 minute' : `${Math.round(s / 60)} minutes`;
+export const long = s => s < 60 ? `${s} ${s === 1 ? 'second' : 'seconds'}` : s < 120 ? '1 minute' : `${Math.round(s / 60)} minutes`;
 export const count = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const names = list => list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
 

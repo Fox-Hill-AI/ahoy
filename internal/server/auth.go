@@ -576,7 +576,7 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 				if err != nil {
 					return err
 				}
-				child = store.Person{ID: store.NewID(), HomeID: parent.HomeID, Name: kid, Flag: nextFlag(2), Rules: rules.Default(), TakesMessages: true, AlsoRing: true}
+				child = store.Person{ID: store.NewID(), HomeID: parent.HomeID, Name: kid, Flag: flagBesides(wd, i.PersonID, parent.Flag), Rules: rules.Default(), TakesMessages: true, AlsoRing: true}
 				if err := tx.AddPerson(child); err != nil {
 					return err
 				}
