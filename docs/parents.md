@@ -26,7 +26,7 @@ somebody you trust. You can stay there, or start your own later.
 |---|---|
 | **The Ahoy box** | A small computer with our memory card in it, about the size of a deck of cards |
 | **A phone adapter** | A white box that an ordinary home phone plugs into. Leave it out if you only want to use tablets and old cell phones |
-| **A home phone** | Any ordinary one: with a cord, on the wall, or cordless on its base |
+| **A home phone** | Any ordinary one with push buttons: with a cord, or cordless with its base. Office phones don't work, and for a phone with a dial we can't promise it |
 | **Internet at home** | A router with two free sockets |
 | **A free account at Tailscale** | It gives your box an address, so that friends can reach it from their homes. You sign in with Google, Apple, Microsoft or GitHub |
 

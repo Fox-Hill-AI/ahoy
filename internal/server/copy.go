@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
 )
 
@@ -68,8 +70,8 @@ func (s *Server) makeCopy(w http.ResponseWriter, r *http.Request, d store.Device
 	s.mu.Unlock()
 	file, err := s.cfg.Copy(r.Context(), in.Password)
 	if err != nil {
-		if s.full() {
-			fail(w, http.StatusInsufficientStorage, "full", "The box has no room left to make a copy. Delete some messages and try again.")
+		if errors.Is(err, chest.ErrFull) || s.full() {
+			fail(w, http.StatusInsufficientStorage, "full", "There isn’t enough room on the box to make a copy. Delete some messages and try again.")
 			return
 		}
 		s.oops(w, err)

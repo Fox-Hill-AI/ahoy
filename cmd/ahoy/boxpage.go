@@ -269,7 +269,7 @@ func (b *box) There(ctx context.Context, at string) error {
 const spare = 100_000_000
 
 func (b *box) pack(ctx context.Context, password string) (string, error) {
-	return chest.Pack(ctx, b.db, b.dir, version, password)
+	return chest.Pack(ctx, b.db, b.dir, version, password, spare)
 }
 
 // Restore starts this box over with a copy of another one. Only a box without a family takes one, so nobody at home can
@@ -286,7 +286,7 @@ func (b *box) Restore(ctx context.Context, password string, copied io.Reader) er
 		return gangway.Sorry("One moment, somebody is sending a copy already.")
 	}
 	defer func() { b.mu.Lock(); b.filling = false; b.mu.Unlock() }()
-	room, ok := b.db.Room()
+	room, ok := b.db.Disk()
 	if !ok {
 		room = 1 << 40
 	}

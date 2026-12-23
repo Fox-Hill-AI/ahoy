@@ -62,9 +62,12 @@ const (
 )
 
 // Pack writes a locked copy of the box in dir to a new file in dir, and says which. The box may go on working. The next
-// Pack or Settle removes the file.
-func Pack(ctx context.Context, db *store.DB, dir, version, password string) (name string, err error) {
+// Pack or Settle removes the file. spare is how many bytes have to stay free on the disk meanwhile.
+func Pack(ctx context.Context, db *store.DB, dir, version, password string, spare int64) (name string, err error) {
 	clean(dir)
+	if free, ok := db.Disk(); ok && free-spare < 2*db.Size() { // what the database holds, plain and then locked
+		return "", ErrFull
+	}
 	snap := filepath.Join(dir, packing+"data")
 	if err := db.Backup(ctx, snap); err != nil {
 		return "", err

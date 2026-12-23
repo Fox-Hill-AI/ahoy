@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // the driver, in plain Go
@@ -40,8 +41,9 @@ var ErrNewer = errors.New("this file was made by a newer version of Ahoy")
 
 // DB is the open file.
 type DB struct {
-	sql  *sql.DB
-	path string
+	sql          *sql.DB
+	path         string
+	used, unused atomic.Int64 // bytes in the file, as of the last Do
 }
 
 // Open opens the file at path and makes it if needed. Only the user who runs
@@ -62,12 +64,12 @@ func Open(path string) (*DB, error) {
 	}
 	// One connection: a family's server is never busy, and nothing can deadlock.
 	db.SetMaxOpenConns(1)
-	d := &DB{db, path}
+	d := &DB{sql: db, path: path}
 	if err := d.migrate(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	return d, nil
+	return d, d.Do(func(*Tx) error { return nil }) // looks at the size
 }
 
 func (d *DB) migrate() error {
@@ -92,13 +94,22 @@ func (d *DB) migrate() error {
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }
 
-// Room is how many bytes are free where the file is. ok is false when nobody can tell.
-func (d *DB) Room() (free int64, ok bool) {
+// Disk is how many bytes are free where the file is. ok is false when nobody can tell.
+func (d *DB) Disk() (free int64, ok bool) {
 	if d.path == ":memory:" {
 		return 0, false
 	}
 	return room(filepath.Dir(d.path))
 }
+
+// Room is how much more fits into the file. The file never gets smaller: what was deleted leaves room inside it.
+func (d *DB) Room() (free int64, ok bool) {
+	free, ok = d.Disk()
+	return free + d.unused.Load(), ok
+}
+
+// Size is how big a copy of the file would be.
+func (d *DB) Size() int64 { return d.used.Load() }
 
 // Check reads the whole file and says whether it is in order.
 func (d *DB) Check() error {
@@ -146,7 +157,16 @@ func (d *DB) Do(f func(*Tx) error) error {
 	if err := f(&Tx{tx}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	var all, free, size int64
+	if err := tx.QueryRow("SELECT * FROM pragma_page_count, pragma_freelist_count, pragma_page_size").Scan(&all, &free, &size); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	d.used.Store((all - free) * size)
+	d.unused.Store(free * size)
+	return nil
 }
 
 // Tx is one transaction.

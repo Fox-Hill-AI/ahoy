@@ -79,7 +79,7 @@ func family(t *testing.T, dir string) string {
 
 func pack(t *testing.T, dir string, db *store.DB) []byte {
 	t.Helper()
-	name, err := Pack(t.Context(), db, dir, "test", password)
+	name, err := Pack(t.Context(), db, dir, "test", password, 0)
 	must(t, err)
 	b, err := os.ReadFile(name)
 	must(t, err)

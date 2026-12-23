@@ -10,13 +10,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 )
 
 func TestCopy(t *testing.T) {
-	name, words, broken := filepath.Join(t.TempDir(), "locked"), "", false
+	name, words, broken := filepath.Join(t.TempDir(), "locked"), "", error(nil)
 	v := newSite(t, Config{Box: "box", Copy: func(_ context.Context, password string) (string, error) {
-		if broken {
-			return "", errors.New("disk 7 is on fire")
+		if broken != nil {
+			return "", broken
 		}
 		words = password
 		return name, os.WriteFile(name, []byte("everything"), 0o600)
@@ -65,10 +67,12 @@ func TestCopy(t *testing.T) {
 	}
 
 	// A new one takes the place of the old one, also when it doesn't work.
-	broken = true
+	broken = errors.New("disk 7 is on fire")
 	dad.do("POST", "/api/v1/copy", pass, 500)
 	dad.do("GET", path, nil, 404)
-	broken = false
+	broken = chest.ErrFull
+	dad.do("POST", "/api/v1/copy", pass, 507)
+	broken = nil
 	dad.do("POST", "/api/v1/copy", pass, 200)
 
 	// Another family on this box has its own Helm, but not the box.
