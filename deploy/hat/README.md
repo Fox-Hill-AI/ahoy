@@ -15,13 +15,14 @@ V1 of the board has another sound chip (WM8960) and doesn't work with this. V2.0
 ## Write a card
 
 1. In Raspberry Pi Imager 2 choose the board, "Raspberry Pi OS (other)", "Raspberry Pi OS Lite (64-bit)" and the card. As the
-   host name write `ahoy`. Fill in a user name with a password, the Wi-Fi if there is no network cable, and turn on SSH.
+   host name write `ahoypi`, not `ahoy`: that name belongs to the page that sets everything up. Fill in a user name with a
+   password, the Wi-Fi if there is no network cable, and turn on SSH.
 2. Put the card in again. Unpack `ahoy-hat-card.zip` onto the drive called `bootfs`, so that `ahoy`, `vendor-data` and
    `hat.txt` lie next to `config.txt`.
 3. Put the card into the Raspberry Pi and give it power. It installs itself, restarts once, and then rings.
    `ahoy/install-log.txt` on the card says how it went.
 
-If it doesn't install itself: `ssh NAME@ahoy.local`, then `sudo sh /boot/firmware/ahoy/install.sh` and `sudo reboot`.
+If it doesn't install itself: `ssh NAME@ahoypi.local`, then `sudo sh /boot/firmware/ahoy/install.sh` and `sudo reboot`.
 
 A newer program: copy the new `ahoy` folder over the old one on the card, and run the same two commands.
 

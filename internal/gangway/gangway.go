@@ -144,7 +144,7 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 			host = h
 		}
 		if !ours(strings.ToLower(strings.Trim(host, "[]"))) {
-			http.Error(w, "This box is called something else.", http.StatusMisdirectedRequest)
+			http.Error(w, "Open http://"+Name+" instead.", http.StatusMisdirectedRequest)
 			return
 		}
 		h := w.Header()
