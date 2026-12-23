@@ -1,7 +1,7 @@
 // The phone itself: the crew on a dial, calls and messages, your own page, and
 // the screen that a call fills.
 import { act, api, on, state } from './link.js';
-import { $, ask, busy, clock, clockFull, count, day, emblem, field, flag, flagColors, freeSheets, flagMaker, h, holdSheets, icon, long, minutesNow, names, pick, screenOf, sheet, spell, svg, toast, toggle, until, waveOf } from './ui.js';
+import { $, ask, busy, clock, clockFull, count, day, emblem, field, flag, flagColors, freeSheets, flagMaker, h, holdSheets, icon, long, minutesNow, names, pick, screenOf, sheet, spell, svg, telephone, toast, toggle, until, waveOf } from './ui.js';
 import * as calls from './call.js';
 import * as sound from './sound.js';
 import { ground, look, lookForm, saveMine } from './looks.js';
@@ -12,6 +12,9 @@ const go = where => { made = null; making = false; location.hash = where; };
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 /* ---------- the frame ---------- */
+
+// calls911 says whether 911 works from this phone at this moment.
+const calls911 = me => me.emergency && !me.emergencyDown;
 
 const unheard = me => me.messages.filter(m => !m.heard);
 const missed = me => me.calls.filter(c => !c.out && !c.seconds && c.peer.contact && c.why !== 'declined' && +new Date(c.at) > +(localStorage.getItem('seen') || 0));
@@ -74,7 +77,7 @@ export function home() {
         ? h('button.go.wish', { onclick: e => busy(e.currentTarget, () => askNow(now.name)) }, icon('hand-waving'), h('span', `Ask to call ${now.name}`))
         : h('button.go', { 'aria-disabled': String(!now), onclick: ringChosen }, icon('phone-call-fill'), h('span', now ? `Call ${now.name}` : l.tap === 'one' ? 'Tap a flag' : 'Call'))),
       aid && h('button.go.help', { onclick: help }, icon('lifebuoy'), 'Help')),
-    !me.emergency && h('p.note', me.you.grown ? 'Ahoy can’t call 911. Use your phone’s own dialer.' : 'This phone can’t call 911.'));
+    !calls911(me) && h('p.note', me.you.grown ? 'Ahoy can’t call 911. Use your phone’s own dialer.' : 'This phone can’t call 911.'));
 }
 
 // A closed phone is no dead end: a kid can ask the captains to open it.
@@ -177,7 +180,7 @@ export function keypad() {
     h('div.act',
       h('button.go', { onclick: () => { if (!typed) return; const d = typed; typed = ''; calls.dial({ digits: d }, me.crew[d.length === 1 ? d - 1 : -1] || { name: d, via: 'number' }); } }, icon('phone-call-fill'), 'Call'),
       h('button.go.quiet', { 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); show(); } }, icon('backspace'))),
-    h('p.note', me.emergency ? 'This phone can call 911.' : 'This phone can’t call 911.'));
+    h('p.note', calls911(me) ? 'This phone can call 911.' : me.emergency ? 'This phone can’t call 911 right now. Find a grown-up or another phone.' : 'This phone can’t call 911.'));
 }
 
 /* ---------- calls and messages ---------- */
@@ -244,6 +247,7 @@ export function you() {
     h('h1', 'Your phone'),
     h('section.card.flagcard', flag(me.you.flag), h('span', h('h3', 'Your flag'), h('p', locked ? 'A grown-up has locked the flag and the look.' : 'It fills your friend’s screen when you call.')),
       !locked && h('button.btn.q', { onclick: () => { making = true; redraw(); scrollTo(0, 0); } }, 'Change')),
+    me.number && card('Your phone number', h('p.number', telephone(me.number)), h('p', me.you.grown ? 'Only people in your crew get through.' : 'People in your crew can call it from any phone. Learn it by heart.')),
     !me.you.grown && card('Today',
       h('p', n.hushed && !n.open ? `${hours(me)}. Then the usual hours count.` : `${hours(me) === me.home ? '' : hours(me) + '. '}${n.open ? 'Your whole crew can call' : WHO[n.who] || ''}.`),
       plan(me.today),

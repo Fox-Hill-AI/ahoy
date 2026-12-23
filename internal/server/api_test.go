@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -584,31 +585,100 @@ func TestACallOverTheWire(t *testing.T) {
 }
 
 func TestLineSettings(t *testing.T) {
-	v := newSite(t, Config{Trunk: &fakeTrunk{}})
+	trunk := &fakeTrunk{down: map[string]bool{}}
+	v := newSite(t, Config{Trunk: trunk})
 	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
-	line := answer{"name": "Phone company", "server": "sip.example.com", "user": "100", "password": "hunter2hunter2", "rings": []string{id, "nobody"}, "emergency": true}
+	line := answer{"name": "Phone company", "server": "sip.example.com", "user": "100", "password": "hunter2hunter2", "rings": []string{id, "nobody"}}
 	dad.do("POST", "/api/v1/people/"+id+"/crew", answer{"name": "Aunt Rose", "number": "505 555 0142"}, 400) // no line yet
 	for k, bad := range map[string]any{"server": "sip.example.com/x\r\nVia: y", "user": "1 00", "transport": "pigeon", "name": ""} {
 		l := answer{"name": "n", "server": "h", "user": "u"}
 		l[k] = bad
 		dad.do("POST", "/api/v1/lines", l, 400)
 	}
+	line["emergency"] = true
+	dad.do("POST", "/api/v1/lines", line, 400) // 911 needs an address first
+	delete(line, "emergency")
 	l := dad.do("POST", "/api/v1/lines", line, 200)["id"].(string)
+	dad.do("POST", "/api/v1/lines", line, 409) // the button was pressed twice
 	got := dad.helm().Lines[0]
 	if j := toJSON(dad.helm()); strings.Contains(j, "hunter2") {
 		t.Error("the password comes back out")
 	}
 	if got.Emergency || len(got.Rings) != 1 || got.State != "ready" {
-		t.Errorf("911 needs an address first: %+v", got)
+		t.Errorf("a new line: %+v", got)
 	}
 	dad.do("PATCH", "/api/v1/lines/"+l, answer{"address": "12 Fox Hill Road, Santa Fe NM 87501", "emergency": true}, 200)
-	if !dad.helm().Lines[0].Emergency {
-		t.Error("911 should be on now")
+	if got := dad.helm().Lines[0]; !got.Emergency || got.Confirmed == nil {
+		t.Errorf("911 should be on now: %+v", got)
+	}
+	for _, n := range []string{"555 01", "555-0123", "646 555 012", "1 646 555 012", "146 555 0123"} { // nobody could call these
+		dad.do("PATCH", "/api/v1/lines/"+l, answer{"number": n}, 400)
+	}
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"number": "+44 20 7946 0018"}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"name": "London"}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"number": "(646) 555-0123"}, 200)
+	if n := dad.helm().Lines[0].Number; n != "16465550123" {
+		t.Errorf("the number is %q", n)
+	}
+	// A test call and a captain's word are worth nothing once the address or the account is another one, or when the
+	// address was wrong. 911 stays on for a family that moves, but not over an account that may know no address.
+	for _, x := range []struct {
+		change   answer
+		same, on bool
+	}{
+		{answer{"address": "13 Fox Hill Road, Santa Fe NM 87501"}, false, true},
+		{answer{"wrong": true}, false, true},
+		{answer{"name": "Home number"}, true, true},
+		{answer{"address": "14 Fox Hill Road, Santa Fe NM 87501", "emergency": true}, false, true},
+		{answer{"user": "200"}, false, false},
+	} {
+		dad.do("PATCH", "/api/v1/lines/"+l, answer{"emergency": true}, 200)
+		v.s.mu.Lock()
+		err := v.s.save("test", func(tx *store.Tx) error { return tx.LineTested(l, time.Now()) })
+		v.s.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dad.do("PATCH", "/api/v1/lines/"+l, x.change, 200)
+		if got := dad.helm().Lines[0]; (got.Tested != nil) != x.same || got.Emergency != x.on || (got.Confirmed != nil) != (x.same || x.change["emergency"] != nil) {
+			t.Errorf("after %v: %+v", x.change, got)
+		}
+	}
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"emergency": true}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"emergency": false}, 200)
+	var said []string
+	if err := v.db.Do(func(tx *store.Tx) error {
+		owner, _, _ := tx.Setting(store.OwnerKey)
+		list, err := tx.Changes(string(owner), 50)
+		for _, c := range list {
+			said = append(said, c.Say)
+		}
+		return err
+	}); err != nil || !slices.Contains(said, "switched on 911 for the phone line Phone company") || !slices.Contains(said, "switched off 911 for the phone line Home number") {
+		t.Errorf("the captains don't read about 911: %q %v", said, err)
 	}
 	dad.do("POST", "/api/v1/people/"+id+"/crew", answer{"name": "Aunt Rose", "number": "505 555 0142"}, 200)
 	dad.do("POST", "/api/v1/people/"+id+"/crew", answer{"name": "Rose", "number": "+1 (505) 555-0142"}, 409)
 	dad.do("POST", "/api/v1/people/"+id+"/crew", answer{"name": "Help", "number": "911"}, 400)
+	// Who rings: a kid who comes later joins, and two switches don't undo each other.
+	mia := dad.child("Mia")
+	if got := dad.helm().Lines[0].Rings; !slices.Equal(got, []string{id, mia}) {
+		t.Errorf("rings %v", got)
+	}
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"ring": map[string]bool{id: false}}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"ring": map[string]bool{"nobody": true, mia: true}}, 200)
+	if got := dad.helm().Lines[0].Rings; !slices.Equal(got, []string{mia}) {
+		t.Errorf("rings %v", got)
+	}
+	// "Try again" with the same password signs in again, but only if the line doesn't work.
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"user": "200"}, 200)
+	trunk.down[l] = true
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"name": "Phone"}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"user": "200"}, 200)
+	if !slices.Equal(trunk.again, []string{l}) {
+		t.Errorf("connected anew: %v", trunk.again)
+	}
 	dad.do("DELETE", "/api/v1/lines/"+l, nil, 200)
 	if n := len(dad.helm().Lines); n != 0 {
 		t.Errorf("%d lines left", n)

@@ -116,12 +116,15 @@ type Up struct {
 	Sound string `json:"sound,omitempty"`
 }
 
-// Target is whom to call. Exactly one field is set.
+// Target is whom to call. Exactly one of Contact, Digits and Help is set.
 type Target struct {
 	// Contact is an id from the phone's crew.
 	Contact string `json:"contact,omitempty"`
 	// Digits is what somebody dialed: a number, or 1 to 9 for that crew key.
+	// 933 is the test line of 911: a voice reads out the address that 911 gets.
 	Digits string `json:"digits,omitempty"`
+	// Line says which line the call to 933 tests, for a home with several.
+	Line string `json:"line,omitempty"`
 	// Help rings every grown-up of the home at once. No rule can stop it.
 	Help bool `json:"help,omitempty"`
 }
@@ -225,6 +228,11 @@ type Phone struct {
 	Asks     []Ask             `json:"asks"`  // what they asked the captains for
 	// Emergency is set when this phone can call an emergency number.
 	Emergency bool `json:"emergency"`
+	// EmergencyDown is set as long as every line for that is out of order. The phone
+	// may try, but must not say that it can.
+	EmergencyDown bool `json:"emergencyDown,omitempty"`
+	// Number is the ordinary phone number that rings this phone, if there is one.
+	Number string `json:"number,omitempty"`
 	// PushKey is what a browser needs so that it can be woken while it is closed.
 	PushKey string `json:"pushKey,omitempty"`
 }

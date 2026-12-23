@@ -169,8 +169,15 @@ type Line struct {
 	// Emergency is true once a captain has confirmed the address and the test call.
 	Emergency bool   `json:"emergency"`
 	Address   string `json:"address,omitempty"`
-	State     string `json:"state"` // "ready", "connecting" or "error"
-	Problem   string `json:"problem,omitempty"`
+	// Number is what people call to reach this line, as a captain has typed it.
+	Number string `json:"number,omitempty"`
+	// Tested is when somebody last heard the test line of 911 over this line.
+	Tested *time.Time `json:"tested,omitempty"`
+	// Confirmed is when a captain last said that 911 gets the right address. It
+	// is empty after the address or the account has changed.
+	Confirmed *time.Time `json:"confirmed,omitempty"`
+	State     string     `json:"state"` // "ready", "connecting" or "error"
+	Problem   string     `json:"problem,omitempty"`
 }
 
 // ServerStatus helps a captain see that everything works.

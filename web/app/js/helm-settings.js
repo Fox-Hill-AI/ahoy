@@ -1,7 +1,8 @@
 // Settings of the home: the grown-ups, this phone, phone lines, the server.
 import { act, api, state } from './link.js';
-import { ask, busy, field, flag, h, icon, names, sheet, toast, toggle, until } from './ui.js';
-import { captains, card, chooser, disc, frame, go, guests, isMe, kids, redraw, row } from './helm-parts.js';
+import { ask, busy, field, flag, h, icon, names, sheet, telephone, toast, toggle, until } from './ui.js';
+import * as calls from './call.js';
+import { captains, card, chooser, disc, frame, go, guests, isMe, kids, ours, redraw, row, sure } from './helm-parts.js';
 import { address, homeOnly, invite } from './helm-links.js';
 import { warn911 } from './helm-cards.js';
 import { awake, ringing, setAwake, turnOnRinging } from './wake.js';
@@ -27,9 +28,10 @@ export function settings() {
       field('Keep the list of calls', chooser(KEEP, s.home.keepLog, v => patch({ keepLog: v }, 'Saved'))),
       field('Keep messages', chooser(KEEP.slice(0, 4).map(([v, t]) => [v, v ? t : 'Take no messages']), s.home.keepMessages, v => patch({ keepMessages: v }, 'Saved'))),
       row(disc('clock-countdown'), 'What changed', 'Who changed what at the Helm', null, () => go('helm/changes'))),
-    (s.server.owner || s.lines.length > 0) && card('Phone lines', h('p', 'Optional. With a line from a phone company, or a phone system you already have, kids can call ordinary numbers in their crew.'),
-      h('div.items', s.lines.map(l => row(disc('plugs-connected', l.state === 'ready'), l.name, l.state === 'ready' ? `Works${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting…' : l.problem || 'Doesn’t work right now', null, () => lineForm(l)))),
-      h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a phone line')),
+    (s.server.owner || s.lines.length > 0) && card('A real phone number', h('p', 'Optional. Grandma can call your kids from any phone, and they can call her. Only people in their crew get through.'),
+      h('div.items', s.lines.map(l => row(disc('plugs-connected', l.state === 'ready'), l.name, [l.number && telephone(l.number), l.state === 'ready' ? `Works${sure(l) ? ', calls 911' : l.emergency ? ', but check the address for 911' : ours(l) ? ', but not for 911 yet' : ''}` : l.state === 'connecting' ? 'Connecting…' : l.problem || 'Doesn’t work right now'].filter(Boolean).join('. '), null, () => l === s.lines.find(ours) ? go('helm/number') : lineForm(l)))),
+      s.server.owner && !s.lines.some(ours) && h('button.btn.wide', { class: s.lines.length ? 'q' : '', onclick: () => go('helm/number') }, icon('phone-call'), 'Get a phone number'),
+      s.server.owner && h('button.link', { onclick: () => lineForm() }, 'Connect a phone line')),
     s.server.others?.length > 0 && card('Other families on your Ahoy', h('p', 'They joined through a friend, and their phones use your box. You can’t see their kids or their settings.'), h('div.items', s.server.others.map(o => row(disc('users'), o.name, o.people === 1 ? '1 person' : `${o.people} people`, null, () => sendAway(o))))),
     s.server.box && copies(),
     health(),
@@ -87,21 +89,26 @@ function setCode() {
 
 /* ---------- a phone line ---------- */
 
-function lineForm(l) {
-  const v = l || { name: '', server: '', transport: 'udp', user: '', authUser: '', callerId: '', country: '1', prefix: '', register: true, rings: kids().map(p => p.id), emergency: false, address: '' }, x = { transport: v.transport, register: v.register, rings: [...v.rings] };
+// test911 calls 933, where a voice reads out the address that 911 would get.
+export const test911 = l => calls.dial({ digits: '933', line: l.id }, { name: '911 test line', via: 'number', grown: true });
+
+export function lineForm(l) {
+  const v = l || { name: '', server: '', transport: 'udp', user: '', authUser: '', callerId: '', country: '1', prefix: '', register: true, rings: kids().map(p => p.id), emergency: false, address: '', number: '' }, x = { transport: v.transport, register: v.register, rings: [...v.rings] };
   const f = {}, input = (k, o = {}) => (f[k] = h('input', { type: 'text', value: v[k] || '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', ...o }));
   sheet(l ? l.name : 'Connect a phone line', close => h('form', { onsubmit: async e => {
     e.preventDefault();
     for (const k in f) x[k] = f[k].value.trim();
     if (!x.password) delete x.password;
-    if (await busy(e.submitter, () => act(api(l ? 'PATCH' : 'POST', l ? 'lines/' + l.id : 'lines', x), 'Saved'))) close();
+    // Another account may not know the address, and another address hasn't been tested.
+    const other = l && (x.server !== l.server || x.user !== l.user), said = !l?.emergency || x.emergency !== undefined ? 'Saved' : other ? 'Saved. 911 is off until you’ve made the test call' : x.address !== (l.address || '') ? 'Saved. Now make the test call for 911' : 'Saved';
+    if (await busy(e.submitter, () => act(api(l ? 'PATCH' : 'POST', l ? 'lines/' + l.id : 'lines', x), said))) close();
   } },
   l?.problem && h('p.warnbox', l.problem),
   h('p.fine', 'You need an account for this, called SIP, from an internet phone company or from a phone system at home. They give you the next four things.'),
-  field('Name', input('name', { placeholder: 'Home number', required: true, autocapitalize: 'sentences' }), 'Your own word for this line'), field('Server', input('server', { placeholder: 'sip.example.com', required: true, inputmode: 'url' })), field('User name', input('user', { required: true })), field('Password', input('password', { type: 'password', autocomplete: 'new-password', placeholder: l ? 'Unchanged' : '' })),
+  field('Name', input('name', { placeholder: 'Home number', required: true, autocapitalize: 'sentences' }), 'Your own word for this line'), field('Server', input('server', { placeholder: 'sip.example.com', required: true, inputmode: 'url' })), field('User name', input('user', { required: true })), field('Password', input('password', { type: 'password', autocomplete: 'new-password', placeholder: l ? 'Unchanged' : '' })), field('Phone number', input('number', { type: 'tel', value: telephone(v.number), maxlength: 24 }), 'What people call to reach this line, if it has a number'),
   h('h3', 'Who rings when somebody calls in'), h('p.fine', 'Only numbers in their crew get through.'), kids().concat(captains()).map(p => toggle(p.name, x.rings.includes(p.id), on => { x.rings = on ? [...x.rings, p.id] : x.rings.filter(i => i !== p.id); })),
   h('details', h('summary', 'For people who know phone systems'), field('Connection', chooser([['udp', 'UDP'], ['tcp', 'TCP'], ['tls', 'TLS (encrypted)']], x.transport, t => { x.transport = t; })), toggle('Sign in', x.register, on => { x.register = on; }, 'Off for providers that know this server’s address'), field('Sign-in name', input('authUser'), 'Only if it differs from the user name'), field('Number shown to others', input('callerId')), field('Country code', input('country', { inputmode: 'numeric', maxlength: 4 })), field('Dial first', input('prefix', { maxlength: 9 }), 'Goes in front of every full number. For example 9, or + for Twilio')),
-  h('details', h('summary', '911 on this line'), h('p', 'Only if this line can really reach 911 with the right address. Ask your phone company to set the address, then make their test call.'), field('Address they have for you', input('address')), toggle('911 works on this line', v.emergency, async on => { if (on && !await ask('Are you sure?', 'You asked your phone company to set this address, and a test call showed it. When the power or the internet is out, 911 won’t work from these phones.', 'Yes, it works')) return false; x.emergency = on; })),
+  h('details', h('summary', '911 on this line'), h('p', 'Only if this line can really reach 911 with the right address. Ask your phone company to set the address, then make the test call. It goes to 933, and a voice reads out the address.'), l && h('button.btn.q.wide', { onclick: () => test911(l) }, icon('phone-call'), 'Make the test call'), field('Address they have for you', input('address')), v.emergency && !v.confirmed && h('p.warnbox', '911 is on, but nobody has said yet that this address is right.'), toggle('911 works on this line', sure(v), async on => { if (on && !await ask('Are you sure?', 'You asked your phone company to set this address, and a test call showed it. When the power or the internet is out, 911 won’t work from these phones.', 'Yes, it works')) return false; x.emergency = on; })),
   h('button.btn.wide', { type: 'submit' }, l ? 'Save' : 'Connect'),
   l && h('button.link.bad', { onclick: async () => { if (await ask(`Remove ${l.name}?`, 'Phone numbers in the crews stop working.', 'Remove', { danger: true }) && await act(api('DELETE', 'lines/' + l.id), 'Removed')) close(); } }, 'Remove this line')));
 }

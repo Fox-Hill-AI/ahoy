@@ -79,7 +79,7 @@ dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(
     <button id="about" type="button">About</button>
   </div>
 </header>
-<div class="next"><b id="count">1 of 7</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
+<div class="next"><b id="count">1 of 8</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
 <nav aria-label="Which phone to show"></nav>
 <main></main>
 <dialog id="info" aria-labelledby="info-title">
@@ -102,6 +102,7 @@ const TASKS = [
   ['hour', 'Set the time at the top to Night. Look who Juniper can still call.'],
   ['open', 'Friends have to wait for the morning, unless Dad says yes. On Juniper’s phone, tap Theo, the octopus, and ask to call. Then answer on Dad’s phone.'],
   ['friend', 'On Juniper’s phone, open You and ask for somebody new. Say yes on Dad’s phone, and see what a new friend needs.'],
+  ['number', 'Get a real phone number: on Dad’s phone, open Settings and tap Get a phone number. Nobody is asked for money here. When it wants a number, type 1777 555 0123, and any password.'],
 ];
 const done = new Set(), frames = {};
 let shown = 'juniper', hide;

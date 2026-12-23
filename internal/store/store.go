@@ -29,11 +29,14 @@ var schema string
 //go:embed 002.sql
 var second string
 
+//go:embed 003.sql
+var third string
+
 // migrations brings an older file up to date. The number of the last one that
 // ran is kept in the file's user_version. Never change one that was released.
 // None may write the table messages anew: it can be most of a small box's
 // memory card. A new column with a default value is fine, and so is a new table.
-var migrations = []string{schema, second}
+var migrations = []string{schema, second, third}
 
 // ErrNotFound means there is no such thing, or that it is not yours to see.
 var ErrNotFound = errors.New("not found")
@@ -290,6 +293,14 @@ func (u unix) Scan(src any) error {
 		*u.t = time.UnixMilli(n)
 	}
 	return nil
+}
+
+// orZero is for a column in which 0 stands for "never".
+func orZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
 }
 
 type null struct{ s *string }
@@ -573,12 +584,15 @@ type Line struct {
 	Rings                                                                                    []string
 	Address                                                                                  string
 	Emergency                                                                                bool
+	Number                                                                                   string    // what people call to reach it, if a captain has said so
+	Tested                                                                                   time.Time // the last test call for 911 that got through
+	Confirmed                                                                                time.Time // when a captain said that 911 gets the right address
 }
 
-const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency"
+const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency, number, tested, confirmed"
 
 func scanLine(l *Line, scan func(...any) error) error {
-	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency)
+	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency, &l.Number, unix{&l.Tested}, unix{&l.Confirmed})
 }
 
 // Line finds one line.
@@ -593,12 +607,17 @@ func (t *Tx) Lines(home string) ([]Line, error) {
 
 // AddLine stores a new line.
 func (t *Tx) AddLine(l Line) error {
-	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, now())
+	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), now())
 }
 
 // SaveLine stores a changed line.
 func (t *Tx) SaveLine(l Line) error {
-	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.ID)
+	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=?, number=?, tested=?, confirmed=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.ID)
+}
+
+// LineTested notes that the test line of 911 was heard over this line.
+func (t *Tx) LineTested(id string, at time.Time) error {
+	return t.exec("UPDATE lines SET tested = ? WHERE id = ?", at.UnixMilli(), id)
 }
 
 // DeleteLine removes a line. Contacts on it stay, but cannot be reached.

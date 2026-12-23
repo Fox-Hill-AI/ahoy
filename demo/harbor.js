@@ -159,11 +159,12 @@ function nowOf(p) {
   return { mode: m, label: LABEL[m], who: r.who[m], until: iso(until), open: iso(later(r.openUntil)), hushed: iso(later(r.hushUntil)), friends: !!later(r.hushUntil) && r.hushFriends, rest: iso(later(r.restUntil)), friendMinutes: all ? Math.max(0, Math.ceil((all * MIN - p.used) / MIN)) : -1, ofMinutes: all };
 }
 const today = p => plan(p.rules, Date.now(), p.home.tz).map(x => ({ ...x, who: p.rules.who[x.mode] }));
+const linesOf = p => p.home === people.dad.home ? lines.filter(l => l.state === 'ready') : [];
 const locked = p => p.captain && !!p.home.code && Date.now() - p.home.opened > 15 * MIN;
 const own = a => a.kind !== 'help' && a.kind !== 'met'; // what a kid has asked for themselves
 function phoneView(p) {
   return {
-    v: 1, server: 'demo', device: p.devices[0]?.id || '', home: p.home.name, tz: p.home.tz, look: p.look, now: nowOf(p), emergency: false,
+    v: 1, server: 'demo', device: p.devices[0]?.id || '', home: p.home.name, tz: p.home.tz, look: p.look, now: nowOf(p), emergency: linesOf(p).some(l => l.emergency), number: linesOf(p).find(l => l.number && l.rings.includes(p.id))?.number,
     captains: p.grown ? undefined : captains(p).map(c => c.name),
     you: { id: p.id, name: p.name, flag: p.flag, grown: p.grown, captain: p.captain, chose: p.chose, locked: locked(p), private: p.privateMessages },
     crew: p.crew.map((c, i) => { const m = may(p, c), them = people[c.person]; return { ...peerOf(c), id: c.id, key: i < 9 ? i + 1 : 0, can: !!m.ok, why: m.why, say: m.say, until: iso(m.until), break: c.break, boss: them?.captain && them.home === p.home, here: !!them?.here }; }),
@@ -199,10 +200,12 @@ const write = (p, peer, to, why) => { if (p.home.keepLog) log.unshift({ id: id('
 function dial(k, m) {
   const p = people[k], ref = m.ref, digits = m.to.digits || '', help = !!m.to.help;
   const no = x => reach(k, { type: 'refused', ref, ...x });
+  if (digits === '911' && linesOf(p).some(l => l.emergency)) return no({ why: 'no-emergency', say: 'This page only pretends. Your own Ahoy would call 911 now.' });
   if (/^(911|112|999)$/.test(digits)) { write(p, { name: digits, number: digits, via: 'number' }, '', 'no-emergency'); shout(p, `${p.name} tried to call ${digits}. This phone can’t.`); return no({ why: 'no-emergency', say: `This phone can’t call ${digits}. Find a grown-up or another phone.` }); }
   if (talking(k)) return no({ why: 'busy', say: 'This phone is already on a call.' });
-  const c = help ? null : digits ? (digits.length === 1 ? p.crew[digits - 1] : p.crew.find(c => c.number?.endsWith(digits))) : p.crew.find(c => c.id === m.to.contact);
-  const v = help ? { ok: true } : may(p, c), peer = help ? { name: 'A grown-up', grown: true, help: true, via: 'ahoy' } : c && peerOf(c);
+  const test = digits === '933' && linesOf(p).find(l => m.to.line ? l.id === m.to.line : l.server.includes('callcentric'));
+  const c = help ? null : test ? { id: '', number: '933', name: '911 test line', grown: true } : digits ? (digits.length === 1 ? p.crew[digits - 1] : p.crew.find(c => c.number?.endsWith(digits))) : p.crew.find(c => c.id === m.to.contact);
+  const v = help || test ? { ok: true } : may(p, c), peer = help ? { name: 'A grown-up', grown: true, help: true, via: 'ahoy' } : c && peerOf(c);
   if (!v.ok) {
     write(p, peer || { name: digits || 'Somebody', number: digits, via: 'number' }, c?.person, v.why);
     if (v.message) may60[k] = c.person;
@@ -211,7 +214,7 @@ function dial(k, m) {
   const to = help ? captains(p).find(c => c.id !== k)?.id : c.person;
   if (to && talking(to)) return no({ why: 'busy', say: sayStop('busy', peer.name), peer });
   const theirs = to && !help && mate(people[to], k), them = people[to], kid = help && them;
-  const call = calls[id('call')] = { id: 'call' + n, from: k, to, number: c?.number, at: Date.now(), toPeer: kid ? asPeer(kid) : peer, fromPeer: { ...(theirs ? peerOf(theirs) : asPeer(p)), help: help || undefined }, mine: v.mine || 0, theirs: v.theirs || 0, friend: !peer.grown && !(them && them.home === p.home), help, up: new Set() };
+  const call = calls[id('call')] = { id: 'call' + n, from: k, to, number: c?.number, at: Date.now(), toPeer: kid ? asPeer(kid) : peer, fromPeer: { ...(theirs ? peerOf(theirs) : asPeer(p)), help: help || undefined }, mine: v.mine || 0, theirs: v.theirs || 0, friend: !peer.grown && !(them && them.home === p.home), help, test, up: new Set() };
   reach(k, { type: 'calling', ref, call: call.id, peer, state: 'trying' });
   refresh();
   setTimeout(() => {
@@ -242,6 +245,7 @@ function live(c, k) {
   c.up.add(k);
   if (c.live || c.up.size < 2) return;
   c.live = Date.now();
+  if (c.test) c.test.tested = iso(c.live);
   timing(c);
   for (const x of [c.from, c.to]) if (here.has(x)) reach(x, { type: 'live', call: c.id, limit: left(c) });
   const played = !here.has(c.to) && PLAYED[c.to];
@@ -427,6 +431,7 @@ const routes = [
   ['POST people', (k, _, x) => {
     const p = person(id('p'), people[k].home.id, x.name, freeFlag(), { chose: false, here: false, rules: begin(x.start, people[k].home.tz), alsoRing: x.start !== 'nearly', privateMessages: x.start === 'nearly' });
     for (const o of Object.values(people)) if (o !== p && o.home === p.home && (o.captain || !o.grown)) both(o.id, p.id, { always: o.captain });
+    for (const l of linesOf(p)) l.rings = l.rings.concat(p.id);
     note(k, `added ${p.name}`);
     return { id: p.id };
   }],
@@ -521,8 +526,22 @@ const routes = [
   }],
   ['POST calls/:/end', (k, [c]) => { if (calls[c]) end(calls[c], 'ended-by-captain'); }],
   ['DELETE homes/:', (k, [h]) => { const gone = Object.values(people).filter(p => p.home.id === h); if (gone.some(p => here.has(p.id))) no('This page needs Mia’s phone. On your own server this works.'); for (const p of gone) { apart(p.id); for (const q of Object.keys(people)) drop(q, p.id); delete people[p.id]; } delete homes[h]; }],
-  ['POST lines', (k, _, x) => { lines.push({ id: id('l'), ...x, password: undefined, state: 'error', problem: DEMO }); }],
-  ['PATCH lines/:', (k, [l], x) => { Object.assign(lines.find(y => y.id === l), x, { password: undefined }); }],
+  // The guide for a real phone number can be walked through to its end: here, Callcentric says yes to everything.
+  ['POST lines', (k, _, x) => {
+    const l = { id: id('l'), ...x, password: undefined, state: 'connecting' };
+    lines.push(l);
+    setTimeout(() => { Object.assign(l, x.server.includes('callcentric') ? { state: 'ready' } : { state: 'error', problem: DEMO }); refresh(); }, 1500);
+  }],
+  ['PATCH lines/:', (k, [l], { ring, wrong, ...x }) => {
+    const y = lines.find(y => y.id === l), d = x.number?.replace(/\D/g, ''), other = x.user !== undefined && x.user !== y.user;
+    if (d && (d.length < 7 || d.length > 15)) no('That doesn’t look like a whole phone number.', 400);
+    if (other || wrong || (x.address !== undefined && x.address !== y.address)) y.tested = y.confirmed = undefined;
+    if (other) y.emergency = false;
+    Object.assign(y, x, { password: undefined }, d !== undefined && { number: d.length === 10 ? '1' + d : d });
+    for (const [p, on] of Object.entries(ring || {})) y.rings = y.rings.filter(i => i !== p).concat(on ? p : []);
+    if (x.emergency !== undefined) y.confirmed = x.emergency ? iso(Date.now()) : undefined;
+    if (x.emergency) tellStage('number', {});
+  }],
   ['DELETE lines/:', (k, [l]) => { lines = lines.filter(x => x.id !== l); }],
 ].map(([at, f]) => [new RegExp('^' + at.replaceAll(':', '([^/]+)') + '$'), f]);
 

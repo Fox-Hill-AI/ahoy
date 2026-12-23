@@ -78,6 +78,24 @@ test('the try-out page: every step it suggests', async t => {
   await dad.getByRole('heading', { name: 'Was it really Leo’s family?' }).waitFor({ timeout: 20000 });
   await dad.getByRole('button', { name: 'Yes, that’s them' }).click();
   await juniper.getByText('Leo is in your crew now. You can call each other.').waitFor();
+
+  // The guide to a real phone number, to its end.
+  await dad.getByRole('button', { name: 'Settings', exact: true }).click();
+  await dad.getByRole('button', { name: 'Get a phone number' }).click();
+  await dad.getByRole('button', { name: 'I have an account' }).click();
+  await dad.getByRole('button', { name: 'I’ve ordered both' }).click();
+  await dad.getByLabel('Your Callcentric number').fill('17775550123');
+  await dad.getByLabel('Password').fill('anything');
+  await dad.getByRole('button', { name: 'Connect', exact: true }).click();
+  await dad.getByLabel('The phone number you ordered').fill('6465550123');
+  await dad.getByRole('button', { name: 'Save', exact: true }).click();
+  await dad.getByLabel('Your address').fill('12 Harbor Street, Brooklyn NY 11231');
+  await dad.getByRole('button', { name: 'Make the test call' }).click();
+  await dad.locator('.over.live').waitFor();
+  await dad.getByRole('button', { name: 'Hang up' }).click();
+  await dad.getByRole('button', { name: 'Yes, it did' }).click();
+  await dad.getByText('It works, and it can call 911.').waitFor();
+  await juniper.getByText('(646) 555-0123').waitFor();
   await page.getByText('All done').waitFor();
 
   assert.deepEqual(errors, []);

@@ -11,6 +11,13 @@ export const captains = () => state.helm.people.filter(p => p.captain);
 export const guests = () => state.helm.people.filter(p => p.grown && !p.captain);
 export const isMe = p => p.id === state.phone.you.id;
 
+// Callcentric is the phone company that the Helm has a guide for. ours says whether a line goes there.
+export const CALLCENTRIC = 'sip.callcentric.net';
+export const ours = l => l.server === CALLCENTRIC || /(^|\.)callcentric\.(com|net)(:\d+)?$/i.test(l.server);
+
+// sure says that 911 works over a line, and that a captain has said the address is right.
+export const sure = l => l.emergency && !!l.confirmed;
+
 /* ---------- the frame ---------- */
 
 const TABS = [['helm', 'users', 'Kids'], ['helm/log', 'clock', 'Calls'], ['helm/home', 'gear', 'Settings']];

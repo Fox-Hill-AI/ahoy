@@ -218,6 +218,7 @@ func TestAPhoneSystemWithEncryptionAndOneWithALaw(t *testing.T) {
 func TestALineSaysWhatIsWrong(t *testing.T) {
 	p := newPBX(t)
 	h := newHome(t)
+	var lines []string
 	for _, x := range []struct {
 		in   map[string]any
 		says string
@@ -227,12 +228,13 @@ func TestALineSaysWhatIsWrong(t *testing.T) {
 		{map[string]any{"server": "127.0.0.1:9", "transport": "tcp", "user": "101", "password": "x"}, "doesn’t answer"},
 	} {
 		id := h.connect(x.in)
+		lines = append(lines, id)
 		if s, why := h.pbx.State(id); s != "error" || !strings.Contains(why, x.says) {
 			t.Errorf("%v: the line is %q and says %q", x.in, s, why)
 		}
 	}
 	// Putting it right is enough.
-	id := h.connect(map[string]any{"server": p.sip, "user": "101", "password": "wrong"})
+	id := lines[0]
 	h.do("PATCH", "lines/"+id, map[string]any{"password": "secret101"}, nil)
 	within(t, 8*time.Second, "the line to work", func() bool { s, _ := h.pbx.State(id); return s == "ready" })
 }

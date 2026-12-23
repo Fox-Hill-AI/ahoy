@@ -106,7 +106,7 @@ func (t *Trunk) Lines(list []store.Line) {
 	}
 	for _, s := range list {
 		old := t.lines[s.ID]
-		if old != nil && old.login == loginOf(s) {
+		if old != nil && !old.again && old.login == loginOf(s) {
 			continue
 		}
 		l := &line{t: t, id: s.ID, login: loginOf(s), log: t.cfg.Log.With("line", s.Name), state: "connecting", done: make(chan struct{})}
@@ -119,6 +119,16 @@ func (t *Trunk) Lines(list []store.Line) {
 		l.stop = cancel
 		t.lines[s.ID] = l
 		go l.run(ctx, after)
+	}
+}
+
+// Retry makes the next Lines sign in anew, even with the same settings. A phone
+// company that said no may say yes now, and by itself a line asks only rarely.
+func (t *Trunk) Retry(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if l := t.lines[id]; l != nil {
+		l.again = true
 	}
 }
 
@@ -143,6 +153,7 @@ type line struct {
 	stop context.CancelFunc
 	done chan struct{}
 	login
+	again bool // Lines is to start it anew; the trunk's lock guards it
 
 	mu             sync.Mutex
 	ep             *sipua.Endpoint

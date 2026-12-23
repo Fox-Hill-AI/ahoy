@@ -74,14 +74,14 @@ This page and the guides describe the finished Ahoy. No family has used it yet. 
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
 | The memory card for the box, in an emulator | The memory card in a real box |
-| Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
+| Ordinary numbers through a real Asterisk 20 | Callcentric or any other phone company, FreePBX, 3CX |
 | The Linux package, in a container | The Docker image, and home routers |
 
 ## More
 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
-- [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider
+- [Phone lines](docs/lines.md): a phone number for your family, or Asterisk, FreePBX and other SIP systems
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know
 - [Security](SECURITY.md): report a problem, and what Ahoy does and doesn't protect against
 - [Contributing](CONTRIBUTING.md)

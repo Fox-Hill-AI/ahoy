@@ -60,6 +60,7 @@ type call struct {
 	callees []*callee
 	rings   map[*phone]*callee
 	help    bool
+	test    string // the line on which this is the test call for 911
 
 	to       *phone // the phone that answered
 	who      *callee
@@ -304,6 +305,9 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 		return
 	}
 	digits := onlyDigits(m.To.Digits)
+	if digits == testCall && s.dialTest(p, m, me) { // before the crew, whose hours could stand in the way
+		return
+	}
 	contact, found := w.Contact(me.ID, m.To.Contact)
 	if digits != "" {
 		contact, found = s.byDigits(me, digits)
@@ -384,11 +388,7 @@ func (s *Server) dialHelp(p *phone, ref string, me store.Person) {
 // dialEmergency never asks the rules. It works only over a line whose address a
 // captain has confirmed; every other phone says plainly that it can't.
 func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number string) {
-	w := s.world()
-	for _, l := range w.Lines {
-		if l.HomeID != me.HomeID || !l.Emergency {
-			continue
-		}
+	if l, ok := s.bestLine(me.HomeID, func(l store.Line) bool { return l.Emergency }); ok {
 		for _, c := range s.calls { // whatever this person is doing, this is more important
 			if c.caller == me.ID || (c.who != nil && c.who.person == me.ID) {
 				s.end(c, nil, protocol.WhyHungUp)
@@ -407,6 +407,56 @@ func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number str
 	s.logRefused(me, protocol.Peer{Name: number, Number: number, Via: "number"}, "", protocol.WhyEmergency)
 	s.shout(me.HomeID, me.Name+" tried to call "+number+". This phone can’t.")
 	s.refuse(p, ref, protocol.WhyEmergency, emergencyWords(number), time.Time{})
+}
+
+// testCall is the test line for 911 that phone companies in the USA and Canada
+// have. A voice reads out the address that 911 would get.
+const testCall = "933"
+
+// dialTest calls the test line. No rule of the house stops it, and it works
+// before 911 does, because it is how a captain finds out that 911 may be
+// switched on. It says false when this home has no line.
+func (s *Server) dialTest(p *phone, m protocol.Up, me store.Person) bool {
+	l, ok := s.bestLine(me.HomeID, func(l store.Line) bool { return m.To.Line == "" || l.ID == m.To.Line })
+	if !ok || !s.emergency["911"] {
+		return false
+	}
+	peer := protocol.Peer{Name: "911 test line", Number: testCall, Grown: true, Via: "number"}
+	c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy"})
+	c.test = l.ID
+	c.callees = []*callee{{seen: peer, line: &l}}
+	p.send(protocol.Down{Type: protocol.Calling, Ref: m.Ref, Call: c.id, Peer: &peer, State: "trying"})
+	s.ringLine(c, testCall)
+	return true
+}
+
+// bestLine picks the line of a home for 911 or its test line. One that calls 911
+// comes first, then one that works right now, then one whose address a captain has
+// found right, the latest first. A family that has just moved may have checked only one.
+func (s *Server) bestLine(home string, fits func(store.Line) bool) (best store.Line, ok bool) {
+	if s.trunk == nil {
+		return best, false
+	}
+	most := []int64{-1}
+	for _, l := range s.world().Lines {
+		if l.HomeID != home || !fits(l) {
+			continue
+		}
+		n := make([]int64, 3)
+		if l.Emergency {
+			n[0] = 1
+		}
+		if state, _ := s.trunk.State(l.ID); state == "ready" {
+			n[1] = 1
+		}
+		if !l.Confirmed.IsZero() {
+			n[2] = l.Confirmed.UnixMilli()
+		}
+		if by := cmp.Or(slices.Compare(n, most), strings.Compare(best.ID, l.ID)); by > 0 {
+			best, most = l, n
+		}
+	}
+	return best, best.ID != ""
 }
 
 // helped remembers an emergency call. When it breaks off, the people who can help
@@ -597,6 +647,9 @@ func (s *Server) join(c *call, offer, other *phone) {
 func (s *Server) live(c *call) {
 	now := time.Now()
 	c.answered = now
+	if c.test != "" {
+		s.save("remember a test call", func(tx *store.Tx) error { return tx.LineTested(c.test, now) })
+	}
 	c.setEnds()
 	for _, p := range []*phone{c.from, c.to} {
 		p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
@@ -720,6 +773,9 @@ func (s *Server) end(c *call, by *phone, why string) {
 	}
 	if c.from != nil && c.from != by {
 		d := protocol.Down{Type: protocol.Stop, Call: c.id, Why: why, Say: sayStop(why, name)}
+		if c.test != "" && c.to == nil {
+			d.Say = noTest
+		}
 		if say := sayNoHelp(why); c.help && c.to == nil && (first == nil || first.line == nil) && say != "" {
 			d.Say = say
 		}

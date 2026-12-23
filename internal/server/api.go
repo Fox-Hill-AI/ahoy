@@ -1280,17 +1280,24 @@ func (s *Server) moreTime(w http.ResponseWriter, r *http.Request, _ store.Device
 /* ---------- lines ---------- */
 
 type lineIn struct {
-	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix, Address *string
-	Register, Emergency                                                                   *bool
-	Rings                                                                                 []string
+	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix, Address, Number *string
+	Register                                                                                      *bool
+	// Emergency true is a captain's word that 911 gets the right address. Wrong is
+	// their word that the test call read out another one.
+	Emergency *bool
+	Wrong     bool
+	Rings     []string
+	Ring      map[string]bool // switches single people on or off
 }
 
 var (
 	hostPort = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?$`)
 	prefix   = regexp.MustCompile(`^\+?[0-9*#]{0,8}$`)
+	american = regexp.MustCompile(`^1[2-9][0-9]{9}$`)
 )
 
 func (in lineIn) apply(l *store.Line, wd *store.World) string {
+	was := *l
 	text := func(to *string, v *string, n int) {
 		if v != nil {
 			*to = strings.Map(func(r rune) rune {
@@ -1316,6 +1323,12 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	if in.Prefix != nil {
 		l.Prefix = strings.TrimSpace(*in.Prefix)
 	}
+	short := false
+	if in.Number != nil {
+		l.Number = fullNumber(*in.Number, l.Country)
+		// Kids learn it by heart, so a digit too few must not slip through.
+		short = l.Number != "" && l.Country == "1" && !strings.HasPrefix(strings.TrimSpace(*in.Number), "+") && !american.MatchString(l.Number)
+	}
 	if in.Transport != nil {
 		l.Transport = *in.Transport
 	}
@@ -1330,11 +1343,33 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 			}
 		}
 	}
-	// 911 stays off until a captain has typed the address and says the test call worked.
-	if in.Emergency != nil {
-		l.Emergency = *in.Emergency
+	for id, on := range in.Ring {
+		l.Rings = slices.DeleteFunc(slices.Clone(l.Rings), func(r string) bool { return r == id })
+		if p, ok := wd.People[id]; on && ok && p.HomeID == l.HomeID {
+			l.Rings = append(l.Rings, id)
+		}
 	}
-	if len(strings.Fields(l.Address)) < 3 {
+	// The last test call was about something else, or wasn't right. After a move, 911 stays on: with an old address it is
+	// still better than none. Another account may not know any address.
+	other := l.Server != was.Server || l.User != was.User
+	if other || in.Wrong || l.Address != was.Address {
+		l.Tested, l.Confirmed = time.Time{}, time.Time{}
+	}
+	if other {
+		l.Emergency = false
+	}
+	// 911 stays off until a captain has typed the address and says the test call worked.
+	whole := len(strings.Fields(l.Address)) >= 3
+	if in.Emergency != nil {
+		l.Emergency, l.Confirmed = *in.Emergency, time.Time{}
+		if l.Emergency {
+			l.Confirmed = time.Now()
+		}
+	}
+	switch {
+	case !whole && in.Emergency != nil && *in.Emergency:
+		return "For 911, type the whole address, with the street and the town."
+	case !whole:
 		l.Emergency = false
 	}
 	switch {
@@ -1348,6 +1383,8 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 		return "Dial first takes digits, * and #, or a + in front."
 	case l.User == "" || strings.ContainsAny(l.User+l.AuthUser+l.CallerID, " <>\"@;"):
 		return "Fill in the user name, without spaces or @."
+	case l.Number != "" && (len(l.Number) < 7 || len(l.Number) > 15), short:
+		return "That doesn’t look like a whole phone number."
 	}
 	return ""
 }
@@ -1410,6 +1447,12 @@ func (s *Server) addLine(w http.ResponseWriter, r *http.Request, _ store.Device,
 		fail(w, http.StatusBadRequest, "line", say)
 		return
 	}
+	for _, o := range s.world().Lines { // two captains at once, or a button pressed twice
+		if o.HomeID == l.HomeID && strings.EqualFold(o.Server, l.Server) && strings.EqualFold(o.User, l.User) {
+			fail(w, http.StatusConflict, "line", "This account is connected already.")
+			return
+		}
+	}
 	if err := s.save("add a line", func(tx *store.Tx) error {
 		return cmp.Or(tx.AddLine(l), note(tx, me, "connected the phone line %s", l.Name))
 	}); err != nil {
@@ -1436,15 +1479,21 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 		s.oops(w, store.ErrNotFound)
 		return
 	}
+	was := l
 	if say := in.apply(&l, s.world()); say != "" {
 		fail(w, http.StatusBadRequest, "line", say)
 		return
 	}
 	if err := s.save("save a line", func(tx *store.Tx) error {
-		return cmp.Or(tx.SaveLine(l), note(tx, me, "changed the phone line %s", l.Name))
+		return cmp.Or(tx.SaveLine(l), note(tx, me, "%s", lineWords(was, l)))
 	}); err != nil {
 		s.oops(w, err)
 		return
+	}
+	if s.trunk != nil && (in.User != nil || in.Password != nil) {
+		if state, _ := s.trunk.State(l.ID); state == "error" { // “Try again” means now
+			s.trunk.Retry(l.ID)
+		}
 	}
 	s.syncLines()
 	s.refreshSoon()

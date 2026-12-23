@@ -133,3 +133,14 @@ callerid="Ahoy Seven" <107>
 username=107
 password=secret107
 [107](aor)
+
+; ---------- 17775550123: an account at a pretend phone company, which works like Callcentric ----------
+[17775550123](ext)
+context=company
+auth=17775550123
+aors=17775550123
+callerid="Ahoy" <17775550123>
+[17775550123](pw)
+username=17775550123
+password=correct horse
+[17775550123](aor)
