@@ -58,7 +58,7 @@ go run ./cmd/ahoy serve
 ```
 
 It prints a link. Open it, name your home, and you are at the Helm. To see both ends of a call, add a kid, then open
-`http://localhost:8080` in a private window and tap **This is a new phone**.
+`http://localhost:8080` in a private window and tap **Show the numbers**.
 
 Only want to look? `sh demo/build.sh /tmp/try && python3 -m http.server --directory /tmp/try 8000` gives you a page with two
 kids' phones and the Helm, all pretend.

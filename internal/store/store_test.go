@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -160,6 +161,47 @@ func TestANewerFileIsLeftAlone(t *testing.T) {
 	}
 }
 
+// The file never gets smaller, so what somebody deletes has to count as room, or a full box would stay full for ever.
+func TestDeletingMakesRoom(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "ahoy.db"))
+	empty, big := db.Size(), []byte(strings.Repeat("sound", 1_000_000))
+	must(t, db.Do(func(tx *Tx) error { return tx.Set("big", big) }))
+	if full := db.Size(); full < empty+int64(len(big)) || db.unused.Load() > 1<<20 {
+		t.Errorf("%d bytes when empty, %d when full, %d unused", empty, full, db.unused.Load())
+	}
+	must(t, db.Do(func(tx *Tx) error { return tx.Set("big", []byte("small")) }))
+	if left := db.unused.Load(); left < int64(len(big)) || db.Size() > empty+1<<16 {
+		t.Errorf("deleting makes room for %d bytes, and a copy has %d", left, db.Size())
+	}
+	must(t, db.Close())
+	db = open(t, db.path)
+	if db.unused.Load() < int64(len(big)) {
+		t.Error("forgot about the room at the next start")
+	}
+}
+
+// What was deleted leaves the disk too, also in a file from before Shrink.
+func TestShrink(t *testing.T) {
+	big := []byte(strings.Repeat("sound", 1_000_000))
+	size := func(path string) int64 { i, err := os.Stat(path); must(t, err); return i.Size() }
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	must(t, err)
+	_, err = old.Exec(migrations[0] + ";PRAGMA user_version = 1")
+	must(t, errors.Join(err, old.Close()))
+	for name, path := range map[string]string{"a new file": filepath.Join(t.TempDir(), "ahoy.db"), "an old file": path} {
+		db := open(t, path)
+		must(t, db.Do(func(tx *Tx) error { return tx.Set("big", big) }))
+		must(t, db.Do(func(tx *Tx) error { return tx.Set("big", []byte("small")) }))
+		must(t, db.Shrink(t.Context()))
+		if n := size(path); n > 1<<20 || db.unused.Load() > 1<<16 {
+			t.Errorf("%s has %d bytes, %d of them unused", name, n, db.unused.Load())
+		}
+		must(t, db.Check())
+		must(t, db.Shrink(t.Context()))
+	}
+}
+
 // A file from before the second migration keeps its people and their minutes.
 func TestUpgrade(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ahoy.db")
@@ -168,7 +210,7 @@ func TestUpgrade(t *testing.T) {
 	db, err := Open(path)
 	migrations = all
 	must(t, err)
-	_, err = db.sql.Exec(`INSERT INTO homes(id, name, tz, created) VALUES('h', 'Fox Hill', 'UTC', 1);
+	_, err = db.sql.Exec(`INSERT INTO homes(id, name, tz, created) VALUES('h', 'Harbor Street', 'UTC', 1);
 		INSERT INTO people(id, home_id, name, flag, grown, captain, rules, created) VALUES('p', 'h', 'Juniper', '{}', 0, 0,
 		'{"week":[{"start":0,"mode":"bed"}],"end":[{"start":0,"mode":"open"}],"schoolDays":[false,true,true,true,true,true,false],"dayOff":"2026-12-24","who":{"open":"crew","school":"grown","quiet":"none","bed":"none"},"dailyMinutes":45}', 1);
 		INSERT INTO calls(id, from_id, from_peer, to_peer, from_counts, started) VALUES('c', 'p', '{}', '{}', 1, unixepoch() * 1000)`)

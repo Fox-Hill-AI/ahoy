@@ -162,6 +162,19 @@ func SetupToken(db *store.DB) (token string, err error) {
 	return token, err
 }
 
+// CloseSetup makes sure that nobody can become the first captain any more. free is false when somebody already is.
+func CloseSetup(db *store.DB) (free bool, err error) {
+	err = db.Do(func(tx *store.Tx) error {
+		homes, err := tx.Homes()
+		if err != nil || len(homes) > 0 {
+			return err
+		}
+		free = true
+		return tx.Unset(setupKey)
+	})
+	return free && err == nil, err
+}
+
 // CaptainLink makes a sign-in link token for a captain who lost every phone. It
 // works once, for an hour. Only somebody at the server itself can do this.
 func CaptainLink(db *store.DB, name string) (token string, p store.Person, err error) {
@@ -188,18 +201,64 @@ func CaptainLink(db *store.DB, name string) (token string, p store.Person, err e
 		if p.ID == "" || (name == "" && len(names) > 1) {
 			return fmt.Errorf("say which captain: %s", strings.Join(names, ", "))
 		}
-		// Somebody who forgot the Helm's four digits comes this way too.
-		h, err := tx.Home(p.HomeID)
+		token, err = backIn(tx, p)
+		return err
+	})
+	return token, p, err
+}
+
+// backIn makes the token. Somebody who forgot the Helm's four digits comes this way too, so they go.
+func backIn(tx *store.Tx, p store.Person) (token string, err error) {
+	h, err := tx.Home(p.HomeID)
+	if err != nil {
+		return "", err
+	}
+	if h.Code != nil {
+		h.Code = nil
+		if err := tx.SaveHome(h); err != nil {
+			return "", err
+		}
+	}
+	token = store.NewSecret()
+	return token, tx.AddInvite(store.Invite{ID: store.NewID(), HomeID: p.HomeID, PersonID: p.ID, Kind: inviteDevice, Name: p.Name, Grown: true, Expires: time.Now().Add(time.Hour)}, token)
+}
+
+// AllLost tells the captains of the home that owns this server that somebody says to be one of them without a phone.
+// Whoever it is has to prove it, and could try to get a captain to do that for them.
+func (s *Server) AllLost() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	home := s.world().Owner
+	s.shout(home, "Somebody pressed “I’ve lost all my phones” on the page of your Ahoy box. If that wasn’t you, don’t sign in at Tailscale now, or they get into your Helm.")
+	_ = s.save("write down who lost their phones", func(tx *store.Tx) error {
+		return tx.AddChange(store.Change{Home: home, Who: "The box", Say: "heard that a captain has lost all their phones", At: time.Now()})
+	})
+}
+
+// OwnerLink is CaptainLink for the first captain of the home that owns this server, who has proved who they are.
+func (s *Server) OwnerLink() (token string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	err = s.save("make a link for a captain", func(tx *store.Tx) error {
+		id, _, err := tx.Setting(store.OwnerKey)
 		if err != nil {
 			return err
 		}
-		if h.Code = nil; tx.SaveHome(h) != nil {
-			return errors.New("cannot take the code off the Helm")
+		people, err := tx.People(string(id))
+		if err != nil {
+			return err
 		}
-		token = store.NewSecret()
-		return tx.AddInvite(store.Invite{ID: store.NewID(), HomeID: p.HomeID, PersonID: p.ID, Kind: "device", Name: p.Name, Grown: true, Expires: time.Now().Add(time.Hour)}, token)
+		i := slices.IndexFunc(people, func(p store.Person) bool { return p.Captain })
+		if i < 0 {
+			return errors.New("this home has no captain")
+		}
+		if token, err = backIn(tx, people[i]); err != nil {
+			return err
+		}
+		return tx.AddChange(store.Change{Home: string(id), Who: people[i].Name, Say: "signed in at Tailscale for a new phone. The Helm has no four digits any more", At: time.Now()})
 	})
-	return token, p, err
+	s.refreshSoon()
+	return token, err
 }
 
 type setupIn struct {

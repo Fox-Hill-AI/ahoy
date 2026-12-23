@@ -51,7 +51,7 @@ company sees that something came from your server, but not what it says.
 There are no passwords. Every phone holds its own key, and the server stores only its fingerprint. A phone gets in with six
 numbers that a captain types, or with a link that works once. A captain can remove any phone, and it stops at once.
 
-- **Captains** are the grown-ups of a home. All of them can do everything in it, including removing each other.
+- **Captains** are the grown-ups of a home. All of them can do everything in it. Only nobody can remove a captain who was there before them.
 - **Kids** can change their own flag and look, and ask for people and for more time.
 - **Guests** are grown-ups from outside. They can only reach the kid they were invited for.
 - The home that set up the server owns it. Only its captains can connect lines and remove other families. They can't look into
@@ -72,9 +72,11 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
 
 - **The setup page** is at `http://ahoy.local`, only on the home network, and open to everybody there. So it never shows names or
   calls, and what could hurt needs more: a captain who lost every phone has to sign in to the family's Tailscale account again.
+  Until they have, the other captains hear of it, and no other browser at home sees the page to sign in.
 - **The address** comes from Tailscale's Funnel, which is built in. Phones outside reach the box through it. Tailscale passes on what
   it can't read: the certificate and its key are on the box.
 - **A copy of everything** can be saved in the Helm and is always locked with a password. A box brings one back only while it has no family.
+  Then it is as it was on that day, with phones and people that have been removed since. So the Helm asks a captain to look them over.
 
 A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
 one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. A speaker and microphones in

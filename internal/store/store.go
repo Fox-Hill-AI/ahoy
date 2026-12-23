@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite" // the driver, in plain Go
@@ -40,8 +41,9 @@ var ErrNewer = errors.New("this file was made by a newer version of Ahoy")
 
 // DB is the open file.
 type DB struct {
-	sql  *sql.DB
-	path string
+	sql          *sql.DB
+	path         string
+	used, unused atomic.Int64 // bytes in the file, as of the last Do
 }
 
 // Open opens the file at path and makes it if needed. Only the user who runs
@@ -55,19 +57,58 @@ func Open(path string) (*DB, error) {
 		_ = f.Close()
 	}
 	// Synchronous FULL: what a parent has just decided must still be there when somebody pulls the plug a second later.
-	q := url.Values{"_pragma": {"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
+	// Auto_vacuum INCREMENTAL lets Shrink work, and comes first, because it only counts for a file without anything in it.
+	q := url.Values{"_pragma": {"auto_vacuum(2)", "foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}
 	// One connection: a family's server is never busy, and nothing can deadlock.
 	db.SetMaxOpenConns(1)
-	d := &DB{db, path}
+	d := &DB{sql: db, path: path}
 	if err := d.migrate(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
+	if err := d.measure(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	d.modern()
 	return d, nil
+}
+
+func (d *DB) measure() error { return d.Do(func(*Tx) error { return nil }) }
+
+// modern lets Shrink work for a file from before there was one, if there is room to write it anew once.
+func (d *DB) modern() {
+	mode := 0
+	if err := d.sql.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil || mode == 2 {
+		return
+	}
+	if free, ok := d.Disk(); ok && free > 3*d.Size() {
+		_, _ = d.sql.Exec("VACUUM") // when it fails the file is as it was, only bigger than needed
+	}
+}
+
+// Shrink gives the room that deleted things leave in the file back to the disk. It works in small steps, so that
+// nobody has to wait for it.
+func (d *DB) Shrink(ctx context.Context) error {
+	for left := d.unused.Load(); left > 0; {
+		if _, err := d.sql.ExecContext(ctx, "PRAGMA incremental_vacuum(500)"); err != nil {
+			return err
+		}
+		if err := d.measure(); err != nil {
+			return err
+		}
+		if now := d.unused.Load(); now < left {
+			left = now
+			continue
+		}
+		break // this file can't
+	}
+	_, err := d.sql.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
 }
 
 func (d *DB) migrate() error {
@@ -92,13 +133,22 @@ func (d *DB) migrate() error {
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }
 
-// Room is how many bytes are free where the file is. ok is false when nobody can tell.
-func (d *DB) Room() (free int64, ok bool) {
+// Disk is how many bytes are free where the file is. ok is false when nobody can tell.
+func (d *DB) Disk() (free int64, ok bool) {
 	if d.path == ":memory:" {
 		return 0, false
 	}
 	return room(filepath.Dir(d.path))
 }
+
+// Room is how much more fits into the file. What was deleted leaves room inside it until Shrink gives that back.
+func (d *DB) Room() (free int64, ok bool) {
+	free, ok = d.Disk()
+	return free + d.unused.Load(), ok
+}
+
+// Size is how big a copy of the file would be.
+func (d *DB) Size() int64 { return d.used.Load() }
 
 // Check reads the whole file and says whether it is in order.
 func (d *DB) Check() error {
@@ -146,7 +196,16 @@ func (d *DB) Do(f func(*Tx) error) error {
 	if err := f(&Tx{tx}); err != nil {
 		return err
 	}
-	return tx.Commit()
+	var all, free, size int64
+	if err := tx.QueryRow("SELECT * FROM pragma_page_count, pragma_freelist_count, pragma_page_size").Scan(&all, &free, &size); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	d.used.Store((all - free) * size)
+	d.unused.Store(free * size)
+	return nil
 }
 
 // Tx is one transaction.

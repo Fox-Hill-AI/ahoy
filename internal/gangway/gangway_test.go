@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/web"
 )
@@ -77,6 +78,31 @@ func TestPage(t *testing.T) {
 	f.err = errors.New("disk 7 is on fire")
 	if w := ask(h, "POST", "http://"+Name+"/address", `{}`); w.Code != http.StatusConflict || strings.Contains(w.Body.String(), "disk") {
 		t.Errorf("a reason for the log: %d %s", w.Code, w.Body)
+	}
+}
+
+// A copy may take longer than anything else a browser sends, as long as something comes.
+func TestASlowCopy(t *testing.T) {
+	f := &fake{}
+	s := httptest.NewUnstartedServer(Handler(f, web.App(), func(string) bool { return true }))
+	s.Config.ReadTimeout = 200 * time.Millisecond
+	s.Start()
+	defer s.Close()
+	in, out := io.Pipe()
+	go func() {
+		for _, x := range strings.SplitAfter("--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\npw\r\n--x\r\nContent-Disposition: form-data; name=\"copy\"\r\n\r\none two three\r\n--x--\r\n", " ") {
+			_, _ = io.WriteString(out, x)
+			time.Sleep(80 * time.Millisecond)
+		}
+		_ = out.Close()
+	}()
+	r, err := http.Post(s.URL+"/restore", "multipart/form-data; boundary=x", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	if r.StatusCode != http.StatusOK || f.did != "restore pw one two three" {
+		t.Errorf("%s, did %q", r.Status, f.did)
 	}
 }
 

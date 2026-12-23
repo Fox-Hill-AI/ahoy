@@ -181,6 +181,12 @@ test('6. the box breaks, and a new one goes on with the copy', async () => {
   await phoneUp();
   await tablet.locator('.home').waitFor();
   await calls();
+  // Phones and people that were gone since the copy may be back, so a captain has a look.
+  await page.goto(`https://${stage.name}/#helm`);
+  const back = page.getByRole('heading', { name: /^Your Ahoy is back on / });
+  await back.waitFor();
+  await press(page, 'I’ve looked at everybody');
+  await back.waitFor({ state: 'detached' });
   problems.length = before; // the phones said that their server was gone for a moment
 });
 

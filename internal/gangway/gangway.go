@@ -32,6 +32,7 @@ type State struct {
 	Phones   []Phone  `json:"phones"`
 	Waited   int      `json:"waited"`             // for this many seconds there was no telephone
 	Moved    bool     `json:"moved,omitempty"`    // our address is a new one, so the adapter has to look for us again
+	Wake     bool     `json:"wake,omitempty"`     // the box has just taken over from another one, so the adapter has to start again
 	Adapters []string `json:"adapters,omitempty"` // seen on the network, by the end of the number on their label
 	Install  string   `json:"install,omitempty"`  // "busy", "done", "wrong", "locked", "silent" or "failed"
 	Left     int      `json:"left,omitempty"`     // tries, when the password was wrong
@@ -52,8 +53,12 @@ type State struct {
 	Link string `json:"link,omitempty"` // opens Ahoy for the first captain
 	Home bool   `json:"home"`           // there is a captain
 	Lost string `json:"lost,omitempty"` // "sign-in" while a captain without a phone has to show who they are
+	// Taken is true while somebody does that on another screen.
+	Taken bool `json:"taken,omitempty"`
 
 	Copied *time.Time `json:"copied,omitempty"` // when somebody last saved a copy of everything
+
+	Wrecked bool `json:"wrecked,omitempty"` // the box can't read its card, and nothing else here means anything
 }
 
 // Phone is one telephone.
@@ -78,8 +83,24 @@ type Box interface {
 	Restore(ctx context.Context, password string, copied io.Reader) error
 }
 
-// patience is how long a copy may take on its way from a phone to the box.
-const patience = 30 * time.Minute
+// A copy may take a while on its way from a phone to the box. But when nothing comes for a minute, nothing will.
+const patience, silence = 2 * time.Hour, time.Minute
+
+// upload reads what a browser sends for as long as something comes.
+type upload struct {
+	io.ReadCloser
+	c   *http.ResponseController
+	end time.Time
+}
+
+func (u *upload) Read(b []byte) (int, error) {
+	next := time.Now().Add(silence)
+	if next.After(u.end) {
+		next = u.end
+	}
+	_ = u.c.SetReadDeadline(next)
+	return u.ReadCloser.Read(b)
+}
 
 // Sorry is an error for people. All others are only told to the log.
 type Sorry string
@@ -138,7 +159,7 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 	do("welcome", func(http.ResponseWriter, *http.Request, map[string]string) error { return b.Welcome() })
 
 	mux.HandleFunc("POST /restore", func(w http.ResponseWriter, r *http.Request) {
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(patience))
+		r.Body = &upload{r.Body, http.NewResponseController(w), time.Now().Add(patience)}
 		parts, err := r.MultipartReader()
 		if err != nil {
 			http.Error(w, "Bad Request", http.StatusBadRequest)

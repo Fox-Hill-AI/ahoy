@@ -37,6 +37,21 @@ func openKeys(dir string) (*keys, error) {
 	return k, err
 }
 
+// Held says whether a telephone at the bridge that remembers its things in dir belongs to somebody on server. It is an
+// error when what is there can't be read.
+func Held(dir, server string) (bool, error) {
+	k, err := openKeys(dir)
+	if err != nil {
+		return false, err
+	}
+	for _, a := range k.m {
+		if a.Server == server && a.Key != "" {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // get finds the key of a line. A key for another server is of no use here.
 func (k *keys) get(id, server string) string {
 	k.mu.Lock()

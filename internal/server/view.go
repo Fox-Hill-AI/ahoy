@@ -175,6 +175,9 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 			if v.Server.Copied, err = Copied(tx); err != nil {
 				return err
 			}
+			if v.Server.Restored, err = moment(tx, store.RestoredKey); err != nil {
+				return err
+			}
 		}
 		log, err = tx.Calls(h.ID, time.Time{}, logLines+1)
 		return err

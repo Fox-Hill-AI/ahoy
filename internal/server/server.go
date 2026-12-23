@@ -134,6 +134,20 @@ func (s *Server) Run(ctx context.Context) {
 	tidy := time.NewTicker(time.Hour)
 	defer tidy.Stop()
 	s.tidy()
+	small := make(chan struct{}, 1) // one at a time
+	shrink := func() {
+		select {
+		case small <- struct{}{}:
+		case <-ctx.Done():
+			return
+		}
+		if err := s.db.Shrink(ctx); err != nil && ctx.Err() == nil {
+			s.log.Error("cannot give back the room of what was deleted", "error", err)
+		}
+		<-small
+	}
+	go shrink()
+	defer func() { small <- struct{}{} }() // the database may close after us
 	for {
 		// Just after each full minute, so a door opens when the clock says so.
 		tick := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute + 50*time.Millisecond)))
@@ -150,6 +164,7 @@ func (s *Server) Run(ctx context.Context) {
 		case <-tidy.C:
 			tick.Stop()
 			s.tidy()
+			go shrink()
 		}
 	}
 }
