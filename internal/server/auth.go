@@ -571,6 +571,13 @@ func (s *Server) inviteLook(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"kind": i.Kind, "name": i.Name, "home": wd.Homes[i.HomeID].Name}
 	if p, ok := wd.People[i.PersonID]; ok {
 		out["for"] = map[string]any{"name": p.Name, "flag": p.Flag}
+		if i.Kind == inviteGuest { // the emblems this kid sees already
+			taken := []string{p.Flag.P}
+			for _, c := range wd.Crew[p.ID] {
+				taken = append(taken, wd.Peer(c).Flag.P)
+			}
+			out["taken"] = taken
+		}
 	}
 	// Somebody who already has a home here can use that one for a friend.
 	if _, me, err := s.who(r); err == nil {

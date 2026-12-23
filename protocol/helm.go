@@ -52,6 +52,8 @@ type Person struct {
 	// Above is a captain who was here before the one asking. Only they, or a
 	// captain from before them, can take them off the Helm.
 	Above bool `json:"above,omitempty"`
+	// Chose is false until they have picked their flag themselves.
+	Chose bool `json:"chose,omitempty"`
 	// Rules, AlsoRing, TakesMessages and Look matter mostly for children.
 	Rules         rules.Rules `json:"rules"`
 	AlsoRing      bool        `json:"alsoRing"` // ring the captains' phones too

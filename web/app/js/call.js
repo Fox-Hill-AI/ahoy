@@ -123,9 +123,9 @@ on('signal', m => {
 
 on('live', m => {
   if (call?.id !== m.call) return;
-  set({ phase: 'live', since: call.since || Date.now(), ends: m.limit ? Date.now() + m.limit * 1000 : 0, warned: false });
+  set({ phase: 'live', since: call.since || Date.now(), ends: m.limit ? Date.now() + m.limit * 1000 : 0, warned: false, warning: '' });
 });
-on('warn', m => { if (call?.id === m.call) { sound.chime(); set({ warned: true, ends: Date.now() + m.limit * 1000 }); } });
+on('warn', m => { if (call?.id === m.call) { sound.chime(); set({ warned: true, warning: m.say || '', ends: Date.now() + m.limit * 1000 }); } });
 on('sound', m => { if (call?.id === m.call && Object.hasOwn(sound.FUN, m.sound)) sound.FUN[m.sound].play(); });
 on('stop', m => {
   if (call?.id !== m.call || call.phase === 'over') return;

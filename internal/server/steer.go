@@ -156,7 +156,10 @@ const (
 // openNow lets a whole crew through for a while, whatever the hour and the
 // friend minutes say. 0 minutes takes it back.
 func (s *Server) openNow(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	var in struct{ Minutes int }
+	var in struct {
+		Minutes int
+		Call    string // what becomes of a call that is going on, when it closes
+	}
 	if !read(w, r, &in) {
 		return
 	}
@@ -175,7 +178,7 @@ func (s *Server) openNow(w http.ResponseWriter, r *http.Request, _ store.Device,
 		}
 		return cmp.Or(tx.SavePerson(p), note(tx, me, say, p.Name))
 	}, func() {
-		s.recheck(id, goodbye)
+		s.recheck(id, cmp.Or(in.Call, goodbye))
 		if until.IsZero() {
 			s.news(id, me.Name+" closed your phone again.")
 			return

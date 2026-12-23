@@ -392,7 +392,7 @@ func (s *Server) leaveMessage(w http.ResponseWriter, r *http.Request, d store.De
 		s.oops(w, err)
 		return
 	}
-	s.pushTo(t.person, push{Kind: "message", Title: "A message from " + t.from.Name, Flag: t.from.Flag}, 24*time.Hour)
+	s.pushTo(t.person, push{Kind: "message", At: "calls", Title: "A message from " + t.from.Name, Flag: t.from.Flag}, 24*time.Hour)
 	s.refreshSoon()
 	reply(w, map[string]string{"id": m.ID})
 }
@@ -724,10 +724,14 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 	if in.Flag != nil {
 		p.Flag = cleanFlag(*in.Flag)
 	} else {
+		// They join the crew of everybody at home, so nobody there may know the flag yet.
 		var near []protocol.Flag
 		for _, o := range wd.People {
 			if o.HomeID == me.HomeID {
 				near = append(near, o.Flag)
+				for _, c := range wd.Crew[o.ID] {
+					near = append(near, wd.Peer(c).Flag)
+				}
 			}
 		}
 		p.Flag = flagBesides(wd, me.ID, near...)
@@ -783,7 +787,9 @@ func (s *Server) editPerson(w http.ResponseWriter, r *http.Request, _ store.Devi
 			p.Name = cleanName(*in.Name)
 		}
 		if in.Flag != nil {
-			p.Flag = cleanFlag(*in.Flag)
+			if f := cleanFlag(*in.Flag); f != p.Flag { // a home phone has no screen to choose it on
+				p.Flag, p.ChoseFlag = f, true
+			}
 		}
 		if in.AlsoRing != nil {
 			p.AlsoRing = *in.AlsoRing && !p.Grown

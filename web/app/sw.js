@@ -27,8 +27,12 @@ async function show(m) {
 self.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil((async () => {
-    const to = e.notification.data?.kind === 'message' ? './#calls' : './';
-    for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) { await c.focus(); return; }
-    await self.clients.openWindow(to);
+    const at = e.notification.data?.at || '';
+    for (const c of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) {
+      await c.focus();
+      if (at) c.postMessage({ at });
+      return;
+    }
+    await self.clients.openWindow(at ? './#' + at : './');
   })());
 });

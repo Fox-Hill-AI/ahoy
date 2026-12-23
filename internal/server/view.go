@@ -187,7 +187,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	inHome := map[string]bool{}
 	for _, p := range people {
 		inHome[p.ID] = true
-		pv := protocol.Person{ID: p.ID, Name: p.Name, Flag: p.Flag, Grown: p.Grown, Captain: p.Captain, Rules: p.Rules, AlsoRing: p.AlsoRing, TakesMessages: p.TakesMessages, PrivateMessages: p.PrivateMessages, Above: above(me, p), Look: p.Look, Now: s.nowFor(p), Crew: []protocol.Contact{}, Devices: []protocol.Device{}, Messages: []protocol.Message{}, Asks: s.asksFor(p.ID)}
+		pv := protocol.Person{ID: p.ID, Name: p.Name, Flag: p.Flag, Grown: p.Grown, Captain: p.Captain, Rules: p.Rules, AlsoRing: p.AlsoRing, TakesMessages: p.TakesMessages, PrivateMessages: p.PrivateMessages, Above: above(me, p), Chose: p.ChoseFlag, Look: p.Look, Now: s.nowFor(p), Crew: []protocol.Contact{}, Devices: []protocol.Device{}, Messages: []protocol.Message{}, Asks: s.asksFor(p.ID)}
 		now := time.Now().In(h.Loc())
 		pv.Today, pv.School, pv.Tomorrow = plan(p, now), p.Rules.SchoolDay(now), p.Rules.SchoolDay(now.AddDate(0, 0, 1))
 		pv.Friends = s.friendWeek(p, now)

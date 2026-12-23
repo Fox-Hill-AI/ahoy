@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -237,9 +238,30 @@ func (s *Server) refresh() {
 	if s.closed {
 		return
 	}
+	s.moot()
 	for p := range s.phones {
 		if p.tab != "" {
 			s.tell(p)
+		}
+	}
+}
+
+// moot drops “may I call Leo now?” once Leo can be called anyway: the hour has
+// come, or a captain opened the phone some other way.
+func (s *Server) moot() {
+	var asks []store.Ask
+	_ = s.db.Do(func(tx *store.Tx) (err error) { asks, err = tx.Wishes(protocol.AskTime); return err })
+	w := s.world()
+	for _, a := range asks {
+		kid, ok := w.People[a.PersonID]
+		if !ok || a.Name == "" {
+			continue
+		}
+		if slices.ContainsFunc(w.Crew[kid.ID], func(c store.Contact) bool {
+			return w.Peer(c).Name == a.Name && s.may(kid, c, time.Now().In(w.Loc(kid))).ok
+		}) {
+			s.save("drop a question", func(tx *store.Tx) error { return tx.DeleteAsk(a.ID) })
+			w = s.world()
 		}
 	}
 }
@@ -283,7 +305,11 @@ func (s *Server) word(person, why, say string) {
 			p.send(protocol.Down{Type: protocol.Bell, Say: say, Why: why})
 		}
 	}
-	s.pushTo(person, push{Kind: "alert", Title: say}, time.Hour)
+	m := push{Kind: why, Title: say}
+	if s.world().People[person].Captain {
+		m.At = "helm"
+	}
+	s.pushTo(person, m, time.Hour)
 }
 
 func (s *Server) iceServers(user string) []protocol.ICEServer {
@@ -315,7 +341,8 @@ func (s *Server) LineChanged() {
 
 // push is what a sleeping browser gets. Only the browser can read it.
 type push struct {
-	Kind  string `json:"kind"` // "ring", "stop", "message", "bell" or "alert"
+	Kind  string `json:"kind"`         // "ring", "stop", "message", "bell", "alert", "ask" or "yes"
+	At    string `json:"at,omitempty"` // the page to open: "helm" or "calls"
 	Call  string `json:"call,omitempty"`
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
@@ -342,18 +369,18 @@ func (s *Server) settle(c *call) {
 			continue
 		}
 		to.woken = false
-		title := "Missed call from " + to.peer.Name
+		title, at := "Missed call from "+to.peer.Name, "calls"
 		switch {
 		case c.who == to:
 			title = "You answered " + to.peer.Name + " on another phone"
 		case c.who != nil:
 			title = c.who.seen.Name + " answered " + to.peer.Name
 		case c.help:
-			title = to.peer.Name + " asked for help"
+			title, at = to.peer.Name+" asked for help", "helm"
 		case to.over != nil:
 			title = to.over.Name + " missed a call from " + to.peer.Name
 		}
-		s.pushTo(to.person, push{Kind: "stop", Call: c.id, Title: title, Flag: to.peer.Flag}, 12*time.Hour)
+		s.pushTo(to.person, push{Kind: "stop", At: at, Call: c.id, Title: title, Flag: to.peer.Flag}, 12*time.Hour)
 	}
 }
 

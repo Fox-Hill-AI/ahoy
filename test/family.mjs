@@ -72,12 +72,12 @@ export async function start({ tls = false, args = [], bin = process.env.AHOY || 
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
 // setUp makes the first home, with the page as its first captain.
-export async function setUp(v, name = 'Dad', home = 'Fox Hill', o) {
+export async function setUp(v, name = 'Dad', home = 'Harbor Street', o) {
   const page = await v.open('#setup=' + v.link, o);
   page.who = name;
   await page.getByLabel('Your first name').fill(name);
   await page.getByLabel('What do you call your home?').fill(home);
-  await press(page, 'Take the helm');
+  await press(page, 'Go to the Helm');
   await press(page, 'Switch on');
   return page;
 }
@@ -95,13 +95,15 @@ export async function addKid(captain, name) {
 export async function pair(v, captain, name, { flag, first = true, ...o } = {}) {
   const page = await v.open('', o);
   page.who = name;
-  await press(page, 'This is a new phone');
+  await press(page, 'Show the numbers');
   await page.locator('.sixnum[aria-label]').waitFor();
   const code = (await page.locator('.sixnum').textContent()).trim();
-  await captain.getByRole('button', { name: /^(Add a phone|Set up a phone)$/ }).first().click();
+  await captain.getByRole('button', { name: /^(Add another phone|Set up a phone)$/ }).first().click();
+  await captain.getByRole('radio', { name: 'Six numbers' }).click();
   await captain.getByLabel('The six numbers on the new phone').fill(code);
   await press(captain, 'Next');
   await press(captain, 'Yes, add it');
+  await captain.locator('dialog').waitFor({ state: 'detached' }); // it closes when the phone has arrived
   if (flag) await page.getByRole('radio', { name: flag, exact: true }).click();
   await press(page, first ? 'That’s my flag' : 'Switch on');
   await page.locator('.home').waitFor();
@@ -110,13 +112,19 @@ export async function pair(v, captain, name, { flag, first = true, ...o } = {}) 
 
 // link makes an invite link in the Helm, from the child's page.
 export async function link(captain, kind, name) {
-  await press(captain, 'Add to the crew');
+  await press(captain, 'Add somebody');
   await captain.getByRole('button', { name: kind }).click();
   await captain.locator('dialog input').first().fill(name);
   await press(captain, 'Make the link');
   const url = await captain.locator('.linkbox').textContent();
   await press(captain, 'Done');
-  return url.slice(url.indexOf('#'));
+  return url.slice(url.indexOf('#join='));
+}
+
+// met gives the last yes: it really was the friend's family who opened the link.
+export async function met(captain) {
+  await captain.goto(new URL('#helm', captain.url()).href);
+  await press(captain, 'Yes, that’s them');
 }
 
 // ring picks somebody on the dial and calls.

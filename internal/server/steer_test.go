@@ -195,14 +195,14 @@ func TestHelpThatNobodyHeard(t *testing.T) {
 		help := protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}}
 		j := f.phone(f.juniper, "j1")
 		j.up(help)
-		if s := j.got[len(j.got)-1]; s.Say != "No grown-up’s phone is on right now. Go to a grown-up near you." {
+		if s := j.got[len(j.got)-1]; s.Say != "No grown-up’s phone is on right now. Go to a grown-up near you. The others will see that you pressed Help." {
 			t.Errorf("Juniper reads %+v", s)
 		}
 		d := f.phone(f.dad, "d1")
 		j.up(help)
 		d.last(protocol.Ring)
 		time.Sleep(2 * time.Minute)
-		if s := j.last(protocol.Stop); s.Say != "Nobody could answer. Go to a grown-up near you, or try again." {
+		if s := j.last(protocol.Stop); s.Say != "Nobody could answer. Go to a grown-up near you, or try again. They’ll see that you pressed Help." {
 			t.Errorf("Juniper reads %+v", s)
 		}
 		h := f.helm(f.dad)

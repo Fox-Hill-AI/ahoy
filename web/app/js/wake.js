@@ -12,6 +12,7 @@ export async function start() {
     worker = await navigator.serviceWorker.register('sw.js');
     sub = await worker.pushManager?.getSubscription() || null;
     clear();
+    navigator.serviceWorker.addEventListener('message', e => { if (['helm', 'calls'].includes(e.data?.at)) location.hash = e.data.at; });
   } catch (e) { console.warn('no service worker', e); }
 }
 

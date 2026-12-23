@@ -665,6 +665,11 @@ func (t *Tx) Asks(person string) ([]Ask, error) {
 	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE person_id = ? ORDER BY created, id", person)
 }
 
+// Wishes lists the open questions of one kind, from every home.
+func (t *Tx) Wishes(kind string) ([]Ask, error) {
+	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE kind = ? ORDER BY created, id", kind)
+}
+
 // Ask finds one question.
 func (t *Tx) Ask(id string) (Ask, error) {
 	return one(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE id = ?", id)

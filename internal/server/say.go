@@ -121,9 +121,9 @@ func sayStop(why, name string) string {
 func sayNoHelp(why string) string {
 	switch why {
 	case protocol.WhyNoAnswer, protocol.WhyDeclined, protocol.WhyBusy, protocol.WhyFailed:
-		return "Nobody could answer. Go to a grown-up near you, or try again."
+		return "Nobody could answer. Go to a grown-up near you, or try again. They’ll see that you pressed Help."
 	case protocol.WhyOffline:
-		return "No grown-up’s phone is on right now. Go to a grown-up near you."
+		return "No grown-up’s phone is on right now. Go to a grown-up near you. The others will see that you pressed Help."
 	}
 	return ""
 }
