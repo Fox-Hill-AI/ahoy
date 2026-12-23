@@ -136,3 +136,53 @@ export async function hears(page, ms = 2500) {
   const b = await look();
   return { packets: b.packets - a.packets, lost: b.lost, energy: b.energy - a.energy };
 }
+
+// toneShare is how much of what a page receives sits at one pitch, from 0 to 1.
+export const toneShare = (page, hz) => page.evaluate(async hz => {
+  const c = new AudioContext(), a = c.createAnalyser(), track = window.lastCall.getReceivers()[0].track;
+  a.fftSize = 8192;
+  c.createMediaStreamSource(new MediaStream([track])).connect(a);
+  await new Promise(ok => setTimeout(ok, 700));
+  const x = new Float32Array(a.frequencyBinCount);
+  a.getFloatFrequencyData(x);
+  let all = 0, near = 0;
+  x.forEach((db, i) => { const p = 10 ** (db / 10), f = i * c.sampleRate / a.fftSize; if (f > 100) all += p; if (Math.abs(f - hz) < 30) near += p; });
+  await c.close();
+  return near / all;
+}, hz);
+
+// oldPhone runs the box software with a pretend telephone.
+export function oldPhone(v, { bin = process.env.AHOY || './ahoy', id = 'bridge' } = {}) {
+  const p = spawn(bin, ['bridge', '--pretend', '--server', v.url, '--data', join(v.dir, id)], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let out = '';
+  const hear = d => { out += d; };
+  p.stdout.on('data', hear); p.stderr.on('data', hear);
+  const wait = ms => new Promise(ok => setTimeout(ok, ms));
+  const box = {
+    type: s => p.stdin.write(s + '\n'),
+    log: () => out,
+    // says waits for something new in what it prints.
+    async says(what, ms = 10000) {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(20)) {
+        const m = out.match(what);
+        if (m) { out = out.slice(m.index + m[0].length); return m; }
+      }
+      throw new Error(`the old telephone never said ${what}: ${out}`);
+    },
+    async hear(hz) { box.type('hear ' + hz); return +(await box.says(/heard (-?\d+)%/))[1]; },
+    // tone waits until a good part of what it hears is this pitch.
+    async tone(hz, what) {
+      let n = 0;
+      for (const end = Date.now() + 12000; Date.now() < end; await wait(100)) if ((n = await box.hear(hz)) > 35 && n < 120) return;
+      throw new Error(`${what}: only ${n}% is ${hz} Hz`);
+    },
+    // sound says whether the voice of the pretend microphone comes through.
+    async sound() {
+      let n = 0;
+      for (const end = Date.now() + 4000; Date.now() < end; await wait(100)) { box.type('loud'); if ((n = +(await box.says(/loud (\d+)%/))[1]) > 3) return true; }
+      return false;
+    },
+    stop: () => p.kill('SIGTERM'),
+  };
+  return box;
+}

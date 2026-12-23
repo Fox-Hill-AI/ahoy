@@ -24,6 +24,7 @@ var version = "dev"
 const usage = `Ahoy: a private phone company for your family.
 
   ahoy serve     run the server, with the phone app and the Helm in it
+  ahoy bridge    make an old telephone an Ahoy phone
   ahoy link      sign a captain in again who lost every phone
   ahoy backup    save a copy of everything while the server runs
   ahoy version   say which version this is
@@ -54,6 +55,8 @@ func run(ctx context.Context, args []string) error {
 	switch name {
 	case "serve":
 		return serve(ctx, args)
+	case "bridge":
+		return runBridge(ctx, args)
 	case "link":
 		return link(args)
 	case "backup":

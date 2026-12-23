@@ -16,9 +16,9 @@ export function setup(token) {
   const name = text(), house = text({ placeholder: 'Fox Hill' });
   let f = freeFlag();
   return page('Welcome aboard',
-    h('p.sub', 'You are the first captain. You decide who can ring, and when.'),
+    h('p.sub', 'You are the first captain. You decide who can call, and when.'),
     form(() => api('POST', 'setup', { token, name: name.value, home: house.value, tz: zone(), flag: f }), '#helm',
-      field('Your first name', name, 'The children see it when you ring'), field('What do you call your home?', house),
+      field('Your first name', name, 'The children see it when you call'), field('What do you call your home?', house),
       h('h3', 'Your flag'), h('p.fine', 'Everybody flies one, so a child who can’t read yet knows who it is.'), flagPicker(f, v => { f = v; }),
       h('button.btn.wide', { type: 'submit' }, 'Take the helm')));
 }
@@ -62,8 +62,8 @@ export async function join(token) {
   const who = i.for?.name, badge = i.for && h('div.badge', flag(i.for.flag));
   if (i.kind === 'device') return page(`A phone for ${i.name}`, h('p.sub', `This phone becomes ${i.name}’s, in the home ${i.home}.`), badge, form(() => use({}), '', h('button.btn.wide', { type: 'submit' }, 'Yes, set it up')), h('p.fine', 'Not on this phone? Then open the link on the right one. It works once.'));
   const flagPart = [h('h3', 'Your flag'), flagPicker(f, v => { f = v; }, i.for ? [i.for.flag.p] : [])];
-  if (i.kind === 'captain') return page('Come aboard', h('p.sub', `You’re invited to steer ${i.home}: who can ring the children, and when.`), form(() => use({ name: name.value, flag: f }), '#helm', field('Your first name', name), flagPart, h('button.btn.wide', { type: 'submit' }, 'Take the helm')));
-  if (i.kind === 'guest') return page(`Ring ${who}`, h('p.sub', `The family ${i.home} wants you in ${who}’s crew. You can call each other here, for free.`), badge, form(() => use({ name: name.value, flag: f }), '', field('What does the child call you?', name), flagPart, h('button.btn.wide', { type: 'submit' }, 'Join the crew')));
+  if (i.kind === 'captain') return page('Come aboard', h('p.sub', `You’re invited to steer ${i.home}: who can call the children, and when.`), form(() => use({ name: name.value, flag: f }), '#helm', field('Your first name', name), flagPart, h('button.btn.wide', { type: 'submit' }, 'Take the helm')));
+  if (i.kind === 'guest') return page(`Call ${who}`, h('p.sub', `The family ${i.home} wants you in ${who}’s crew. You can call each other here, for free.`), badge, form(() => use({ name: name.value, flag: f }), '', field('What does the child call you?', name), flagPart, h('button.btn.wide', { type: 'submit' }, 'Join the crew')));
 
   // A friend from another family.
   if (i.sameHome) return page('This link isn’t for you', h('p.sub', `It’s for the grown-up of ${i.name}. Send it to them.`), h('button.btn', { onclick: () => home() }, 'Back'));
@@ -78,5 +78,5 @@ export async function join(token) {
 }
 
 // Browsers stay silent until somebody has touched the page once.
-export const switchOn = (me, press) => h('main.scr.switch', h('div.who', emblem(me.you.flag), h('h1', me.you.name), h('p', 'This phone is off. Nobody can ring it yet.')), h('button.big.call', { onclick: press }, icon('phone-fill'), 'Switch on'));
+export const switchOn = (me, press) => h('main.scr.switch', h('div.who', emblem(me.you.flag), h('h1', me.you.name), h('p', 'This phone is off. Nobody can call it yet.')), h('button.big.call', { onclick: press }, icon('phone-fill'), 'Switch on'));
 export const gone = say => page('Goodbye', h('p.sub', say || 'This phone isn’t part of an Ahoy home any more.'), h('button.btn', { onclick: () => home() }, 'Start over'));

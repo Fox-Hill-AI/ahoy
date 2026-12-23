@@ -57,9 +57,9 @@ function sentence(p) {
   const n = p.now, u = n.until ? ` until ${until(n.until)}` : '';
   if (n.hushed) return `Hushed until ${until(n.hushed)}`;
   if (!p.crew.length) return 'Nobody in the crew yet';
-  if (n.who === 'crew') return n.friendMinutes === 0 ? `Friend time is used up. Grown-ups can ring${u}` : `Rings for the whole crew${u}`;
+  if (n.who === 'crew') return n.friendMinutes === 0 ? `Friend time is used up. Grown-ups can still call${u}` : `Rings for the whole crew${u}`;
   const a = always(p);
-  return `${n.label}${u}. ${n.who === 'grown' ? 'Grown-ups can ring.' : a.length ? `Only ${names(a.slice(0, 3))} can ring.` : 'Nobody can ring.'}`;
+  return `${n.label}${u}. ${n.who === 'grown' ? 'Grown-ups can call.' : a.length ? `Only ${names(a.slice(0, 3))} can call.` : 'Nobody can call.'}`;
 }
 
 // Somebody who was just added comes with the next news. Who doesn't, is gone.
@@ -84,7 +84,7 @@ export function helm() {
       h('div.pair', hushButton(p), h('button.btn.q', { onclick: () => go('helm/p/' + p.id) }, 'Crew and hours')))),
     h('section.card', { class: list.length ? '' : 'ask' },
       h('h3', list.length ? 'Another child?' : 'Who gets the first phone?'),
-      h('p', list.length ? 'Each child has their own crew, hours and flag.' : 'Add a child. Then you choose who may ring, and when.'),
+      h('p', list.length ? 'Each child has their own crew, hours and flag.' : 'Add a child. Then you choose who may call, and when.'),
       h('button.btn', { class: list.length ? 'q' : '', onclick: addChild }, icon('user-plus'), 'Add a child')),
     list.length > 0 && h('section.card.bell', h('h3', 'Supper bell'), h('p', 'Rings once on every phone in this home.'), h('button.btn.q', { onclick: bell }, icon('bell'), 'Ring the bell')),
     warn911()));
@@ -174,7 +174,7 @@ export function person(id) {
     h('section.card', h('div.item', flag(p.flag), h('span', h('b', sentence(p)), h('small', p.devices.length ? (p.devices.some(d => d.online) ? 'Phone is switched on' : 'No phone is switched on') : 'No phone yet')), h('button.round', { 'aria-label': 'Change name and flag', onclick: () => editPerson(p) }, icon('pencil-simple'))),
       !p.devices.length && h('button.btn.wide', { onclick: () => addPhone(p) }, icon('plus'), 'Set up a phone')),
 
-    h('section.card.crewcard', h('h3', 'Crew'), h('p', p.grown ? `The only people who can ring ${p.name}.` : `Nobody else can ring ${p.name}, ever.`),
+    h('section.card.crewcard', h('h3', 'Crew'), h('p', p.grown ? `The only people who can call ${p.name}.` : `Nobody else can call ${p.name}, ever.`),
       h('div.items', p.crew.map((c, i) => h('div.item', h('button.pickme', { 'aria-label': `Change ${c.name}`, onclick: () => contact(p, c.id) }, flag(c.flag), h('span', h('b', c.name), h('small', contactLine(p, c)))),
         i < 9 && h('kbd', { title: `Key ${i + 1} on a phone with buttons` }, i + 1),
         h('button.sw', { role: 'switch', 'aria-checked': String(c.in && c.out), 'aria-label': `${c.name} and ${p.name} can call each other`, onclick: () => act(api('PATCH', 'crew/' + c.id, { in: !(c.in && c.out), out: !(c.in && c.out) })) })))),
@@ -183,7 +183,7 @@ export function person(id) {
 
     !p.grown && h('section.card', h('h3', 'Hours'), h('p', isSchoolDay(r) ? 'Today is a school day.' : off ? 'Today is a day off.' : 'Today is not a school day.'),
       bar(today(r), r.who, true),
-      h('ul.legend', [['crew', 'The whole crew can ring'], ['grown', 'Grown-ups only'], ['none', 'Only “any time” people']].filter(([w]) => today(r).some(b => r.who[b.mode] === w)).map(([w, t]) => h('li', h('i', { class: w }), t))),
+      h('ul.legend', [['crew', 'The whole crew can call'], ['grown', 'Grown-ups only'], ['none', 'Only “any time” people']].filter(([w]) => today(r).some(b => r.who[b.mode] === w)).map(([w, t]) => h('li', h('i', { class: w }), t))),
       h('div.pair', h('button.btn.q', { onclick: () => go(`helm/p/${p.id}/hours`) }, icon('clock'), 'Edit hours'), hushButton(p)),
       (isSchoolDay(r) || off) && toggle('Day off today', off, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dayOff: v ? dateNow() : '' })), 'For a snow day: weekend hours, just today'),
       !off && (isSchoolDay(r, 1) || nextOff) && toggle('Day off tomorrow', nextOff, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dayOff: v ? dateNow(1) : '' })))),
@@ -194,7 +194,7 @@ export function person(id) {
 
     h('section.card', h('h3', 'How it works'),
       !p.grown && field('Friend time each day', chooser([[0, 'No limit'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours']], r.dailyMinutes, v => act(api('PUT', `people/${p.id}/rules`, { ...r, dailyMinutes: v }), 'Saved')), 'Calls with grown-ups never use it up.'),
-      !p.grown && toggle('Ring my phone too', p.alsoRing, v => patch({ alsoRing: v }), `When somebody rings ${p.name}, the captains’ phones ring along`),
+      !p.grown && toggle('Ring my phone too', p.alsoRing, v => patch({ alsoRing: v }), `When somebody calls ${p.name}, the captains’ phones ring along`),
       toggle('Take messages', p.takesMessages, v => patch({ takesMessages: v }), 'Up to a minute, when a call is missed'),
       h('button.btn.q.wide', { onclick: () => dress(p) }, icon('paint-brush'), 'Dress up this phone')),
 
@@ -202,7 +202,7 @@ export function person(id) {
   ), 'helm');
 }
 
-const contactLine = (p, c) => c.waiting ? 'Waiting for their family' : !c.in && !c.out ? 'Paused' : !c.in ? `${p.name} can call them` : !c.out ? `Can ring ${p.name}` : c.always ? 'Any time, day or night' : [c.grown ? 'Grown-up' : c.home || 'Friend', c.via === 'number' && c.number, c.max && `${c.max}-minute calls`].filter(Boolean).join(', ');
+const contactLine = (p, c) => c.waiting ? 'Waiting for their family' : !c.in && !c.out ? 'Paused' : !c.in ? `${p.name} can call them` : !c.out ? `Can call ${p.name}` : c.always ? 'Any time, day or night' : [c.grown ? 'Grown-up' : c.home || 'Friend', c.via === 'number' && c.number, c.max && `${c.max}-minute calls`].filter(Boolean).join(', ');
 
 function chooser(list, value, change) {
   const s = h('select', { onchange: () => change(list[s.selectedIndex][0]) }, (list.some(([v]) => v === value) ? list : (list = [...list, [value, String(value)]])).map(([v, t]) => h('option', { selected: v === value }, t)));
@@ -217,7 +217,7 @@ function contact(p, id) {
   let f = c.flag;
   sheet(c.name, close => [
     c.waiting && h('p.warnbox', `${c.name}’s family hasn’t said yes, so neither can call the other.`),
-    toggle(`${c.name} can ring ${p.name}`, c.in, v => save({ in: v })),
+    toggle(`${c.name} can call ${p.name}`, c.in, v => save({ in: v })),
     toggle(`${p.name} can call ${c.name}`, c.out, v => save({ out: v })),
     c.grown && toggle('Any time', c.always, v => save({ always: v }), 'Also in quiet time, at bedtime and when the phone is hushed'),
     field('Longest call', chooser([[0, 'No limit'], [10, '10 minutes'], [20, '20 minutes'], [30, '30 minutes'], [60, '1 hour']], c.max, v => save({ max: v }, 'Saved'))),
@@ -274,7 +274,7 @@ export function invite(kind, p, known) {
 
 function shareLink(name, r, kind) {
   const base = state.helm.server.url && !/localhost|127\.0\.0\.1/.test(state.helm.server.url) ? state.helm.server.url.replace(/\/$/, '') : location.origin, url = base + r.path;
-  const text = kind === 'friend' ? `Can our kids ring each other? This link sets it up on Ahoy, a phone just for the people we say yes to:` : `Here is your link to Ahoy, our family’s own phone:`;
+  const text = kind === 'friend' ? `Can our kids call each other? This link sets it up on Ahoy, a phone just for the people we say yes to:` : `Here is your link to Ahoy, our family’s own phone:`;
   sheet(`A link for ${name}`, close => [
     h('p', 'It works once', kind === 'device' ? ', for one hour.' : kind === 'captain' ? ', for three days.' : ', for a week.', ' Send it only to them: whoever opens it first gets in.'),
     h('div.linkbox', { tabindex: 0 }, url),
@@ -353,7 +353,7 @@ export function hours(id) {
           blocks.splice(best + 1, 0, { start: Math.round((blocks[best].start + gap / 2) / 15) * 15, mode: blocks[best].mode === 'quiet' ? 'open' : 'quiet' });
           paint();
         } }, icon('plus'), 'Add a change')),
-      h('section.card', h('h3', 'Who can ring'),
+      h('section.card', h('h3', 'Who can call'),
         Object.entries(MODES).filter(([m]) => r.week.concat(r.end).some(b => b.mode === m)).map(([m, t]) => field(t, chooser([['crew', 'The whole crew'], ['grown', 'Grown-ups only'], ['none', 'Only “any time” people']], r.who[m], v => { r.who[m] = v; paint(); }))),
         h('p.fine', always(p).length ? `“Any time” people: ${names(always(p))}. You choose them in the crew.` : 'Nobody is an “any time” person yet. You choose them in the crew.')),
       h('section.card', h('h3', 'School days'), h('div.week', DAYS.map((d, i) => h('button', { 'aria-pressed': String(r.schoolDays[i]), 'aria-label': d, onclick: () => { r.schoolDays[i] = !r.schoolDays[i]; paint(); } }, d.slice(0, 2))))),

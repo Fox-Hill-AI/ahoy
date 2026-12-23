@@ -11,8 +11,16 @@ export async function start() {
   try {
     worker = await navigator.serviceWorker.register('sw.js');
     sub = await worker.pushManager?.getSubscription() || null;
+    clear();
   } catch (e) { console.warn('no service worker', e); }
 }
+
+// clear takes away what was shown while Ahoy was closed: it is all in the app now.
+async function clear() {
+  if (document.visibilityState !== 'visible') return;
+  for (const n of await worker?.getNotifications?.() || []) n.close();
+}
+document.addEventListener('visibilitychange', clear);
 
 // ringing says whether this phone gets a notification while Ahoy is closed.
 export function ringing() {

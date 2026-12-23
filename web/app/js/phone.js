@@ -30,24 +30,24 @@ function top(me, back) {
 
 function headline(me) {
   const n = me.now, can = me.crew.filter(m => m.can).map(m => m.name);
-  const still = can.length ? ` ${names(can.slice(0, 3))} can still ring.` : '';
+  const still = can.length ? ` ${names(can.slice(0, 3))} can still call.` : '';
   if (n.hushed) return ['Hushed', `Until ${until(n.hushed)}.${still}`];
   if (!me.crew.length) return ['No crew yet', me.you.captain ? 'Add somebody at the helm.' : 'A grown-up can add people at the helm.'];
   if (n.mode === 'bed') return ['Good night', `This phone rests until ${n.until ? until(n.until) : 'morning'}.${still}`];
   if (n.mode === 'school') return ['School hours', `Until ${n.until ? until(n.until) : 'later'}.${still}`];
   if (n.mode === 'quiet') return ['Quiet time', `Until ${n.until ? until(n.until) : 'later'}.${still}`];
-  if (n.friendMinutes === 0) return ['Who shall we ring?', `That’s all the friend time for today.${still}`];
-  if (n.friendMinutes > 0 && n.friendMinutes <= 15) return ['Who shall we ring?', `${n.friendMinutes} friend minutes left today.`];
-  return ['Who shall we ring?', ''];
+  if (n.friendMinutes === 0) return ['Who do we call?', `That’s all the friend time for today.${still}`];
+  if (n.friendMinutes > 0 && n.friendMinutes <= 15) return ['Who do we call?', `${n.friendMinutes} friend minutes left today.`];
+  return ['Who do we call?', ''];
 }
 
-const status = m => m.can ? (m.via === 'number' ? 'a phone number' : m.here ? 'ready to ring' : 'phone may be off') : m.until ? `at ${until(m.until)}` : 'not now';
+const status = m => m.can ? (m.via === 'number' ? 'a phone number' : m.here ? 'ready to talk' : 'phone may be off') : m.until ? `at ${until(m.until)}` : 'not now';
 
 export function home() {
   const me = state.phone, l = look(me.look), [title, sub] = headline(me);
   if (!me.crew.some(m => m.id === chosen)) chosen = null;
   const unheard = me.messages.filter(m => !m.heard);
-  const aid = l.help === 'yes' && !me.you.grown; // grown-ups don't need to ring a grown-up
+  const aid = l.help === 'yes' && !me.you.grown; // grown-ups don't need to call a grown-up
   const words = l.keypad === 'yes' || me.emergency;
   return scene(me, 'home',
     top(me),

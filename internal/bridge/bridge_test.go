@@ -1,0 +1,382 @@
+package bridge
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/server"
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/line/simline"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
+	"github.com/Fox-Hill-AI/ahoy/rules"
+)
+
+// logbook keeps what the bridge logs: a test reads the pairing numbers there.
+type logbook struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logbook) Write(b []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(b)
+}
+
+func (l *logbook) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
+// home is a family with a server, a captain's browser and old telephones.
+type home struct {
+	t    *testing.T
+	url  string
+	c    *http.Client
+	db   *store.DB
+	srv  *server.Server
+	log  *logbook
+	dir  string
+	web  *httptest.Server
+	stop context.CancelFunc
+	done chan struct{}
+}
+
+func newHome(t *testing.T) *home {
+	t.Helper()
+	db, err := store.Open(t.TempDir() + "/ahoy.db")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &home{t: t, db: db, log: &logbook{}, dir: t.TempDir()}
+	h.srv = server.New(server.Config{DB: db})
+	ctx, cancel := context.WithCancel(context.Background())
+	ran := make(chan struct{})
+	go func() { h.srv.Run(ctx); close(ran) }()
+	h.web = httptest.NewServer(h.srv.Handler())
+	h.url = h.web.URL
+	jar, _ := cookiejar.New(nil)
+	h.c = &http.Client{Jar: jar}
+	t.Cleanup(func() {
+		h.unplug()
+		cancel()
+		<-ran
+		h.web.Close()
+		_ = db.Close()
+		if t.Failed() {
+			t.Log(h.log)
+		}
+	})
+	token, err := server.SetupToken(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.do("POST", "setup", map[string]any{"token": token, "home": "The Hills", "tz": "America/New_York", "name": "Mom"}, nil)
+	return h
+}
+
+func (h *home) do(method, path string, in, out any) {
+	h.t.Helper()
+	b, _ := json.Marshal(in)
+	r, _ := http.NewRequest(method, h.url+"/api/v1/"+path, bytes.NewReader(b))
+	r.Header.Set("Content-Type", "application/json")
+	w, err := h.c.Do(r)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer w.Body.Close()
+	b, _ = io.ReadAll(w.Body)
+	if w.StatusCode != 200 {
+		h.t.Fatalf("%s %s: %s %s", method, path, w.Status, b)
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+}
+
+func (h *home) people() map[string]store.Person {
+	out := map[string]store.Person{}
+	if err := h.db.Do(func(tx *store.Tx) error {
+		w, err := tx.World()
+		for _, p := range w.People {
+			out[p.Name] = p
+		}
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+	return out
+}
+
+// child adds a child who may call and be called at any hour.
+func (h *home) child(name string) string {
+	h.t.Helper()
+	h.do("POST", "people", map[string]any{"name": name}, nil)
+	id := h.people()[name].ID
+	h.do("PUT", "people/"+id+"/rules", rules.AlwaysOpen(), nil)
+	return id
+}
+
+// key is the number that calls somebody from a person's phone.
+func (h *home) key(from, to string) string {
+	h.t.Helper()
+	var w *store.World
+	if err := h.db.Do(func(tx *store.Tx) (err error) { w, err = tx.World(); return err }); err != nil {
+		h.t.Fatal(err)
+	}
+	for i, c := range w.Crew[from] {
+		if c.PersonID == to {
+			return string(rune('1' + i))
+		}
+	}
+	h.t.Fatal("they are not in one crew")
+	return ""
+}
+
+// plug connects telephones to a bridge.
+func (h *home) plug(phones ...*simline.Phone) {
+	h.t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	b, err := New(ctx, Config{Server: h.url, Dir: h.dir, Name: "Kitchen phone", App: "test", Media: media.Config{Loopback: true},
+		Log: slog.New(slog.NewTextHandler(h.log, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.stop, h.done = cancel, make(chan struct{})
+	go func() {
+		defer close(h.done)
+		if err := b.Run(ctx, simline.Phones(phones)); err != nil {
+			h.t.Errorf("the bridge stopped: %v", err)
+		}
+	}()
+}
+
+func (h *home) unplug() {
+	if h.stop != nil {
+		h.stop()
+		<-h.done
+		h.stop = nil
+	}
+}
+
+var numbers = regexp.MustCompile(`line=(\w+) numbers="(\d+) (\d+)"`)
+
+// adopt gives a new telephone to a person, the way a family does.
+func (h *home) adopt(p *simline.Phone, person string) {
+	h.t.Helper()
+	p.Lift()
+	code := ""
+	within(h.t, 5*time.Second, "the numbers", func() bool {
+		for _, m := range numbers.FindAllStringSubmatch(h.log.String(), -1) {
+			if m[1] == p.ID() {
+				code = m[2] + m[3]
+			}
+		}
+		return code != ""
+	})
+	hears(h.t, p, "the numbers", codeWords(code)[:4000])
+	var look struct{ Name, Kind string }
+	h.do("POST", "pair/look", map[string]any{"code": code}, &look)
+	if look.Kind != "bridge" || look.Name != "Kitchen phone" {
+		h.t.Fatalf("the Helm shows %+v", look)
+	}
+	h.do("POST", "pair/decide", map[string]any{"code": code, "person": person}, nil)
+	hears(h.t, p, "all done", words("paired"))
+	hearsTone(h.t, p, "the dial tone", 350, 440)
+	p.Hang()
+}
+
+func within(t *testing.T, d time.Duration, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(d); !ok(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("waited %s for %s", d, what)
+		}
+	}
+}
+
+// hears waits until this exact sound was heard.
+func hears(t *testing.T, p *simline.Phone, what string, sound []byte) {
+	t.Helper()
+	within(t, 25*time.Second, what, func() bool { return bytes.Contains(p.Heard(2*time.Minute), sound[:min(len(sound), 6000)]) })
+}
+
+// hearsTone waits until the newest half second is made of these tones.
+func hearsTone(t *testing.T, p *simline.Phone, what string, hz ...float64) {
+	t.Helper()
+	within(t, 12*time.Second, what, func() bool {
+		b, sum := p.Heard(200*time.Millisecond), 0.0
+		for _, f := range hz {
+			sum += media.Share(b, f)
+		}
+		return len(b) == 1600 && sum > .9
+	})
+}
+
+var (
+	high = media.Tone(1000, .3, 1000) // a whole number of waves, so it repeats without a click
+	low  = media.Tone(1000, .3, 600)
+)
+
+func TestAnOldPhoneCallsAnother(t *testing.T) {
+	h := newHome(t)
+	june, theo := h.child("June"), h.child("Theo")
+	a, b := simline.New("kitchen"), simline.New("hall")
+	h.plug(a, b)
+	h.adopt(a, june)
+	h.adopt(b, theo)
+
+	key := h.key(june, theo)
+	a.Say(high)
+	b.Say(low)
+	a.Lift()
+	hearsTone(t, a, "the dial tone", 350, 440)
+	a.Dial(key)
+	hearsTone(t, a, "it ringing", 440, 480)
+	within(t, 5*time.Second, "the bell", func() bool { c, on := b.Bell(); return on && c.Name == "June" })
+	b.Lift()
+	hearsTone(t, a, "Theo", 600)
+	hearsTone(t, b, "June", 1000)
+
+	// The voice arrives without holes.
+	time.Sleep(time.Second)
+	a.Forget()
+	time.Sleep(1200 * time.Millisecond)
+	if s := media.Share(a.Heard(time.Second), 600); s < .97 {
+		t.Errorf("only %.3f of what June hears is Theo", s)
+	}
+
+	b.Hang()
+	hears(t, a, "the end", bye)
+	hearsTone(t, a, "a fresh dial tone", 350, 440)
+	a.Hang()
+
+	// After a restart both telephones are still part of the home.
+	h.unplug()
+	h.plug(a, b)
+	within(t, 5*time.Second, "both to come back", func() bool { return strings.Count(h.log.String(), "connected to the server") >= 4 })
+	b.Lift()
+	hearsTone(t, b, "the dial tone", 350, 440)
+	b.Hang()
+}
+
+func TestWhatAnOldPhoneSays(t *testing.T) {
+	h := newHome(t)
+	june, theo := h.child("June"), h.child("Theo")
+	p := simline.New("kitchen")
+	h.plug(p)
+	h.adopt(p, june)
+
+	// Help.
+	p.Lift()
+	hearsTone(t, p, "the dial tone", 350, 440)
+	p.Dial("911")
+	hears(t, p, "that it can't", words(protocol.WhyEmergency))
+	p.Hang()
+
+	p.Lift()
+	p.Dial("7")
+	hears(t, p, "nobody is on 7", words(string(rules.NotInCrew)))
+	hearsTone(t, p, "the dial tone again", 350, 440)
+	p.Dial("5551234567#")
+	house := h.people()["Mom"].HomeID
+	within(t, 5*time.Second, "the call in the log", func() bool {
+		n := 0
+		_ = h.db.Do(func(tx *store.Tx) error {
+			l, err := tx.Calls(house, 50)
+			for _, c := range l {
+				if c.To.Number == "5551234567" {
+					n++
+				}
+			}
+			return err
+		})
+		return n == 1
+	})
+	p.Hang()
+
+	// Hushed.
+	h.do("POST", "people/"+june+"/hush", map[string]any{"minutes": 60}, nil)
+	p.Lift()
+	p.Dial(h.key(june, theo))
+	hears(t, p, "that it is hushed", words(string(rules.Hushed)))
+	hears(t, p, "when to try again", words("try-at"))
+	p.Hang()
+	h.do("POST", "people/"+june+"/hush", map[string]any{"minutes": 0}, nil)
+
+	// The supper bell.
+	h.do("POST", "bell", map[string]any{}, nil)
+	within(t, 3*time.Second, "the supper bell", func() bool { _, on := p.Bell(); return on })
+	p.Lift()
+	hears(t, p, "who rang", words("bell"))
+	p.Hang()
+	h.do("POST", "bell", map[string]any{}, nil)
+	within(t, 3*time.Second, "the bell again", func() bool { _, on := p.Bell(); return on })
+	within(t, 6*time.Second, "it to stop", func() bool { _, on := p.Bell(); return !on })
+
+	// Taken out of the home: it says so and shows new numbers.
+	p.Lift()
+	hearsTone(t, p, "the dial tone", 350, 440)
+	var d []store.Device
+	_ = h.db.Do(func(tx *store.Tx) (err error) { d, err = tx.Devices(june); return err })
+	h.do("DELETE", "devices/"+d[0].ID, struct{}{}, nil)
+	hears(t, p, "that it was taken out", words("out"))
+	hears(t, p, "that it is new", words("new"))
+}
+
+func TestAMessageOnAnOldPhone(t *testing.T) {
+	h := newHome(t)
+	june, theo := h.child("June"), h.child("Theo")
+	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
+	a, b := simline.New("kitchen"), simline.New("hall")
+	h.plug(a, b)
+	h.adopt(a, june)
+	h.adopt(b, theo)
+	b.Lift() // busy with nothing: he hears a knock, and then he goes away
+	b.Hang()
+	b.Unplug()
+	time.Sleep(100 * time.Millisecond)
+
+	a.Lift()
+	a.Dial(h.key(june, theo))
+	hears(t, a, "that his phone is off", words(protocol.WhyOffline))
+	hears(t, a, "that she can leave a message", words("leave"))
+	hearsTone(t, a, "the beep", 1000)
+	a.Say(low)
+	time.Sleep(2500 * time.Millisecond)
+	a.Hang()
+	within(t, 5*time.Second, "the message", func() bool {
+		var m []store.Message
+		_ = h.db.Do(func(tx *store.Tx) (err error) { m, err = tx.Messages(theo); return err })
+		return len(m) == 1 && m[0].Seconds >= 2
+	})
+
+	b.Plug()
+	within(t, 5*time.Second, "him to come back", func() bool { return strings.Count(h.log.String(), "connected to the server") >= 3 })
+	time.Sleep(200 * time.Millisecond)
+	b.Lift()
+	hears(t, b, "that there is one", words("message"))
+	hearsTone(t, b, "what she said", 600)
+	hearsTone(t, b, "the dial tone", 350, 440)
+	b.Hang()
+	b.Forget()
+	time.Sleep(200 * time.Millisecond)
+	b.Lift()
+	hearsTone(t, b, "the dial tone at once", 350, 440)
+	if bytes.Contains(b.Heard(time.Minute), words("message")[:3000]) {
+		t.Error("it played a message he has heard")
+	}
+	b.Dial("*")
+	hearsTone(t, b, "it again with star", 600)
+}
