@@ -17,7 +17,10 @@ import (
 type fake struct {
 	did string
 	err error
+	ill bool
 }
+
+func (f *fake) Well() bool { return !f.ill }
 
 func (f *fake) State(*http.Request) State { return State{Version: "test"} }
 func (f *fake) note(s string) error       { f.did = s; return f.err }
@@ -69,6 +72,15 @@ func TestPage(t *testing.T) {
 	for _, bad := range []string{"", "everything", strings.Replace(form, "password", "word", 1), strings.Replace(form, `"copy"`, `"other"`, 1)} {
 		if w := ask(h, "POST", "http://"+Name+"/restore", bad, "Content-Type", "multipart/form-data; boundary=x"); w.Code != http.StatusBadRequest || f.did != "" {
 			t.Errorf("restore with %q: %d, did %q", bad, w.Code, f.did)
+		}
+	}
+	for _, c := range []struct {
+		ill  bool
+		code int
+	}{{false, http.StatusOK}, {true, http.StatusServiceUnavailable}} {
+		f.ill = c.ill
+		if w := ask(h, "GET", "http://"+Name+"/healthz", ""); w.Code != c.code {
+			t.Errorf("ill %t: %d %s", c.ill, w.Code, w.Body)
 		}
 	}
 	f.err = Sorry("Not now.")

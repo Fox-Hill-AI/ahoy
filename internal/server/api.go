@@ -842,6 +842,13 @@ func (s *Server) deletePerson(w http.ResponseWriter, r *http.Request, _ store.De
 		fail(w, http.StatusConflict, "yourself", "You can’t remove yourself. Another captain can.")
 		return
 	}
+	s.bitByBit("delete a person's messages", func(tx *store.Tx) (more bool, err error) {
+		p, err := tx.Person(id)
+		if err != nil || p.HomeID != me.HomeID || above(me, p) {
+			return false, err // and below they hear why
+		}
+		return tx.EmptyPerson(id)
+	})
 	s.mine(w, r, me, "remove a person", func(tx *store.Tx, p store.Person) error {
 		if above(me, p) {
 			return errAbove
@@ -1357,16 +1364,20 @@ func (s *Server) ownerOnly(w http.ResponseWriter, me store.Person) bool {
 
 // deleteHome takes another family off the server, with everything they have here.
 func (s *Server) deleteHome(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	id := r.PathValue("id")
-	if !s.ownerOnly(w, me) {
+	s.mu.Lock()
+	allowed := s.ownerOnly(w, me)
+	s.mu.Unlock()
+	if !allowed {
 		return
 	}
 	if id == me.HomeID {
 		fail(w, http.StatusConflict, "yourself", "This is your own home.")
 		return
 	}
+	s.bitByBit("delete a family's messages", func(tx *store.Tx) (bool, error) { return tx.EmptyHome(id) })
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.save("remove a family", func(tx *store.Tx) error {
 		h, err := tx.Home(id)
 		if err != nil {

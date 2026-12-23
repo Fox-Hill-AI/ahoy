@@ -17,6 +17,7 @@ let p, stage, browser, mom, page, tablet, copy, log = '';
 
 const does = async (what, q = {}) => (await fetch(`${stage.does}/${what}?${new URLSearchParams(q)}`)).json();
 const until = async (what, f, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return; throw new Error('waited for ' + what); };
+const up = at => until('the box', () => fetch(at + '/state').then(r => r.ok, () => false));
 const title = (page, name, ms = 30000) => page.getByRole('heading', { level: 1, name }).waitFor({ timeout: ms });
 const listen = (page, who) => {
   page.on('pageerror', e => problems.push(`${who}: ${e.message}`));
@@ -24,7 +25,17 @@ const listen = (page, who) => {
 };
 const open = async (who, o = {}) => {
   const c = await browser.newContext({ ...phone, ...o });
-  await c.addInitScript(() => { const P = RTCPeerConnection; window.RTCPeerConnection = class extends P { constructor(c) { super(c); window.lastCall = this; } }; });
+  // Chromium's network service crashes when --host-resolver-rules sends a relay to another port. So calls get the port of the
+  // door right away. Phones in real life don't have such rules.
+  await c.addInitScript(door => {
+    const P = RTCPeerConnection;
+    window.RTCPeerConnection = class extends P {
+      constructor(c) {
+        super({ ...c, iceServers: c.iceServers.map(s => ({ ...s, urls: [s.urls].flat().map(u => u.replace(/^(turns:.+):443\b/, `$1:${door}`)) })) });
+        window.lastCall = this;
+      }
+    };
+  }, new URL(`tcp://${stage.door}`).port);
   c.on('page', x => listen(x, who));
   return c;
 };
@@ -37,7 +48,7 @@ before(async () => {
     p.stdout.on('data', hear); p.stderr.on('data', hear);
     p.on('exit', c => no(new Error(`no box (${c}): ${log}`)));
   });
-  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}, MAP ${stage.name} 127.0.0.1`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
   mom = await open('Mom', { acceptDownloads: true });
   // Mom's screen at Tailscale. We press yes for her.
   await mom.route(u => u.href === stage.allow || u.pathname.startsWith('/auth/'), async r => {
@@ -59,6 +70,7 @@ const tailscale = async () => { const [t] = await Promise.all([mom.waitForEvent(
 
 test('1. the phone rings, and the kid picks it up', async () => {
   page = await mom.newPage();
+  await up(stage.box);
   await page.goto(stage.box);
   await title(page, 'Your phone is ringing');
   assert.ok((await does('bell')).on);
@@ -92,8 +104,7 @@ test('3. Mom is the captain, adds a kid and gives the phone to them', async () =
   await page.getByRole('button', { name: 'Add a kid' }).click();
   await page.getByLabel('First name').fill('Mia');
   await press(page, 'Add to this home');
-  await title(page, 'Mia');
-  await page.goto(`https://${stage.name}/#helm`);
+  await title(page, 'Mia'); // the phone waits here too, not only on the first page
   await page.getByRole('heading', { name: 'A new home phone is here' }).waitFor();
   await press(page, 'Choose whose phone it is');
   await page.locator('dialog').getByRole('button', { name: /^Mia/ }).click();
@@ -164,6 +175,7 @@ test('6. the box breaks, and a new one goes on with the copy', async () => {
 
   const at = await does('new-box'), before = problems.length;
   const box = await mom.newPage();
+  await up(at);
   await box.goto(at);
   await title(box, 'Your phone is ringing'); // a new box doesn't know this phone
   await does('lift');

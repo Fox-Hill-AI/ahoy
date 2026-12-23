@@ -428,7 +428,13 @@ func TestTheFirstCaptainStays(t *testing.T) {
 		t.Error("the Helm shows the wrong order")
 	}
 	eve.do("PATCH", "/api/v1/people/"+d.ID, answer{"captain": false}, 403)
+	if err := v.db.Do(func(tx *store.Tx) error {
+		return tx.AddMessage(store.Message{ID: "m", PersonID: d.ID, From: protocol.Peer{Name: "Leo"}, Mime: "audio/wav", Seconds: 1, Created: time.Now()}, wav(1))
+	}); err != nil {
+		t.Fatal(err)
+	}
 	eve.do("DELETE", "/api/v1/people/"+d.ID, nil, 403)
+	dad.do("GET", "/api/v1/messages/m/sound", nil, 200) // it's still there
 	eve.do("DELETE", "/api/v1/devices/"+d.Devices[0].ID, nil, 403)
 	eve.do("POST", "/api/v1/invites", answer{"kind": "device", "person": d.ID}, 403)
 	n := v.browser()

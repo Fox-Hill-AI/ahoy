@@ -81,7 +81,7 @@ export async function addPhone(p) {
       h('ol.steps', h('li', 'On the new phone, open ', h('b', address().replace(/^https?:\/\//, ''))), h('li', 'Tap ', h('b', 'Show the numbers')), h('li', 'Type the six numbers it shows:')),
       h('form', { onsubmit: async e => { e.preventDefault(); const r = await busy(e.submitter, () => act(api('POST', 'pair/look', { code: code.value }))); if (r) sure(r); } }, code, h('button.btn.wide', { type: 'submit' }, 'Next')),
       apple(),
-      state.helm.server.box ? h('p.fine', 'A home phone on the Ahoy box? Plug it in and pick up the handset. It says six numbers, and a card shows up at the Helm.') : '');
+      state.helm.server.box ? h('p.fine', 'A home phone on the Ahoy box? Plug it in, and a card shows up at the Helm.') : '');
     code.focus();
   };
   const sure = r => {

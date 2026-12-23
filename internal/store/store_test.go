@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,6 +108,13 @@ func TestTidy(t *testing.T) {
 	today := time.Now().UTC().Format(time.DateOnly)
 	old, fresh := time.Now().Add(-31*24*time.Hour), time.Now().Add(-29*24*time.Hour)
 	must(t, db.Do(func(tx *Tx) error {
+		tidy := func() error {
+			more, err := tx.Tidy()
+			if more {
+				t.Error("there is more to do")
+			}
+			return err
+		}
 		return errors.Join(
 			tx.AddCall(Call{ID: "old", FromID: "p", Started: old, Why: "hung-up"}),
 			tx.AddCall(Call{ID: "fresh", FromID: "p", Started: fresh, Why: "hung-up"}),
@@ -115,7 +123,7 @@ func TestTidy(t *testing.T) {
 			tx.AddFriendTime("p", time.Now().UTC().AddDate(0, 0, -9).Format(time.DateOnly), time.Minute),
 			tx.AddFriendTime("p", today, time.Minute),
 			tx.AddFriendTime("p", today, 90*time.Second),
-			tx.Tidy(),
+			tidy(),
 		)
 	}))
 	must(t, db.Do(func(tx *Tx) error {
@@ -199,6 +207,41 @@ func TestShrink(t *testing.T) {
 		}
 		must(t, db.Check())
 		must(t, db.Shrink(t.Context()))
+	}
+}
+
+// TestManyMessages: what is deleted goes through the log first, and there may not be room for all of it at once.
+func TestManyMessages(t *testing.T) {
+	const many = 45
+	sound := make([]byte, 1_000_000)
+	for name, empty := range map[string]func(*Tx) (bool, error){
+		"a person": func(tx *Tx) (bool, error) { return tx.EmptyPerson("p") },
+		"a home":   func(tx *Tx) (bool, error) { return tx.EmptyHome("h") },
+		"old ones": (*Tx).Tidy,
+	} {
+		path := filepath.Join(t.TempDir(), "ahoy.db")
+		db := open(t, path)
+		must(t, db.Do(fill))
+		for i := range many {
+			must(t, db.Do(func(tx *Tx) error {
+				return tx.AddMessage(Message{ID: fmt.Sprint(i), PersonID: "p", Mime: "audio/wav", Created: time.Now().Add(-31 * 24 * time.Hour)}, sound)
+			}))
+		}
+		must(t, db.Shrink(t.Context())) // begins with an empty log
+		times := 0
+		for more := true; more; times++ {
+			must(t, db.Do(func(tx *Tx) (err error) { more, err = empty(tx); return err }))
+			if i, err := os.Stat(path + "-wal"); err != nil || i.Size() > 25_000_000 {
+				t.Errorf("%s: the log has %d bytes, %v", name, i.Size(), err)
+			}
+		}
+		must(t, db.Do(func(tx *Tx) error {
+			left, err := tx.Messages("p")
+			if len(left) > 1 || times != 5 {
+				t.Errorf("%s: %d messages are left after %d times", name, len(left), times)
+			}
+			return err
+		}))
 	}
 }
 

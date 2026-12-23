@@ -21,6 +21,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,6 +44,7 @@ var (
 )
 
 func main() {
+	runtime.LockOSThread() // Ahoy ends with the thread that has started it, and this one lasts as long as we do
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	out := io.Writer(os.Stderr)
@@ -65,20 +67,30 @@ func main() {
 		return
 	}
 	key, _ := base64.StdEncoding.DecodeString(updateKey)
-	programs := &update.Locker{Dir: ours, Home: data, Data: []string{"ahoy.db"}, Card: "/user/ahoy", Version: version, Key: key,
+	programs := &update.Locker{Dir: ours, Home: data, Data: update.Data, Card: "/user/ahoy", Version: version, Key: key,
 		Say: func(s string) { fmt.Fprintln(out, "keeper:", s) }}
 	k.next, k.good = programs.Next, programs.Good
 	k.start = func(path string) *exec.Cmd {
 		c := exec.Command(path, "box", "--data", data)
 		c.Dir = data
-		c.Env = append(os.Environ(), "HOME="+data, "USER=ahoy", "AHOY_KEEPER="+ours)
+		// The database may need as much room again while a newer version changes it, and /tmp is only memory here.
+		c.Env = append(os.Environ(), "HOME="+data, "USER=ahoy", "AHOY_KEEPER="+ours, "SQLITE_TMPDIR="+data)
 		c.SysProcAttr = &syscall.SysProcAttr{
 			Credential:  &syscall.Credential{Uid: user, Gid: user},
 			AmbientCaps: []uintptr{10}, // CAP_NET_BIND_SERVICE: the page is on port 80
 		}
-		return c
+		return alone(c)
 	}
 	k.run(ctx)
+}
+
+// alone makes sure that nothing of a program outlives it, and that it doesn't outlive us. In a space of its own it is the
+// first process there, and the kernel ends all others with it. Anything left behind would keep port 80, so that Ahoy could
+// never start again, and it could answer in the place of a program on trial.
+func alone(c *exec.Cmd) *exec.Cmd {
+	c.SysProcAttr.Cloneflags |= syscall.CLONE_NEWPID
+	c.SysProcAttr.Pdeathsig = syscall.SIGKILL
+	return c
 }
 
 // keeper starts a program again and again.
@@ -138,6 +150,7 @@ func (k *keeper) once(ctx context.Context, r update.Run) string {
 	c, last := k.start(r.Path), &tail{}
 	c.Stdout = io.MultiWriter(k.out, last)
 	c.Stderr = c.Stdout
+	c.WaitDelay = k.grace // whoever else has its output open can't make us wait
 	if err := c.Start(); err != nil {
 		fmt.Fprintln(k.out, "keeper:", err)
 		return err.Error()
@@ -198,7 +211,8 @@ func (k *keeper) watch(ctx context.Context, late chan<- struct{}) {
 	}
 }
 
-// answers says whether Ahoy's page is there.
+// answers says whether Ahoy is there, and well as far as it can tell. A version that doesn't know the question answers
+// that there is no such page, and that is fine too.
 func (k *keeper) answers(ctx context.Context) bool {
 	host, port, err := net.SplitHostPort(k.page)
 	if err != nil {
@@ -209,7 +223,7 @@ func (k *keeper) answers(ctx context.Context) bool {
 	}
 	ctx, stop := context.WithTimeout(ctx, k.look)
 	defer stop()
-	q, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/", nil)
+	q, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+net.JoinHostPort(host, port)+"/healthz", nil)
 	if err != nil {
 		return false
 	}

@@ -22,6 +22,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/internal/update"
 	"github.com/Fox-Hill-AI/ahoy/web"
 )
 
@@ -196,6 +197,21 @@ func stateOf(t bridge.Telephone) string {
 	return "quiet"
 }
 
+// Well says whether everything that should run does: the server and the telephones, not only this page. Without the
+// internet a box is well too, because that isn't ours to mend. Without a cable nobody can tell yet, so that counts only
+// after a while: the keeper would keep a new version that has shown nothing.
+func (b *box) Well() bool {
+	if _, _, err := b.owner(); err != nil {
+		return false
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !b.us.IsValid() && time.Since(b.began) > noCable)
+}
+
+// noCable leaves the keeper enough of its ten minutes for three good ones.
+const noCable = 6 * time.Minute
+
 func (b *box) Ring() {
 	b.mu.Lock()
 	br := b.bridge
@@ -349,6 +365,9 @@ func (b *box) Restore(ctx context.Context, password string, copied io.Reader) (e
 	if err := b.free(); err != nil {
 		return err
 	}
+	if update.Trying(b.keeper) { // if it fails, what we have now comes back, and that is no family
+		return gangway.Sorry("This box is trying out a new version of Ahoy. Come back in ten minutes.")
+	}
 	b.mu.Lock()
 	busy := b.filling
 	b.filling = true
@@ -468,6 +487,7 @@ type wrecked struct{}
 func (wrecked) State(*http.Request) gangway.State {
 	return gangway.State{Version: version, Phones: []gangway.Phone{}, Wrecked: true}
 }
+func (wrecked) Well() bool                                       { return false }
 func (wrecked) Ring()                                            {}
 func (wrecked) Look(context.Context) error                       { return errCard }
 func (wrecked) Install(string, string) error                     { return errCard }

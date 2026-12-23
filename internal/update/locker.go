@@ -21,17 +21,27 @@ const tries = 3
 // copy: SQLite makes it again.
 var beside = []string{"", "-wal", "-journal", "-shm"}
 
+// Data are Ahoy's files that go back together with the program. bridge.json has the keys of the home phones, and the
+// database knows which of them count. The passwords of the adapters and the sign-in at Tailscale have really changed when
+// they change, so those files stay.
+var Data = []string{"ahoy.db", "bridge.json"}
+
 // Locker is the keeper's side: it has the programs and says which one starts. Only one may use a folder at a time, and
 // Ahoy must not be running while Next works.
 type Locker struct {
 	Dir     string            // for the keeper alone
 	Home    string            // Ahoy's own folder
-	Data    []string          // files in it that go back together with the program, such as "ahoy.db"
+	Data    []string          // files in it that go back together with the program
 	Card    string            // the program on the card
 	Version string            // of the program on the card
 	Key     ed25519.PublicKey // of whoever makes releases; empty for none
 	Say     func(string)      // for the log; may be nil
+
+	again int // how often reading has failed, one time after the other
 }
+
+// patient is how often we try to read something again that is there, before we take it for lost.
+const patient = 5
 
 // Run is a program to start.
 type Run struct {
@@ -51,21 +61,30 @@ func (l *Locker) say(format string, a ...any) {
 func (l *Locker) Next() (Run, error) {
 	card := Run{Path: l.Card, Version: l.Version}
 	if err := os.MkdirAll(l.Dir, 0o755); err != nil {
+		if l.retry(err) {
+			return Run{}, err
+		}
 		l.say("no updates: %v", err)
 		return card, nil
 	}
 	s, err := recall(l.Dir)
 	if err != nil {
-		// The card's program doesn't open data that are too new for it, so it can't spoil them. We throw nothing away.
 		l.say("%v", err)
+		if l.retry(err) {
+			return Run{}, err
+		}
+		if s.Now = l.guess(); s.Now.Version != "" {
+			_ = remember(l.Dir, &s) // else we guess again next time
+		}
+	} else if err := mend(l.Dir, &s); err != nil {
+		l.say("only one of the notes is whole: %v", err)
 	}
 	unread := err != nil
 	if s.Trial && !s.Back && s.Tries >= tries {
-		if err := l.giveUp(&s, "it didn't keep running", true); err != nil {
+		if err := l.back(&s, "it didn't keep running", true); err != nil {
 			return Run{}, err
 		}
-	}
-	if s.Back {
+	} else if s.Back {
 		if err := l.putBack(&s); err != nil {
 			return Run{}, err
 		}
@@ -80,38 +99,44 @@ func (l *Locker) Next() (Run, error) {
 	if !s.Trial {
 		if err := l.take(&s); err != nil {
 			l.say("the update stays out: %v", err)
+			if errors.Is(err, errUnsure) && l.retry(err) {
+				return Run{}, err
+			}
 		}
 	}
 	for s.Now.Version != "" {
 		path, err := l.whole(s.Now)
 		switch {
+		case err != nil && l.retry(err):
+			return Run{}, fmt.Errorf("version %s can't be read: %w", s.Now.Version, err)
 		case err != nil && !s.Trial:
-			// Its data may be too new for the card's program, but then that one says so and leaves them alone.
 			l.say("version %s can't be read any more: %v", s.Now.Version, err)
+			// Its data may be too new for the card's program, but then that one says so and leaves them alone.
 			return card, nil
 		case err != nil:
-			if err := l.giveUp(&s, err.Error(), false); err != nil {
-				return Run{}, err
-			}
-			if err := l.putBack(&s); err != nil {
+			if err := l.back(&s, err.Error(), false); err != nil {
 				return Run{}, err
 			}
 			continue
 		case s.Trial:
 			s.Tries++
 			if err := remember(l.Dir, &s); err != nil { // without the count, a program that doesn't run would come back for ever
-				if err := l.giveUp(&s, err.Error(), false); err != nil {
-					return Run{}, err
-				}
-				if err := l.putBack(&s); err != nil {
+				if err := l.back(&s, err.Error(), false); err != nil {
 					return Run{}, err
 				}
 				continue
 			}
 		}
+		if !s.Trial && intact(path+".2", s.Now.SHA256) != nil && path == l.at(s.Now) {
+			if err := l.duplicate(path, path+".2", s.Now.SHA256); err != nil {
+				l.say("there is only one copy of version %s: %v", s.Now.Version, err)
+			}
+		}
+		l.again = 0
 		l.tidy(s)
 		return Run{Path: path, Version: s.Now.Version, Trial: s.Trial}, nil
 	}
+	l.again = 0
 	if !unread {
 		l.tidy(s)
 	}
@@ -127,16 +152,51 @@ func (l *Locker) Good() error {
 	if !s.Trial {
 		return errors.New("no program is on trial")
 	}
+	if _, err := l.whole(s.Now); err != nil { // the way back is still open
+		return fmt.Errorf("version %s can't be read: %w", s.Now.Version, err)
+	}
 	s = notes{Count: s.Count, Now: s.Now, Failed: s.Failed}
 	if err := remember(l.Dir, &s); err != nil {
 		return err
 	}
 	l.tidy(s)
-	// A second copy, because memory cards wear out, and from now on the way back is closed.
+	// A second copy, because memory cards wear out. When it fails, Next makes it at the next start.
 	if err := l.duplicate(l.at(s.Now), l.at(s.Now)+".2", s.Now.SHA256); err != nil {
 		l.say("there is only one copy of version %s: %v", s.Now.Version, err)
 	}
 	return nil
+}
+
+// retry says whether we should try to read something again: a card may only have a bad moment.
+func (l *Locker) retry(err error) bool {
+	if lost(err) || l.again >= patient {
+		return false
+	}
+	l.again++
+	return true
+}
+
+// errUnsure is for notes that may be there or not. Only reading them again tells.
+var errUnsure = errors.New("the notes can't be written")
+
+func lost(err error) bool { return errors.Is(err, ErrDamaged) || errors.Is(err, os.ErrNotExist) }
+
+// guess is for when all notes are lost. A program with two copies has run well here, and the family's data may be too new
+// for the card's one.
+func (l *Locker) guess() (now program) {
+	found, _ := os.ReadDir(l.Dir)
+	for _, f := range found {
+		v, isProgram := strings.CutPrefix(strings.TrimSuffix(f.Name(), ".2"), "ahoy-")
+		if !isProgram || !strings.HasSuffix(f.Name(), ".2") || !later(v, l.Version) || now.Version != "" && !later(v, now.Version) {
+			continue
+		}
+		p := program{Version: v}
+		var err error
+		if p.SHA256, err = sum(l.at(p)); err == nil && intact(l.at(p)+".2", p.SHA256) == nil {
+			now = p
+		}
+	}
+	return now
 }
 
 func (l *Locker) at(p program) string { return filepath.Join(l.Dir, "ahoy-"+p.Version) }
@@ -148,7 +208,10 @@ func (l *Locker) whole(p program) (string, error) {
 	if err == nil {
 		return path, nil
 	}
-	if err := intact(path+".2", p.SHA256); err != nil {
+	if second := intact(path+".2", p.SHA256); second != nil {
+		if lost(err) {
+			err = second
+		}
 		return "", err
 	}
 	l.say("version %s is damaged, its second copy isn't: %v", p.Version, err)
@@ -230,8 +293,16 @@ func (l *Locker) take(s *notes) error {
 	if err != nil {
 		return fmt.Errorf("the family's data can't be copied first: %w", err)
 	}
-	n := notes{Count: s.Count, Now: next, Before: s.Now, Trial: true, Copies: copies, Failed: s.Failed}
+	n := notes{Count: s.Count, Now: next, Trial: true, Copies: copies, Failed: s.Failed}
+	if s.Now.Version != next.Version {
+		n.Before = s.Now
+	}
 	if err := remember(l.Dir, &n); err != nil {
+		// If they are there all the same, the program would be on trial next time, with copies that are old by then.
+		s.Count = n.Count
+		if remember(l.Dir, s) != nil {
+			err = fmt.Errorf("%w: %w", errUnsure, err)
+		}
 		return err
 	}
 	*s = n
@@ -264,20 +335,23 @@ func (l *Locker) duplicate(from, to, sum string) error {
 	return l.pour(in, to, 0o755, sum, fileLimit)
 }
 
-func intact(path, sum string) error {
+func intact(path, want string) error {
+	got, err := sum(path)
+	if err == nil && got != want {
+		err = ErrDamaged
+	}
+	return err
+}
+
+func sum(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer f.Close() //nolint:errcheck // only read
 	hash := sha256.New()
-	if _, err := io.Copy(hash, f); err != nil {
-		return err
-	}
-	if hex.EncodeToString(hash.Sum(nil)) != sum {
-		return ErrDamaged
-	}
-	return nil
+	_, err = io.Copy(hash, f)
+	return hex.EncodeToString(hash.Sum(nil)), err
 }
 
 /* ---------- the family's data ---------- */
@@ -323,25 +397,37 @@ func (l *Locker) copyOne(home *os.Root, name string) (sum string, err error) {
 	return hex.EncodeToString(hash.Sum(nil)), own(to, i)
 }
 
+// back ends a trial that didn't go well.
+func (l *Locker) back(s *notes, why string, blame bool) error {
+	if err := l.giveUp(s, why, blame); err != nil {
+		return err
+	}
+	return l.putBack(s)
+}
+
 // giveUp decides to go back. From here on that is what happens, however often the power goes.
 func (l *Locker) giveUp(s *notes, why string, blame bool) error {
-	l.say("back from version %s to the one before: %s", s.Now.Version, why)
 	if s.Tries > 0 { // it has seen the family's data
 		for _, c := range s.Copies {
 			if c.SHA256 == "" {
 				continue
 			}
-			if err := intact(filepath.Join(l.before(), c.Name), c.SHA256); err != nil {
-				// Half of the old data and half of the new ones would be worse than the new ones. If they are too new for the
-				// older program, it says so and leaves them alone.
-				l.say("the family's data stay as they are, the copy is damaged: %v", err)
-				s.Copies = nil
-				break
+			err := intact(filepath.Join(l.before(), c.Name), c.SHA256)
+			if err == nil {
+				continue
 			}
+			if l.retry(err) {
+				return fmt.Errorf("the copy of the family's data can't be read: %w", err)
+			}
+			// Half of the old data and half of the new ones would be worse than the new ones.
+			l.say("the family's data stay as they are, the copy is damaged: %v", err)
+			s.Copies = nil
+			break
 		}
 	} else {
 		s.Copies = nil
 	}
+	l.say("back from version %s to the one before: %s", s.Now.Version, why)
 	s.Back = true
 	if blame && !slices.Contains(s.Failed, s.Now.Version) {
 		s.Failed = append(s.Failed, s.Now.Version)

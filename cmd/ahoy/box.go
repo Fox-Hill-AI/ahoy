@@ -55,7 +55,7 @@ func runBox(ctx context.Context, args []string) error {
 	}
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	var err error
-	b.dir, b.card, b.board, b.sound = *dir, *card, *board, *sound
+	b.dir, b.card, b.board, b.sound, b.keeper = *dir, *card, *board, *sound, os.Getenv("AHOY_KEEPER")
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
 	}
@@ -184,6 +184,7 @@ type given struct {
 	cable     string
 	emergency string
 	relayPort int
+	keeper    string                // the folder of whoever starts us and tries out new versions, see package update
 	tune      func(*outside.Config) // for tests
 	more      []line.Provider       // telephones besides those on adapters
 	loopback  bool                  // tests have no other network
@@ -417,8 +418,11 @@ func (b *box) watchPhones() {
 	}
 }
 
-// numbers is our own page's address. Hold b.mu.
+// numbers is our own page's address, or empty while there is no network. Hold b.mu.
 func (b *box) numbers() string {
+	if !b.us.IsValid() {
+		return ""
+	}
 	host := b.us.Addr().String()
 	if _, port, err := net.SplitHostPort(b.listen); err == nil && port != "80" {
 		host = net.JoinHostPort(host, port)

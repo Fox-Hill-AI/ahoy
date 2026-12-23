@@ -11,8 +11,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -276,4 +278,73 @@ func TestNothingToRun(t *testing.T) {
 	well = true
 	mu.Unlock()
 	soon(t, "a start", func() bool { return exists(up) })
+}
+
+// beating is a script that leaves a process behind, which adds to a file as long as it lives, and doesn't want to go.
+func beating(file string) string {
+	return `setsid sh -c "trap '' TERM HUP; while :; do echo >>` + file + `; sleep .02; done" &`
+}
+
+func still(file string) bool {
+	time.Sleep(100 * time.Millisecond) // one that is just ending may finish its line
+	n := size(file)
+	time.Sleep(300 * time.Millisecond)
+	return size(file) > n
+}
+
+// TestLeftBehind: what a program leaves behind neither keeps its place nor makes us wait.
+func TestLeftBehind(t *testing.T) {
+	for _, apart := range []bool{false, true} {
+		if apart && os.Getuid() != 0 {
+			t.Skip("only root can give a program a space of its own")
+		}
+		dir := t.TempDir()
+		k := &keeper{out: io.Discard, page: address(t), quick: time.Minute, wait: time.Millisecond, most: time.Millisecond, grace: 200 * time.Millisecond}
+		k.next = func() (update.Run, error) { return update.Run{Version: "0.1.0"}, nil }
+		k.start = func(string) *exec.Cmd {
+			c := exec.Command("/bin/sh", "-c", `if [ -e `+dir+`/one ]; then touch `+dir+`/two; exec sleep 60; fi; touch `+dir+`/one
+`+beating(dir+"/beat")+` while [ ! -s `+dir+`/beat ]; do sleep .01; done; exit 1`)
+			if c.SysProcAttr = (&syscall.SysProcAttr{}); apart {
+				return alone(c)
+			}
+			c.SysProcAttr.Setpgid = true
+			t.Cleanup(func() { _ = exec.Command("pkill", "-KILL", "-f", dir).Run() }) // nobody else would
+			return c
+		}
+		k.live(t)
+		soon(t, "the next start", func() bool { return exists(dir + "/two") })
+		if still(dir+"/beat") == apart {
+			t.Fatal("the process that was left behind, in a space of its own:", apart)
+		}
+	}
+}
+
+// TestEndsWithUs: when the keeper itself ends in the middle, the next one finds the place free.
+func TestEndsWithUs(t *testing.T) {
+	if beat := os.Getenv("AHOY_TEST_BEAT"); beat != "" {
+		runtime.LockOSThread()
+		k := &keeper{out: io.Discard, grace: time.Second}
+		k.start = func(string) *exec.Cmd {
+			c := exec.Command("/bin/sh", "-c", beating(beat)+" exec sleep 60")
+			c.SysProcAttr = &syscall.SysProcAttr{}
+			return alone(c)
+		}
+		k.once(t.Context(), update.Run{})
+		return
+	}
+	if os.Getuid() != 0 {
+		t.Skip("only root can give a program a space of its own")
+	}
+	beat := filepath.Join(t.TempDir(), "beat")
+	c := exec.Command(os.Args[0], "-test.run", "^TestEndsWithUs$")
+	c.Env = append(os.Environ(), "AHOY_TEST_BEAT="+beat)
+	if err := c.Start(); err != nil {
+		t.Fatal(err)
+	}
+	soon(t, "the start", func() bool { return size(beat) > 0 })
+	_ = c.Process.Kill()
+	_ = c.Wait()
+	if still(beat) {
+		t.Fatal("it goes on without us")
+	}
 }
