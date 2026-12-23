@@ -27,6 +27,7 @@ type Cable struct {
 	SIP       netip.AddrPort // where the Box is
 	Store     *Store
 	Phone     Phone
+	Online    func(mac string) bool // Box.Online
 	Log       *slog.Logger
 	// Trouble is told when another network is on the cable, and called with "" when that is over. It may be nil.
 	Trouble func(why string)
@@ -65,6 +66,13 @@ func (c *Cable) Serve(ctx context.Context) error {
 	}
 }
 
+// Settings gives the adapters their settings. For an adapter on the home network it can also go in front of another web
+// server at our address, with Before. Then Serve isn't needed.
+func (c *Cable) Settings() *Settings {
+	return &Settings{Store: c.Store, SIP: c.SIP, Host: c.Net.Addr().String(), From: c.Net.Masked(), Shared: c.Interface == "",
+		Phone: c.Phone, Online: c.Online, Log: c.Log}
+}
+
 // errGone is in every error that only means "not now".
 var errGone = errors.New("the network port has gone")
 
@@ -75,8 +83,7 @@ func (c *Cable) serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 	web := &http.Server{
-		Handler: &Settings{Store: c.Store, SIP: c.SIP, Host: us, From: c.Net.Masked(), Shared: c.Interface == "",
-			Phone: c.Phone, Log: log},
+		Handler:     c.Settings(),
 		TLSConfig:   &tls.Config{Certificates: []tls.Certificate{cert}},
 		ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 10 * time.Second,
 		MaxHeaderBytes: 8 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug),

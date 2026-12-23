@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -136,6 +137,14 @@ func (s *Store) save() error {
 	}
 	return err
 }
+
+func (s *Store) has(mac string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.ContainsFunc(s.list, func(a *Adapter) bool { return a.MAC == mac })
+}
+
+func (s *Store) empty() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.list) == 0 }
 
 func (s *Store) port(user string) *Port {
 	s.mu.Lock()

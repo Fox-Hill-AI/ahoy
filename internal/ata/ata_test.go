@@ -24,6 +24,9 @@ type rig struct {
 	found chan line.Line
 	stop  func()
 	quiet time.Duration
+
+	settings string // where adapters that ask around find their settings
+	hail     netip.AddrPort
 }
 
 func freePort(t *testing.T) uint16 {
@@ -46,7 +49,10 @@ func setup(t *testing.T) *rig {
 
 func (r *rig) start() {
 	r.found = make(chan line.Line, 9)
-	r.box = New(Config{Listen: r.addr, Store: r.store, Check: 50 * time.Millisecond, MediaLow: 20000, MediaHigh: 40000})
+	r.box = New(Config{Listen: r.addr, Store: r.store, Check: 50 * time.Millisecond, MediaLow: 20000, MediaHigh: 40000, Settings: r.settings})
+	if r.hail.IsValid() {
+		r.box.hail = r.hail
+	}
 	if r.quiet != 0 {
 		r.box.silence = r.quiet
 	}
