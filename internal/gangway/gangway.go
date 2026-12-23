@@ -67,6 +67,7 @@ type Phone struct {
 // Box does what the page asks for.
 type Box interface {
 	State(r *http.Request) State
+	Well() bool                                        // everything that should run does
 	Ring()                                             // all new telephones
 	Look(ctx context.Context) error                    // for adapters
 	Install(adapter, password string) error            // starts to set one up
@@ -118,6 +119,15 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(b.State(r))
+	})
+	// Whoever looks after the box asks this, above all when a new version is on trial: see deploy/card/keeper.
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !b.Well() {
+			http.Error(w, "not well", http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = io.WriteString(w, "ok\n")
 	})
 	answer := func(w http.ResponseWriter, err error) {
 		w.Header().Set("Content-Type", "application/json")

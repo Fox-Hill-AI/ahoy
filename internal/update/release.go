@@ -15,6 +15,7 @@
 package update
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
@@ -43,7 +44,7 @@ const (
 var (
 	ErrOff      = errors.New("this Ahoy has no place to get updates from")
 	ErrNotOurs  = errors.New("the update isn't signed by the makers of Ahoy")
-	ErrDamaged  = errors.New("the update arrived damaged")
+	ErrDamaged  = errors.New("a file is damaged")
 	ErrNoSpace  = errors.New("there isn't enough room on the memory card")
 	ErrOutdated = errors.New("this version is already here")
 	ErrTooSoon  = errors.New("the last update is only a few minutes old")
@@ -158,15 +159,19 @@ const NotesName = "state.json"
 
 var noteFiles = []string{NotesName, "state.2.json"}
 
-// recall reads the newer of two notes that are whole. The error says that there are some, but none can be read.
+// recall reads the newer of two notes that are whole. The error says that there are some, but none can be read: it is
+// ErrDamaged, unless reading itself has failed.
 func recall(dir string) (s notes, err error) {
-	some, ok := false, false
+	some, ok, bad := false, false, ErrDamaged
 	for _, name := range noteFiles {
 		b, err := os.ReadFile(filepath.Join(dir, name))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		some = true
+		if err != nil {
+			bad = err
+		}
 		var n notes
 		body, sum, _ := strings.Cut(string(b), "\n")
 		if err != nil || strings.TrimSpace(sum) != hexed([]byte(body)) || json.Unmarshal([]byte(body), &n) != nil {
@@ -177,23 +182,23 @@ func recall(dir string) (s notes, err error) {
 		}
 	}
 	if some && !ok {
-		return notes{}, errors.New("the notes about updates can't be read")
+		return notes{}, fmt.Errorf("the notes about updates can't be read: %w", bad)
 	}
 	return s, nil
 }
 
 // remember writes them twice, one after the other, so that one is whole at any moment. One is enough: recall takes the
-// newer one. So an error means that everything is as before.
+// newer one. After an error they may be there all the same, if only the folder couldn't be flushed. So the count goes on,
+// and whatever is written next is newer.
 func remember(dir string, s *notes) error {
 	s.Count++
-	b, err := json.Marshal(s)
+	b, err := s.bytes()
 	if err != nil {
 		return err
 	}
-	b = fmt.Appendf(b, "\n%s\n", hexed(b))
 	written := false
 	for _, name := range noteFiles {
-		if e := whole(filepath.Join(dir, name), 0o644, func(w io.Writer) error { _, err := w.Write(b); return err }); e == nil {
+		if e := write(filepath.Join(dir, name), b); e == nil {
 			written = true
 		} else {
 			err = e
@@ -202,8 +207,31 @@ func remember(dir string, s *notes) error {
 	if written {
 		return nil
 	}
-	s.Count--
 	return err
+}
+
+// mend writes the notes again where one of the two is damaged or from before, so that the other one isn't the last.
+func mend(dir string, s *notes) error {
+	b, err := s.bytes()
+	if err != nil || s.Count == 0 {
+		return err
+	}
+	for _, name := range noteFiles {
+		at := filepath.Join(dir, name)
+		if was, _ := os.ReadFile(at); !bytes.Equal(was, b) {
+			err = errors.Join(err, write(at, b))
+		}
+	}
+	return err
+}
+
+func (s *notes) bytes() ([]byte, error) {
+	b, err := json.Marshal(s)
+	return fmt.Appendf(b, "\n%s\n", hexed(b)), err
+}
+
+func write(to string, b []byte) error {
+	return whole(to, 0o644, func(w io.Writer) error { _, err := w.Write(b); return err })
 }
 
 /* ---------- files ---------- */

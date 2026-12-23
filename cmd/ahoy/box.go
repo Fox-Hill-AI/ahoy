@@ -54,7 +54,7 @@ func runBox(ctx context.Context, args []string) error {
 	}
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	var err error
-	b.dir = *dir
+	b.dir, b.keeper = *dir, os.Getenv("AHOY_KEEPER")
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
 	}
@@ -177,6 +177,7 @@ type given struct {
 	cable     string
 	emergency string
 	relayPort int
+	keeper    string                // the folder of whoever starts us and tries out new versions, see package update
 	tune      func(*outside.Config) // for tests
 	more      []line.Provider       // telephones besides those on adapters
 	loopback  bool                  // tests have no other network

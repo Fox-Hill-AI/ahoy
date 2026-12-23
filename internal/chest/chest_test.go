@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -174,6 +175,25 @@ func TestAPowerCutInTheMiddle(t *testing.T) {
 		if got := all(t, dir); !done || family(t, dir) != "rivers" || got["box.json"] != "new" || got["outside/account"] != "new" || got["bridge.json"] != "new" {
 			t.Errorf("after %s: %t, %q, %v", gone, done, family(t, dir), got)
 		}
+	}
+}
+
+// A newer version may have unpacked it, and didn't keep running here. Its data are of no use to us, and ours stay.
+func TestACopyThatIsTooNewByNow(t *testing.T) {
+	old, db := home(t, "rivers")
+	b := pack(t, old, db)
+	dir, fresh := home(t, "harbors")
+	must(t, unpack(t, dir, b, password))
+	must(t, fresh.Close())
+	later, err := sql.Open("sqlite", filepath.Join(dir, unpacked, data))
+	must(t, err)
+	_, err = later.Exec("PRAGMA user_version = 999")
+	must(t, errors.Join(err, later.Close()))
+	if done, err := Settle(dir); done || err != nil || family(t, dir) != "harbors" {
+		t.Errorf("%t, %v, the family is %q", done, err, family(t, dir))
+	}
+	if _, err := os.Stat(filepath.Join(dir, unpacked)); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("it's still there")
 	}
 }
 

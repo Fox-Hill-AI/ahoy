@@ -73,6 +73,10 @@ test('the address', async () => {
   await shows({ ...w, step: 'naming', name }, 'Your address is on its way', name);
   await shows({ ...w, step: 'naming', name, since: 1000, why: 'no such host' }, 'Your address is on its way', /longer than usual/);
   await shows({ ...w, step: 'ready', name, link }, 'Ready for its captain');
+  await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
+  await shows({ ...w, step: 'ready', name, link }, 'Go on where the old box stopped');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await shows({ ...w, step: 'ready', name, link }, 'Ready for its captain');
   assert.equal(await page.getByRole('link', { name: 'Open it on this phone' }).getAttribute('href'), link);
   assert.ok(await page.locator('svg.qr').isVisible());
 });

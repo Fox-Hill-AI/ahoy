@@ -295,6 +295,18 @@ func (r *reader) Read(b []byte) (int, error) {
 	return n, err
 }
 
+// newer is true when only a newer Ahoy can read the family's data in there.
+func newer(name string) bool {
+	if _, err := os.Stat(name); err != nil {
+		return false
+	}
+	db, err := store.Open(name)
+	if err == nil {
+		err = db.Close()
+	}
+	return errors.Is(err, store.ErrNewer)
+}
+
 // look makes sure that the family's data can be read, and brings them up to date. It leaves a note for the captains: what
 // they have changed since the copy was made is gone.
 func look(name string, made time.Time) error {
@@ -329,6 +341,9 @@ func Settle(dir string) (bool, error) {
 	clean(dir)
 	_ = os.RemoveAll(filepath.Join(dir, unpacking))
 	from := filepath.Join(dir, unpacked)
+	if newer(filepath.Join(from, data)) { // from another version of Ahoy that ran only for a while
+		return false, os.RemoveAll(from)
+	}
 	all, err := os.ReadDir(from)
 	if errors.Is(err, fs.ErrNotExist) {
 		return false, nil

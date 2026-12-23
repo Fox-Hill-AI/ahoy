@@ -23,7 +23,7 @@ type Shop struct {
 	Key     ed25519.PublicKey // of whoever makes releases; empty for none
 	Version string            // of the program that is running, such as "0.2.0"
 	Home    string            // Ahoy's own folder
-	Data    []string          // files in it that go back together with the program, such as "ahoy.db"
+	Data    []string          // files in it that go back together with the program
 	Notes   string            // the keeper's folder; empty where no keeper starts us
 	Client  *http.Client      // may be nil
 	Stall   time.Duration     // how long nothing may arrive; 0 for a minute
@@ -60,6 +60,16 @@ func (s *Shop) Newer(ctx context.Context) (*Release, error) {
 
 // Failed lists the versions that were tried here and given up.
 func (s *Shop) Failed() []string { n, _ := recall(s.Notes); return n.Failed }
+
+// Trying says whether the program that is running is on trial. If it fails, whatever the family does meanwhile is undone.
+// notes is the keeper's folder, and empty where no keeper starts us.
+func Trying(notes string) bool {
+	if notes == "" {
+		return false
+	}
+	n, _ := recall(notes)
+	return n.Trial
+}
 
 // Waiting is a version that has been fetched and runs from the next start on. Empty if there is none.
 func (s *Shop) Waiting() string {
@@ -158,7 +168,7 @@ func (s *Shop) Fetch(ctx context.Context, r *Release, progress func(done, all in
 	if !later(r.Version, s.Version) || later(s.Waiting(), r.Version) {
 		return ErrOutdated
 	}
-	if n, _ := recall(s.Notes); n.Trial {
+	if Trying(s.Notes) {
 		return ErrTooSoon // the copy of the data that goes with the good version must stay
 	}
 	f, err := r.file()

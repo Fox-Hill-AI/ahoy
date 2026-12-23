@@ -3,7 +3,7 @@ import { act, api, state } from './link.js';
 import { ask, busy, clock, dateNow, day, field, flag, flagPicker, freeFlag, h, icon, minutesNow, names, pick, sheet, spell, toast, toggle, until, weekdayNow } from './ui.js';
 import { MINUTES, always, bar, captains, card, chooser, closed, disc, find, frame, go, goodbye, isMe, kids, legend, long, notYet, redraw, sentence, talking } from './helm-parts.js';
 import { addPhone, device, invite } from './helm-links.js';
-import { asks, live } from './helm-cards.js';
+import { asks, homePhones, live } from './helm-cards.js';
 import { lookForm } from './looks.js';
 import { strip } from './phone.js';
 
@@ -87,12 +87,12 @@ const hoursSeen = id => `hours ${id}`;
 // steps are what is left to do before a kid's first call, and who does it.
 export function steps(p) {
   if (p.grown || store.get(`done ${p.id}`)) return [];
-  const homePhones = p.devices.length > 0 && p.devices.every(d => d.kind === 'bridge'), others = p.crew.some(c => !c.family && !captains().some(q => q.name === c.name));
+  const noScreen = p.devices.length > 0 && p.devices.every(d => d.kind === 'bridge'), others = p.crew.some(c => !c.family && !captains().some(q => q.name === c.name));
   const list = [
     ['Together', 'Go through the hours', 'When may friends call? Talk it over, then set it.', !!store.get(hoursSeen(p.id)), () => go(`helm/p/${p.id}/hours`), 'clock'],
     ['Parent', 'Add the first friend or grandparent', 'You send a link. They say yes.', others || state.helm.invites.some(i => i.for === p.id && i.kind !== 'device'), () => addToCrew(p), 'user-plus'],
     ['Together', 'Set up a phone', 'An old phone, a tablet, or a home phone on the Ahoy box.', p.devices.length > 0, () => addPhone(p), 'phone'],
-    ['Kid', 'Pick a flag', homePhones ? 'A home phone has no screen, so pick it here.' : `The first thing on ${p.name}’s phone. It fills a friend’s screen.`, !!p.chose, () => editPerson(p), 'flag'],
+    ['Kid', 'Pick a flag', noScreen ? 'A home phone has no screen, so pick it here.' : `The first thing on ${p.name}’s phone. It fills a friend’s screen.`, !!p.chose, () => editPerson(p), 'flag'],
     ['Together', 'Make the first call', `${p.name} calls you from the next room. Pick up on “My phone”.`, state.helm.log.some(e => e.person === p.id && e.seconds > 0), () => toast(`Take ${p.name}’s phone, pick your flag and press Call`), 'phone-call'],
   ].map(([who, title, sub, done, on, i]) => ({ who, title, sub, done, on, icon: i }));
   if (list.every(s => s.done) || list.at(-1).done) return [];
@@ -117,6 +117,7 @@ export function person(id) {
     asks([p]),
     h('section.card', h('div.item', flag(p.flag), h('span', h('b', p.grown && !p.crew.length ? 'Nobody in the crew yet' : sentence(p)), h('small', phoneLine(p))), !p.above && h('button.round', { 'aria-label': 'Change name and flag', onclick: () => editPerson(p) }, icon('pencil-simple'))),
       mine && p.now.rest && h('p', `${p.name} asked for quiet until ${until(p.now.rest)}. Any-time people still get through.`)),
+    mine && !p.devices.length && homePhones(),
     stepList(p),
     crewCard(p),
     mine && hoursCard(p),

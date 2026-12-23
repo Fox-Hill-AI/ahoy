@@ -31,6 +31,8 @@ var second string
 
 // migrations brings an older file up to date. The number of the last one that
 // ran is kept in the file's user_version. Never change one that was released.
+// None may write the table messages anew: it can be most of a small box's
+// memory card. A new column with a default value is fine, and so is a new table.
 var migrations = []string{schema, second}
 
 // ErrNotFound means there is no such thing, or that it is not yours to see.

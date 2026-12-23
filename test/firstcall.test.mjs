@@ -17,6 +17,7 @@ let p, stage, browser, mom, page, tablet, copy, log = '';
 
 const does = async (what, q = {}) => (await fetch(`${stage.does}/${what}?${new URLSearchParams(q)}`)).json();
 const until = async (what, f, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return; throw new Error('waited for ' + what); };
+const up = at => until('the box', () => fetch(at + '/state').then(r => r.ok, () => false));
 const title = (page, name, ms = 30000) => page.getByRole('heading', { level: 1, name }).waitFor({ timeout: ms });
 const listen = (page, who) => {
   page.on('pageerror', e => problems.push(`${who}: ${e.message}`));
@@ -59,6 +60,7 @@ const tailscale = async () => { const [t] = await Promise.all([mom.waitForEvent(
 
 test('1. the phone rings, and the kid picks it up', async () => {
   page = await mom.newPage();
+  await up(stage.box);
   await page.goto(stage.box);
   await title(page, 'Your phone is ringing');
   assert.ok((await does('bell')).on);
@@ -92,8 +94,7 @@ test('3. Mom is the captain, adds a kid and gives the phone to them', async () =
   await page.getByRole('button', { name: 'Add a kid' }).click();
   await page.getByLabel('First name').fill('Mia');
   await press(page, 'Add to this home');
-  await title(page, 'Mia');
-  await page.goto(`https://${stage.name}/#helm`);
+  await title(page, 'Mia'); // the phone waits here too, not only on the first page
   await page.getByRole('heading', { name: 'A new home phone is here' }).waitFor();
   await press(page, 'Choose whose phone it is');
   await page.locator('dialog').getByRole('button', { name: /^Mia/ }).click();
@@ -164,6 +165,7 @@ test('6. the box breaks, and a new one goes on with the copy', async () => {
 
   const at = await does('new-box'), before = problems.length;
   const box = await mom.newPage();
+  await up(at);
   await box.goto(at);
   await title(box, 'Your phone is ringing'); // a new box doesn't know this phone
   await does('lift');

@@ -103,11 +103,11 @@ func read1(path string) string {
 }
 
 func (h *home) locker() *Locker {
-	return &Locker{Dir: h.dir, Home: h.home, Data: []string{"ahoy.db"}, Card: "/user/ahoy", Version: h.card, Key: h.m.pub, Say: func(s string) { h.Log(s) }}
+	return &Locker{Dir: h.dir, Home: h.home, Data: Data, Card: "/user/ahoy", Version: h.card, Key: h.m.pub, Say: func(s string) { h.Log(s) }}
 }
 
 func (h *home) shop(version string) *Shop {
-	return &Shop{List: h.m.URL + "/get/list.json", Key: h.m.pub, Version: version, Home: h.home, Data: []string{"ahoy.db"}, Notes: h.dir}
+	return &Shop{List: h.m.URL + "/get/list.json", Key: h.m.pub, Version: version, Home: h.home, Data: Data, Notes: h.dir}
 }
 
 // start plugs the box in and says which version runs, with "?" while it is on trial.
@@ -255,21 +255,33 @@ func TestDataGoBack(t *testing.T) {
 		if wal {
 			h.put("ahoy.db-wal", "and what happened last")
 		}
+		h.put("bridge.json", "the key of the phone in the hall")
 		h.m.release("0.2.0", "two")
 		h.must(h.fetch("0.1.0"))
+		if Trying(h.dir) || Trying("") {
+			t.Fatal("too early")
+		}
 		for range tries {
 			h.runs("0.2.0?")
 			h.put("ahoy.db", "something the old program can't read")
 			h.put("ahoy.db-wal", "more of it")
 			h.put("ahoy.db-shm", "more of it")
 			h.put("ahoy.db-journal", "more of it")
+			h.put("bridge.json", "{}")
 			h.put("box.json", "ours to keep")
+			if !Trying(h.dir) {
+				t.Fatal("it doesn't say so")
+			}
 		}
 		h.runs("0.1.0")
+		if Trying(h.dir) {
+			t.Fatal("still")
+		}
+		h.want(h.words("bridge.json"), "the key of the phone in the hall")
 		h.want(h.words("ahoy.db"), "the family")
-		want := "ahoy.db box.json"
+		want := "ahoy.db box.json bridge.json"
 		if wal {
-			want = "ahoy.db ahoy.db-wal box.json"
+			want = "ahoy.db ahoy.db-wal box.json bridge.json"
 			h.want(h.words("ahoy.db-wal"), "and what happened last")
 		}
 		h.want(names(h.home), want)
@@ -353,6 +365,78 @@ func TestDamagedCopy(t *testing.T) {
 	}
 }
 
+// TestSameAgain: a version that has gone bad here comes again, and doesn't run. What to go back to is the card's program,
+// not itself.
+func TestSameAgain(t *testing.T) {
+	h := newHome(t)
+	h.updated("0.1.0", "0.2.0")
+	for _, f := range []string{"ahoy-0.2.0", "ahoy-0.2.0.2"} {
+		h.must(os.WriteFile(filepath.Join(h.dir, f), []byte("rot"), 0o755))
+	}
+	h.runs("0.1.0")
+	h.must(h.fetch("0.1.0"))
+	h.runs("0.2.0?", "0.2.0?", "0.2.0?", "0.1.0", "0.1.0")
+}
+
+// TestNotGood: the file has gone bad while the program was running, so the older one is the safe one.
+func TestNotGood(t *testing.T) {
+	h := newHome(t)
+	h.m.release("0.2.0", "two")
+	h.must(h.fetch("0.1.0"))
+	h.runs("0.2.0?")
+	h.put("ahoy.db", "new")
+	h.must(os.WriteFile(filepath.Join(h.dir, "ahoy-0.2.0"), []byte("rot"), 0o755))
+	if h.locker().Good() == nil {
+		t.Fatal("a program that can't start any more stays")
+	}
+	h.runs("0.1.0", "0.1.0")
+	h.want(h.words("ahoy.db"), "the family")
+	h.want(strings.Join(h.shop("0.1.0").Failed(), " "), "") // it may come again
+}
+
+// TestMend: one bad spot after the other doesn't add up.
+func TestMend(t *testing.T) {
+	h := newHome(t)
+	h.updated("0.1.0", "0.2.0")
+	for range 2 {
+		for _, f := range []string{NotesName, "state.2.json", "ahoy-0.2.0", "ahoy-0.2.0.2"} {
+			was := read1(filepath.Join(h.dir, f))
+			for _, spoil := range []func(string) error{func(f string) error { return os.WriteFile(f, []byte("rot"), 0o755) }, os.Remove} {
+				h.must(spoil(filepath.Join(h.dir, f)))
+				h.runs("0.2.0")
+				h.want(read1(filepath.Join(h.dir, f)), was)
+			}
+		}
+	}
+}
+
+// TestBadMoment: something is there but can't be read. That may pass, so nothing is decided too soon.
+func TestBadMoment(t *testing.T) {
+	h := newHome(t)
+	h.updated("0.1.0", "0.2.0")
+	h.m.release("0.3.0", "three")
+	h.must(h.fetch("0.2.0"))
+	h.runs("0.3.0?", "0.3.0?", "0.3.0?")
+	h.put("ahoy.db", "new")
+	for _, f := range []string{filepath.Join(h.dir, "before", "ahoy.db"), filepath.Join(h.dir, NotesName)} {
+		h.must(errors.Join(os.Rename(f, f+".x"), os.Mkdir(f, 0o700)))
+		if strings.HasSuffix(f, NotesName) {
+			h.must(errors.Join(os.Rename(filepath.Join(h.dir, "state.2.json"), filepath.Join(h.dir, "x")), os.Mkdir(filepath.Join(h.dir, "state.2.json"), 0o700)))
+		}
+		l := h.locker()
+		for range patient {
+			if r, err := l.Next(); err == nil {
+				t.Fatal(r)
+			}
+		}
+		h.want(h.words("ahoy.db"), "new")
+		h.must(errors.Join(os.Remove(f), os.Rename(f+".x", f)))
+	}
+	h.must(errors.Join(os.Remove(filepath.Join(h.dir, "state.2.json")), os.Rename(filepath.Join(h.dir, "x"), filepath.Join(h.dir, "state.2.json"))))
+	h.runs("0.2.0")
+	h.want(h.words("ahoy.db"), "the family")
+}
+
 func TestGoodKeepsTheData(t *testing.T) {
 	h := newHome(t)
 	h.updated("0.1.0", "0.2.0")
@@ -400,12 +484,20 @@ func TestNotes(t *testing.T) {
 		h := newHome(t)
 		h.updated("0.1.0", "0.2.0")
 		h.must(errors.Join(spoil["half"](filepath.Join(h.dir, first)), spoil["zero"](filepath.Join(h.dir, second))))
-		h.runs("0.1.0", "0.1.0")
-		h.want(h.kept(), "ahoy-0.2.0 ahoy-0.2.0.2 state.2.json state.json") // nothing is thrown away
+		h.runs("0.2.0") // it has two copies, so it has run well here
+		if _, err := recall(h.dir); err != nil {
+			t.Error("the notes stay lost:", err)
+		}
+		h.runs("0.2.0")
+		h.want(h.kept(), "ahoy-0.2.0 ahoy-0.2.0.2 state.2.json state.json")
+	})
+	t.Run("both, on trial", func(t *testing.T) { // nobody knows if it's any good
+		h := newHome(t)
+		h.m.release("0.2.0", "two")
 		h.must(h.fetch("0.1.0"))
 		h.runs("0.2.0?")
-		h.must(h.locker().Good())
-		h.runs("0.2.0")
+		h.must(errors.Join(spoil["half"](filepath.Join(h.dir, first)), spoil["zero"](filepath.Join(h.dir, second))))
+		h.runs("0.1.0", "0.1.0")
 	})
 }
 
