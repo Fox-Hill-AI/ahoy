@@ -31,6 +31,9 @@ cd test && npm install && npx playwright install chromium
 AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
 ```
 
+`test/firstcall.test.mjs` is the one that parents depend on: a new box, from the first ring of the home phone to calls in both
+directions and a move to another box. Change it together with [the guide for parents](docs/parents.md).
+
 `test/all.sh` runs everything in one go. Please run it before you send a change. GitHub runs the tests by itself only while the
 repository is public, because that is free there.
 

@@ -5,7 +5,7 @@ flowchart LR
   A["A kid's phone<br>(browser)"] <-- "sound, encrypted all the way" --> B["A friend's phone<br>(browser)"]
   A -- "who, when, ringing" --> S["Ahoy server"]
   B -- "who, when, ringing" --> S
-  O["Old phone"] --- G["Ahoy Bridge"]
+  O["Home phone"] --- G["Phone adapter<br>and the box"]
   G -- "who, when, ringing" --> S
   G <-- "sound" --> A
   S <-- "SIP" --> P["Another phone system"]
@@ -57,11 +57,24 @@ numbers that a captain types, or with a link that works once. A captain can remo
 - The home that set up the server owns it. Only its captains can connect lines and remove other families. They can't look into
   another family's Helm.
 
-## Old phones
+## Home phones
 
-The [Ahoy Bridge](../deploy/bridge/README.md) runs `ahoy bridge`, the same program in another role. To the server it is a phone like
-any other. It speaks where an app would show words, and plays the tones an old phone expects. The adapter between box and
-telephone speaks SIP on a cable of its own, so nothing on your home network can reach it.
+A home phone plugs into an adapter that you can buy, and the adapter plugs into the router, or into a network port of its own on the box.
+The program tells the adapter what to do, and to the server the telephone is a phone like any other. It speaks where an app
+would show words, and plays the tones a home phone expects. The telephone itself can't encrypt anything, so its calls are
+unlocked in the box and travel from there to the adapter as they are, on your home network or on the cable.
+
+`ahoy bridge` is the same thing without a server: a box for a home phone that joins somebody else's Ahoy.
+
+## The box
+
+`ahoy box` is the server, the home phone and a setup page in one, for a family that wants its own.
+
+- **The setup page** is at `http://ahoy.local`, only on the home network, and open to everybody there. So it never shows names or
+  calls, and what could hurt needs more: a captain who lost every phone has to sign in to the family's Tailscale account again.
+- **The address** comes from Tailscale's Funnel, which is built in. Phones outside reach the box through it. Tailscale passes on what
+  it can't read: the certificate and its key are on the box.
+- **A copy of everything** can be saved in the Helm and is always locked with a password. A box brings one back only while it has no family.
 
 ## The parts
 
@@ -75,6 +88,7 @@ telephone speaks SIP on a cable of its own, so nothing on your home network can 
 | `internal/relay` | STUN and TURN, on UDP and inside https |
 | `internal/sipua`, `internal/sipline` | SIP, and lines to other phone systems |
 | `internal/bridge`, `internal/media`, `line` | the client without a screen, and its sound |
-| `internal/ata`, `internal/light`, `deploy/bridge` | the box: the phone adapter, its light, its installation |
+| `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
+| `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |
