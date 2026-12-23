@@ -59,7 +59,8 @@ start() {
   local p=$!; echo "$p" >"$RUN/asterisk.pid"
   local i
   for i in $(seq 1 150); do   # 15 s
-    alive || { echo "asterisk died during start:" >&2; tail -30 "$RUN/log/stdout" "$RUN/log/messages" >&2; exit 1; }
+    # not alive(): until setsid has become Asterisk, the command line is another one
+    kill -0 "$p" 2>/dev/null || { echo "asterisk died during start:" >&2; tail -n 30 "$RUN/log/stdout" "$RUN/log/messages" >&2; exit 1; }
     # ready = control socket answers and fully booted. A busy port does not stop Asterisk and
     # "pjsip show transports" still lists the transport, so look for the bind error itself.
     if [ -S "$RUN/asterisk.ctl" ] && cli "core waitfullybooted" 2>/dev/null | grep -q "fully booted"; then
@@ -70,7 +71,7 @@ start() {
     fi
     sleep 0.1
   done
-  echo "asterisk not ready after 15 s" >&2; tail -30 "$RUN/log/messages" >&2; stop; exit 1
+  echo "asterisk not ready after 15 s" >&2; tail -n 30 "$RUN/log/messages" >&2; stop; exit 1
 }
 info() { cat <<I
 AHOY_AST_RUN=$RUN

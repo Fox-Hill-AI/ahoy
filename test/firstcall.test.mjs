@@ -25,7 +25,17 @@ const listen = (page, who) => {
 };
 const open = async (who, o = {}) => {
   const c = await browser.newContext({ ...phone, ...o });
-  await c.addInitScript(() => { const P = RTCPeerConnection; window.RTCPeerConnection = class extends P { constructor(c) { super(c); window.lastCall = this; } }; });
+  // Chromium's network service crashes when --host-resolver-rules sends a relay to another port. So calls get the port of the
+  // door right away. Phones in real life don't have such rules.
+  await c.addInitScript(door => {
+    const P = RTCPeerConnection;
+    window.RTCPeerConnection = class extends P {
+      constructor(c) {
+        super({ ...c, iceServers: c.iceServers.map(s => ({ ...s, urls: [s.urls].flat().map(u => u.replace(/^(turns:.+):443\b/, `$1:${door}`)) })) });
+        window.lastCall = this;
+      }
+    };
+  }, new URL(`tcp://${stage.door}`).port);
   c.on('page', x => listen(x, who));
   return c;
 };
@@ -38,7 +48,7 @@ before(async () => {
     p.stdout.on('data', hear); p.stderr.on('data', hear);
     p.on('exit', c => no(new Error(`no box (${c}): ${log}`)));
   });
-  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}, MAP ${stage.name} 127.0.0.1`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
   mom = await open('Mom', { acceptDownloads: true });
   // Mom's screen at Tailscale. We press yes for her.
   await mom.route(u => u.href === stage.allow || u.pathname.startsWith('/auth/'), async r => {

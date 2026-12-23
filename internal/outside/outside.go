@@ -191,6 +191,7 @@ type visit struct {
 	name    string // open under this name
 	account string // the box belongs to it already
 	asked   time.Time
+	page    time.Time // when there was one to sign in last
 	url     string
 	seen    bool // the outside has worked
 	looked  time.Time
@@ -257,7 +258,11 @@ func (v *visit) often(every time.Duration) bool {
 func (v *visit) step(ctx context.Context, st *ipnstate.Status) error {
 	switch st.BackendState {
 	case ipn.NeedsLogin.String():
-		if st.AuthURL == "" && v.often(5) {
+		// There is no page for a moment right after somebody has signed in, too. If we asked then, Tailscale would begin
+		// another sign-in that nobody finishes. So we only ask again when there hasn't been a page for a while.
+		if st.AuthURL != "" {
+			v.page = time.Now()
+		} else if time.Since(v.page) >= 30*v.cfg.Pretend.Second && v.often(30) {
 			if err := v.lc.StartLoginInteractive(ctx); err != nil {
 				return err
 			}
