@@ -1,0 +1,5 @@
+/ahoy
+/dist/
+*.test
+*.db*
+node_modules/
