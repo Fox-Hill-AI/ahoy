@@ -287,7 +287,7 @@ func TestFriendMinutesWithoutALog(t *testing.T) {
 
 func TestTheLastYes(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	juniper := dad.child("Juniper")
 	kim := v.browser()
 	join := func() {
@@ -336,7 +336,7 @@ func TestTheLastYes(t *testing.T) {
 
 func TestTheHelmsCode(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	old := dad.pair(person(t, dad.helm(), "Dad").ID, "app") // Dad's other phone
 	kid := dad.pair(id, "app")
@@ -419,7 +419,7 @@ func (v *site) changes(captain string) []protocol.Change {
 
 func TestTheFirstCaptainStays(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	eve := v.browser()
 	eve.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("captain", "", "Eve"), "name": "Eve"}, 200)
 	h := eve.helm()
@@ -444,7 +444,7 @@ func TestTheFirstCaptainStays(t *testing.T) {
 
 func TestLinksOnTheWrongPhone(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	juniper, otto := dad.child("Juniper"), dad.child("Otto")
 	tablet := dad.pair(juniper, "app")
 	device := dad.invite("device", otto, "")
@@ -468,7 +468,7 @@ func TestLinksOnTheWrongPhone(t *testing.T) {
 
 func TestStartingPoints(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	for name, start := range map[string]string{"Ada": "first", "Ben": "bigger", "Cal": "nearly", "Dot": "", "Eli": "nonsense"} {
 		dad.do("POST", "/api/v1/people", answer{"name": name, "start": start}, 200)
 	}
@@ -483,7 +483,7 @@ func TestStartingPoints(t *testing.T) {
 
 func TestWhoHearsMessages(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	if err := v.db.Do(func(tx *store.Tx) error {
 		return tx.AddMessage(store.Message{ID: "m", PersonID: id, From: protocol.Peer{Name: "Leo"}, Mime: "audio/wav", Seconds: 1, Created: time.Now()}, wav(1))
@@ -511,7 +511,7 @@ func TestWhoHearsMessages(t *testing.T) {
 
 func TestOlderCalls(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	start := time.Now().Add(-10 * time.Hour).Truncate(time.Millisecond)
 	if err := v.db.Do(func(tx *store.Tx) error {
@@ -538,7 +538,7 @@ func TestOlderCalls(t *testing.T) {
 
 func TestDaysOffForEveryKid(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	juniper := dad.child("Juniper")
 	dad.child("Otto")
 	kid := dad.pair(juniper, "app").open(false)

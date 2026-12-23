@@ -3,6 +3,7 @@ package gangway
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,6 +30,10 @@ func (f *fake) There(_ context.Context, s string) error       { return f.note("t
 func (f *fake) Renew() error                                  { return f.note("renew") }
 func (f *fake) Lost(http.ResponseWriter, *http.Request) error { return f.note("lost") }
 func (f *fake) Welcome() error                                { return f.note("welcome") }
+func (f *fake) Restore(_ context.Context, password string, copied io.Reader) error {
+	b, err := io.ReadAll(copied)
+	return errors.Join(f.note("restore "+password+" "+string(b)), err)
+}
 
 func ask(h http.Handler, method, url, body string, header ...string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(method, url, strings.NewReader(body))
@@ -55,6 +60,16 @@ func TestPage(t *testing.T) {
 	if w := ask(h, "POST", "http://"+Name+"/install", `{"adapter":"0A:0B:0C","password":"pw"}`); w.Code != http.StatusOK || f.did != "install 0A:0B:0C pw" {
 		t.Errorf("install: %d %s, did %q", w.Code, w.Body, f.did)
 	}
+	form := "--x\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\npw\r\n--x\r\nContent-Disposition: form-data; name=\"copy\"; filename=\"a.ahoy\"\r\n\r\neverything\r\n--x--\r\n"
+	if w := ask(h, "POST", "http://"+Name+"/restore", form, "Content-Type", "multipart/form-data; boundary=x"); w.Code != http.StatusOK || f.did != "restore pw everything" {
+		t.Errorf("restore: %d %s, did %q", w.Code, w.Body, f.did)
+	}
+	f.did = ""
+	for _, bad := range []string{"", "everything", strings.Replace(form, "password", "word", 1), strings.Replace(form, `"copy"`, `"other"`, 1)} {
+		if w := ask(h, "POST", "http://"+Name+"/restore", bad, "Content-Type", "multipart/form-data; boundary=x"); w.Code != http.StatusBadRequest || f.did != "" {
+			t.Errorf("restore with %q: %d, did %q", bad, w.Code, f.did)
+		}
+	}
 	f.err = Sorry("Not now.")
 	if w := ask(h, "POST", "http://"+Name+"/address", `{}`); w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "Not now.") {
 		t.Errorf("a reason for people: %d %s", w.Code, w.Body)
@@ -72,6 +87,7 @@ func TestOtherPagesStayOut(t *testing.T) {
 	for name, w := range map[string]*httptest.ResponseRecorder{
 		"another name for us": ask(h, "GET", "http://evil.example/state", ""),
 		"another page":        ask(h, "POST", "http://"+Name+"/lost", `{}`, "Origin", "https://evil.example"),
+		"another page's copy": ask(h, "POST", "http://"+Name+"/restore", "", "Origin", "https://evil.example", "Content-Type", "multipart/form-data; boundary=x"),
 		"another site":        ask(h, "POST", "http://"+Name+"/lost", `{}`, "Sec-Fetch-Site", "cross-site"),
 		"no JSON":             ask(h, "POST", "http://"+Name+"/lost", `password=x`),
 		"only looking":        ask(h, "GET", "http://"+Name+"/lost", ""),

@@ -47,7 +47,7 @@ test('the phone', async () => {
   await page.getByRole('button', { name: 'Set it up' }).click();
   assert.deepEqual(posts.at(-1), ['/install', { adapter: '0A:0B:0C', password: 'Secret 1' }]);
   await shows({ waited: 200, adapters: ['0A:0B:0C'], install: 'busy' }, 'Setting up the adapter');
-  await shows({ waited: 200, adapters: ['0A:0B:0C'], install: 'wrong', left: 1 }, 'We found the adapter', /one more time/);
+  await shows({ waited: 200, adapters: ['0A:0B:0C'], install: 'wrong', left: 1 }, 'We found the adapter', /one more time/, 'The password is right, and it still says no');
   await shows({ waited: 5, install: 'done' }, 'Almost');
   await shows({ phones: [phone('quiet')] }, 'We found your phone');
   await page.getByRole('button', { name: 'Ring it' }).click();
@@ -78,7 +78,8 @@ test('the address', async () => {
 });
 
 test('a box that is set up', async () => {
-  await shows(mine, 'All is well', 'Home phone: Ready');
+  await shows(mine, 'All is well', 'Home phone: Ready', 'Not saved yet');
+  await shows({ ...mine, copied: '2026-12-23T12:00:00Z' }, 'All is well', 'Last saved on December 23, 2026');
   await shows({ ...mine, down: true, moved: true, waited: 400, phones: [phone('gone', true)] }, 'Something needs a look', 'Wake up the adapter', 'Home phone: Unplugged');
   await shows({ ...mine, ends: days(100) }, 'All is well', /lasts until/);
   await shows({ ...mine, ends: days(20) }, 'All is well', 'Sign in again soon');
@@ -102,6 +103,26 @@ test('a box for a phone on somebody else’s Ahoy', async () => {
   await page.getByRole('button', { name: 'Use another Ahoy' }).click();
   assert.deepEqual(posts.at(-1), ['/there', { server: '' }]);
   await shows({ ...there, phones: [phone('quiet', true)] }, 'Your phone is on board', 'Home phone: Ready');
+});
+
+test('a copy from the old box', async () => {
+  await shows({}, 'Give it an address');
+  await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
+  await shows({}, 'Go on where the old box stopped');
+  await page.getByLabel('The copy').setInputFiles({ name: 'ahoy-copy-2026-12-23.ahoy', mimeType: 'application/octet-stream', buffer: Buffer.from('locked') });
+  await page.getByLabel('Its password').fill('nine purple boats');
+  const use = page.getByRole('button', { name: 'Use this copy' }), said = [];
+  let answer = { json: { say: 'That isn’t the password of this copy.' } };
+  await page.route('**/restore', r => { said.push(r.request().postDataBuffer().toString()); return r.fulfill(answer); });
+  await use.click();
+  await page.getByText('That isn’t the password').waitFor();
+  answer = { json: { say: '' } };
+  await use.click();
+  await shows({}, 'Plug the phone in'); // until the box is back with the family
+  assert.match(said.at(-1), /name="password"\s+nine purple boats[^]*name="copy"[^]*locked/);
+  await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await shows({}, 'Plug the phone in');
 });
 
 test('nothing went wrong on the way', () => assert.deepEqual(errors, []));

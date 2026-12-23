@@ -1,0 +1,90 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/outside/harbor"
+	"github.com/Fox-Hill-AI/ahoy/line/simline"
+)
+
+// TestStage is a box for test/firstcall.test.mjs, which sets it up in real browsers. It runs until its input ends. The
+// telephone in the hall and Tailscale are pretend ones, and the browser is told what to do with them through a small page.
+func TestStage(t *testing.T) {
+	if os.Getenv("AHOY_STAGE") == "" {
+		t.Skip("only for the browsers")
+	}
+	w := harbor.New(t)
+	hall := simline.New("0a0b0c0d0e0f")
+	p := plugIn(t, w, t.TempDir(), hall)
+
+	// The public entrance, for browsers.
+	door, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer door.Close()
+	go func() {
+		for {
+			c, err := door.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				in, err := w.Dial(t.Context(), harbor.Name)
+				if err != nil {
+					return
+				}
+				defer in.Close()
+				go func() { defer c.Close(); defer in.Close(); _, _ = io.Copy(in, c) }()
+				_, _ = io.Copy(c, in)
+			}()
+		}
+	}()
+
+	mux := http.NewServeMux()
+	do := func(what string, f func(r *http.Request) any) {
+		mux.HandleFunc("/"+what, func(w http.ResponseWriter, r *http.Request) { _ = json.NewEncoder(w).Encode(f(r)) })
+	}
+	do("sign-in", func(r *http.Request) any { w.SignIn(r.FormValue("url")); return true })
+	do("allow", func(*http.Request) any { w.Allow(); return true })
+	do("bell", func(*http.Request) any { who, on := hall.Bell(); return map[string]any{"on": on, "who": who.Name} })
+	do("lift", func(*http.Request) any { hall.Lift(); return true })
+	do("hang", func(*http.Request) any { hall.Hang(); return true })
+	do("dial", func(r *http.Request) any { hall.Dial(r.FormValue("keys")); return true })
+	do("hum", func(r *http.Request) any {
+		hz, _ := strconv.ParseFloat(r.FormValue("hz"), 64)
+		hall.Say(media.Tone(1000, .3, hz))
+		return true
+	})
+	do("hears", func(r *http.Request) any { // how much of what is at its ear has this pitch
+		hz, _ := strconv.ParseFloat(r.FormValue("hz"), 64)
+		if b := hall.Heard(200 * time.Millisecond); len(b) == 1600 {
+			return media.Share(b, hz)
+		}
+		return 0
+	})
+	do("new-box", func(*http.Request) any { // the old one breaks
+		p.stop()
+		p = plugIn(t, w, t.TempDir(), hall)
+		return p.at
+	})
+	ctl, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _ = http.Serve(ctl, mux) }()
+	defer ctl.Close()
+
+	fmt.Printf("stage {\"box\":%q,\"door\":%q,\"does\":\"http://%s\",\"name\":%q,\"allow\":%q}\n", p.at, door.Addr(), ctl.Addr(), harbor.Name, harbor.FunnelPage)
+	_, _ = io.Copy(io.Discard, os.Stdin)
+}

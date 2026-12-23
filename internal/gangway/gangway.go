@@ -10,6 +10,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -47,6 +48,8 @@ type State struct {
 	Link string `json:"link,omitempty"` // opens Ahoy for the first captain
 	Home bool   `json:"home"`           // there is a captain
 	Lost string `json:"lost,omitempty"` // "sign-in" while a captain without a phone has to show who they are
+
+	Copied *time.Time `json:"copied,omitempty"` // when somebody last saved a copy of everything
 }
 
 // Phone is one telephone.
@@ -67,7 +70,12 @@ type Box interface {
 	Renew() error                                      // the sign-in
 	Lost(w http.ResponseWriter, r *http.Request) error // a captain has no phone any more
 	Welcome() error                                    // one more adapter may come
+	// Restore starts over with a copy of another box.
+	Restore(ctx context.Context, password string, copied io.Reader) error
 }
+
+// patience is how long a copy may take on its way from a phone to the box.
+const patience = 30 * time.Minute
 
 // Sorry is an error for people. All others are only told to the log.
 type Sorry string
@@ -90,6 +98,18 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(b.State(r))
 	})
+	answer := func(w http.ResponseWriter, err error) {
+		w.Header().Set("Content-Type", "application/json")
+		say := ""
+		if err != nil {
+			say = "That didn’t work. Try again in a moment."
+			if s := Sorry(""); errors.As(err, &s) {
+				say = string(s)
+			}
+			w.WriteHeader(http.StatusConflict)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]string{"say": say})
+	}
 	do := func(path string, f func(w http.ResponseWriter, r *http.Request, in map[string]string) error) {
 		mux.HandleFunc("POST /"+path, func(w http.ResponseWriter, r *http.Request) {
 			in := map[string]string{}
@@ -97,16 +117,7 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 				http.Error(w, "Bad Request", http.StatusBadRequest)
 				return
 			}
-			w.Header().Set("Content-Type", "application/json")
-			say := ""
-			if err := f(w, r, in); err != nil {
-				say = "That didn’t work. Try again in a moment."
-				if s := Sorry(""); errors.As(err, &s) {
-					say = string(s)
-				}
-				w.WriteHeader(http.StatusConflict)
-			}
-			_ = json.NewEncoder(w).Encode(map[string]string{"say": say})
+			answer(w, f(w, r, in))
 		})
 	}
 	do("ring", func(http.ResponseWriter, *http.Request, map[string]string) error { b.Ring(); return nil })
@@ -121,6 +132,31 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 	do("renew", func(http.ResponseWriter, *http.Request, map[string]string) error { return b.Renew() })
 	do("lost", func(w http.ResponseWriter, r *http.Request, _ map[string]string) error { return b.Lost(w, r) })
 	do("welcome", func(http.ResponseWriter, *http.Request, map[string]string) error { return b.Welcome() })
+
+	mux.HandleFunc("POST /restore", func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(patience))
+		parts, err := r.MultipartReader()
+		if err != nil {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		word, err := parts.NextPart()
+		if err != nil || word.FormName() != "password" {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		password, err := io.ReadAll(io.LimitReader(word, 1<<10))
+		if err != nil {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		copied, err := parts.NextPart()
+		if err != nil || copied.FormName() != "copy" {
+			http.Error(w, "Bad Request", http.StatusBadRequest)
+			return
+		}
+		answer(w, b.Restore(r.Context(), string(password), copied))
+	})
 
 	mine, theirs := http.FileServerFS(page), http.FileServerFS(app)
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {

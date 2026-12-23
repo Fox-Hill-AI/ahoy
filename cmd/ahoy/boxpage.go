@@ -13,6 +13,7 @@ import (
 
 	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
+	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
@@ -36,10 +37,16 @@ const lostCookie = "ahoy-lost"
 func (b *box) State(r *http.Request) gangway.State {
 	way := b.way.Now()
 	_, home := b.owner()
+	var copied *time.Time
+	if home {
+		if err := b.db.Do(func(tx *store.Tx) (err error) { copied, err = server.Copied(tx); return err }); err != nil {
+			b.log.Error("can't tell when somebody saved a copy", "error", err)
+		}
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := gangway.State{Version: version, Here: b.numbers(), Phones: []gangway.Phone{}, Install: b.install, Left: b.left, Where: b.kept.Where, Server: b.kept.Server,
-		Step: string(way.Step), URL: way.URL, Name: way.Name, Why: way.Why, Down: way.Down, Since: int(time.Since(b.since).Seconds()), Home: home}
+		Step: string(way.Step), URL: way.URL, Name: way.Name, Why: way.Why, Down: way.Down, Since: int(time.Since(b.since).Seconds()), Home: home, Copied: copied}
 	if !way.Ends.IsZero() {
 		s.Ends = &way.Ends
 	}
@@ -256,6 +263,49 @@ func (b *box) There(ctx context.Context, at string) error {
 		return gangway.Sorry("There is something at " + u.Host + ", but it isn’t an Ahoy.")
 	}
 	return b.keep(func(k *kept) { k.Where, k.Server = there, at })
+}
+
+// spare is the room on the card that a copy may not use.
+const spare = 100_000_000
+
+func (b *box) pack(ctx context.Context, password string) (string, error) {
+	return chest.Pack(ctx, b.db, b.dir, version, password)
+}
+
+// Restore starts this box over with a copy of another one. Only a box without a family takes one, so nobody at home can
+// put an old or a strange family in the place of theirs.
+func (b *box) Restore(ctx context.Context, password string, copied io.Reader) error {
+	if _, ok := b.owner(); ok {
+		return gangway.Sorry("This box already has a family of its own.")
+	}
+	b.mu.Lock()
+	busy := b.filling
+	b.filling = true
+	b.mu.Unlock()
+	if busy {
+		return gangway.Sorry("One moment, somebody is sending a copy already.")
+	}
+	defer func() { b.mu.Lock(); b.filling = false; b.mu.Unlock() }()
+	room, ok := b.db.Room()
+	if !ok {
+		room = 1 << 40
+	}
+	err := chest.Unpack(ctx, copied, password, b.dir, room-spare)
+	switch {
+	case errors.Is(err, chest.ErrPassword):
+		return gangway.Sorry("That isn’t the password of this copy. Capital and small letters matter.")
+	case errors.Is(err, chest.ErrNewer):
+		return gangway.Sorry("This copy comes from a newer Ahoy than the one on this box. Put the newest Ahoy on the card first.")
+	case errors.Is(err, chest.ErrFull):
+		return gangway.Sorry("The copy doesn’t fit on this box. It needs a bigger card.")
+	case errors.Is(err, chest.ErrBroken):
+		b.log.Warn("can't use the copy", "error", err)
+		return gangway.Sorry("This file isn’t a whole copy from Ahoy. Its name starts with ahoy-copy.")
+	case err != nil:
+		return err
+	}
+	time.AfterFunc(time.Second/2, func() { b.end(errCopied) }) // when the page has its answer
+	return nil
 }
 
 func (b *box) Renew() error {

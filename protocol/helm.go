@@ -184,6 +184,10 @@ type ServerStatus struct {
 	Owner bool `json:"owner"`
 	// Box is true when the server runs on a box that old telephones plug into.
 	Box bool `json:"box,omitempty"`
+	// Copied is when somebody last saved a copy of everything, for the owner only.
+	Copied *time.Time `json:"copied,omitempty"`
+	// Full is true when the disk is so full that nobody can leave messages, for the owner only.
+	Full bool `json:"full,omitempty"`
 	// Others are the other families on this server, for the owner only.
 	Others []Neighbor `json:"others,omitempty"`
 }

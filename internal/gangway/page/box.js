@@ -9,7 +9,7 @@ const go = where => { went = where; sessionStorage.setItem('went', where); draw(
 
 async function post(what, body = {}) {
   let r;
-  try { r = await fetch('/' + what, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { return 'The box isn’t answering. Try again in a moment.'; }
+  try { r = await fetch('/' + what, body instanceof FormData ? { method: 'POST', body } : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { return 'The box isn’t answering. Try again in a moment.'; }
   const { say } = await r.json().catch(() => ({ say: 'That didn’t work. Try again in a moment.' }));
   await look();
   return say;
@@ -51,9 +51,9 @@ function phone() {
   if (s.install === 'busy') return ['install', () => page(1, 'Setting up the adapter', wait('This takes up to two minutes.'), h('p.sub', 'It gets a new password and everything it needs to know, and then it starts again.'))];
   if (s.install === 'done' && s.waited < 240) return ['installed', () => page(1, 'Almost', wait('The adapter is starting again.'), h('p.sub', 'Your phone rings in a minute or two.'))];
   if (s.waited < 120) {
-    return ['plug', () => page(1, 'Plug the phone in', h('p.sub', 'Any phone with a cord to the wall will do, even a very old one.'),
+    return ['plug', () => page(1, 'Plug the phone in', h('p.sub', 'Any ordinary home phone will do, new or old.'),
       h('ol.todo', h('li', h('span', h('b', 'The phone into the white adapter'), 'The small socket marked Phone.')), h('li', h('span', h('b', 'The adapter into your router'), 'With the network cable that came with it.')), h('li', h('span', h('b', 'The adapter into the wall'), 'It needs about two minutes to wake up. Then your phone rings.'))),
-      wait('Looking for your phone'), skip())];
+      wait('Looking for your phone'), skip(), copy())];
   }
   if (s.adapters?.length) return ['adapter' + s.adapters + s.install + s.left, adapter];
   return ['none', () => page(1, 'No phone yet', h('p.sub', 'The box can’t see an adapter on your network. Check these three:'),
@@ -62,6 +62,23 @@ function phone() {
 }
 
 const skip = () => h('button.link', { onclick: () => go('address') }, 'No phone at hand? Go on without one');
+const copy = () => h('button.link', { onclick: () => go('copy') }, 'I have a copy from my old box');
+
+function restore() {
+  const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true }), file = h('input', { type: 'file', required: true }), say = h('p.wrong', { role: 'alert' });
+  return page(0, 'Go on where the old box stopped', h('p.sub', 'This box gets your family, your phones and your address from the copy. Nobody has to set up anything again.'),
+    h('form.card', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => {
+      say.textContent = '';
+      const body = new FormData();
+      body.append('password', word.value); // the box reads it first
+      body.append('copy', file.files[0]);
+      say.textContent = await post('restore', body);
+      if (!say.textContent) go('');
+    }); } },
+      field('The copy', file, 'Its name starts with ahoy-copy'), field('Its password', word, 'The one you chose when you saved it'), say, h('button.btn.wide', { type: 'submit' }, 'Use this copy')),
+    h('p.fine', 'Unplug the old box first, if it still runs. Two boxes with one address get in each other’s way.'),
+    h('button.link', { onclick: () => go('') }, icon('arrow-left'), 'Back'));
+}
 
 function adapter() {
   const one = s.adapters[0], input = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true }), say = h('p.wrong', { role: 'alert' });
@@ -75,6 +92,7 @@ function adapter() {
   return page(1, 'We found the adapter', h('p.sub', 'It wants to know that it belongs to you. Look at the label underneath.'),
     h('form.card', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => { say.textContent = await post('install', { adapter: one, password: input.value }); }); } },
       h('p', 'The MAC number on the label should end in'), h('p.name', one), field('Password on the label', input, 'Not the serial number. It’s often next to the word Password.'), say, h('button.btn.wide', { type: 'submit' }, 'Set it up')),
+    s.install && h('details.why', h('summary', icon('question'), 'The password is right, and it still says no'), h('p', 'Then somebody has set it up before, or tried it on a computer, and it has another password now. Give it back the one on the label: pull its network cable, leave it in the wall, and press a paper clip into the small reset hole for 7 seconds. Then plug the cable back in and wait five minutes.')),
     skip());
 }
 
@@ -105,6 +123,7 @@ function choose() {
     h('section.card', h('h3', 'We already have Ahoy'), h('p', 'Is your family on a friend’s or relative’s Ahoy? Then this box only connects your home phone to it.'),
       h('form.line', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => { say.textContent = await post('there', { server: at.value }); }); } }, at, h('button.btn.q', { type: 'submit' }, 'Use it')), say),
     why('At home, this box has a number like a hotel room: ' + s.here.replace('http://', '') + '. Inside the hotel everybody can find room 20. From outside you need the hotel’s address, and somebody at the desk. That’s what the box gets now. Your calls are locked before they leave the box, so the people at the desk can’t listen.'),
+    copy(),
     h('button.link', { onclick: () => go('') }, icon('arrow-left'), 'Back to the phone'));
 }
 
@@ -126,7 +145,7 @@ const moved = () => s.moved && s.waited > 180 && h('section.card', h('h3', 'Wake
 const when = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 function ship() {
-  const says = { ready: s.down ? ['off', 'Can’t be reached from outside', 'Calls between phones at home still work. The box keeps trying. Often it’s the internet at home, sometimes Tailscale.'] : ['', 'Reachable from everywhere', s.name], naming: ['new', 'On its way', s.name], 'sign-in': ['off', 'Needs you to sign in', 'Until then no phone outside your home can reach it.'], 'turn-on': ['off', 'Needs a yes at Tailscale', s.name], approve: ['off', 'Needs a yes at Tailscale', s.name] }[s.step] || ['new', 'Starting', s.name];
+  const says = { ready: s.down ? ['off', 'Can’t be reached from outside', 'Until that’s back, only home phones that are plugged in here can call each other. The box keeps trying. Often it’s the internet at home, sometimes Tailscale.'] : ['', 'Reachable from everywhere', s.name], naming: ['new', 'On its way', s.name], 'sign-in': ['off', 'Needs you to sign in', 'Until then no phone outside your home can reach it.'], 'turn-on': ['off', 'Needs a yes at Tailscale', s.name], approve: ['off', 'Needs a yes at Tailscale', s.name] }[s.step] || ['new', 'Starting', s.name];
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
   return page(0, s.down || says[0] === 'off' ? 'Something needs a look' : 'All is well',
     h('section.card', row(...says), phones(), !s.phones.length && row('new', 'No home phone', 'Plug an adapter into your router and press Add a phone.')),
@@ -134,6 +153,7 @@ function ship() {
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
     soon && !s.url && h('section.card', h('h3', 'Sign in again soon'), h('p', `The sign-in at Tailscale runs out on ${when(s.ends)}. It takes a minute, and nothing changes for your phones.`), press('wide', 'Sign in again', () => post('renew'))),
     h('a.btn.wide', { href: 'https://' + s.name }, 'Open Ahoy'),
+    h('section.card', h('h3', 'A copy of everything'), h('p', 'If this box ever breaks, a new one can go on with your copy: same phones, same friends, same address. To save one, open the Helm in Ahoy, then Settings.'), row(s.copied ? '' : 'new', s.copied ? `Last saved on ${when(s.copied)}` : 'Not saved yet')),
     h('div.also', press('wide.q', 'Add a phone', () => post('welcome'), () => go('more')),
       s.ends && !soon && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. This page reminds you. To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
       s.step === 'ready' && press('wide.q', 'I’ve lost all my phones', () => post('lost'))));
@@ -154,11 +174,12 @@ const lost = () => s.lost === 'done'
 /* ---------- drawing ---------- */
 
 function view() {
-  const all = JSON.stringify([s.phones, s.moved && s.waited > 180, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters]);
+  const all = JSON.stringify([s.phones, s.moved && s.waited > 180, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied]);
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];
   if (s.where === 'there') return ['there' + s.server + all, other];
   if (s.where === 'here') return address();
+  if (went === 'copy') return ['copy', restore];
   return went === 'address' ? ['choose', choose] : phone();
 }
 

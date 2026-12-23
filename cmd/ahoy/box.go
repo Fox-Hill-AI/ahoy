@@ -17,6 +17,7 @@ import (
 
 	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
+	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
@@ -33,7 +34,7 @@ const localServer = "http://localhost"
 
 func runBox(ctx context.Context, args []string) error {
 	f := newFlags("box", "All of Ahoy in one small computer at home: the server, the family's old telephones and a free secure\naddress. Set it up from a cell phone on the same network, at http://"+gangway.Name)
-	b := &box{began: time.Now(), secret: store.NewSecret(), front: &front{}}
+	var b given
 	dir := f.data()
 	f.StringVar(&b.listen, "listen", ":80", "`address` of the page that sets the box up. Phone adapters find it on port 80 only")
 	f.StringVar(&b.cable, "cable", "", "the network `port` of this computer that the phone adapter is plugged into, such as eth1. Leave it out when the adapter is plugged into your router")
@@ -52,7 +53,33 @@ func runBox(ctx context.Context, args []string) error {
 		level = slog.LevelDebug
 	}
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
+	var err error
 	b.dir = *dir
+	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
+		b.log.Warn("left out a line about the phone", "error", err)
+	}
+	return lives(ctx, b)
+}
+
+// lives runs one box after the other, because a box that gets a copy of an older one starts over with it.
+func lives(ctx context.Context, g given) error {
+	for {
+		b := &box{given: g, began: time.Now(), secret: store.NewSecret(), front: &front{}}
+		if err := b.live(ctx); !errors.Is(err, errCopied) {
+			return err
+		}
+	}
+}
+
+// errCopied ends a life when there is a copy to go on with.
+var errCopied = errors.New("starting again with the copy")
+
+func (b *box) live(ctx context.Context) error {
+	if got, err := chest.Settle(b.dir); err != nil {
+		return fmt.Errorf("can't put the copy in place: %w", err)
+	} else if got {
+		b.log.Info("this box goes on with what is in the copy")
+	}
 	db, err := open(b.dir, true)
 	if err != nil {
 		return err
@@ -62,31 +89,19 @@ func runBox(ctx context.Context, args []string) error {
 	if b.store, err = ata.OpenStore(filepath.Join(b.dir, "adapters.json")); err != nil {
 		return err
 	}
-	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
-		b.log.Warn("left out a line about the phone", "error", err)
-	}
 	return b.run(ctx)
 }
 
 // box is a whole phone company for one family. Its parts run side by side, and each starts again by itself when
 // something it depends on has changed.
 type box struct {
-	log       *slog.Logger
-	dir       string
-	db        *store.DB
-	store     *ata.Store
-	phone     ata.Phone
-	listen    string
-	cable     string
-	emergency string
-	relayPort int
-	secret    string // between the telephones and the server
-	front     *front
-	began     time.Time
-	way       *outside.Way
-	tune      func(*outside.Config) // for tests
-	more      []line.Provider       // telephones besides those on adapters
-	loopback  bool                  // tests have no other network
+	given
+	db     *store.DB
+	store  *ata.Store
+	secret string // between the telephones and the server
+	front  *front
+	began  time.Time
+	way    *outside.Way
 
 	mu       sync.Mutex
 	kept     kept
@@ -108,6 +123,22 @@ type box struct {
 	busy     bool
 	welcome  time.Time // until then, one more adapter may come
 	lost     lost
+	filling  bool                    // somebody is sending us a copy
+	end      context.CancelCauseFunc // of this life
+}
+
+// given is what a box is told when it starts.
+type given struct {
+	log       *slog.Logger
+	dir       string
+	phone     ata.Phone
+	listen    string
+	cable     string
+	emergency string
+	relayPort int
+	tune      func(*outside.Config) // for tests
+	more      []line.Provider       // telephones besides those on adapters
+	loopback  bool                  // tests have no other network
 }
 
 // kept is what a box remembers about itself, next to the family's data.
@@ -175,8 +206,9 @@ func (b *box) run(ctx context.Context) error {
 	}
 	var all sync.WaitGroup
 	defer all.Wait()
-	ctx, stop := context.WithCancel(ctx)
-	defer stop()
+	ctx, stop := context.WithCancelCause(ctx)
+	defer stop(nil)
+	b.end = stop
 	b.without, b.since = b.began, b.began
 	c := outside.Config{Dir: filepath.Join(b.dir, "outside"), Host: "ahoy", Log: b.log, Changed: b.stepped, Open: b.opened}
 	if b.tune != nil {
@@ -234,6 +266,9 @@ func (b *box) run(ctx context.Context) error {
 		follow(ctx, b.log, "server", func() (string, bool) { k := b.memory(); return k.Name, k.Where == here && k.Name != "" }, b.serve)
 	})
 	<-ctx.Done()
+	if err := context.Cause(ctx); errors.Is(err, errCopied) {
+		return err
+	}
 	return nil
 }
 
@@ -370,7 +405,7 @@ func (b *box) serve(ctx context.Context, name string) error {
 	}
 	d := newDoor()
 	site, turns := relay.Split(d, nil)
-	c, err := found(terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, near: func() netip.Addr { return b.home().Addr() }})
+	c, err := found(terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, copy: b.pack, near: func() netip.Addr { return b.home().Addr() }})
 	if err != nil {
 		_ = site.Close()
 		_ = in.Close()

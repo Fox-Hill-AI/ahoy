@@ -244,7 +244,7 @@ func TestSetupWorksOnce(t *testing.T) {
 	token, _ := SetupToken(v.db)
 	b.do("POST", "/api/v1/setup", answer{"token": old, "home": "H", "name": "N"}, 403)
 	b.do("POST", "/api/v1/setup", answer{"token": "", "home": "H", "name": "N"}, 403)
-	b.do("POST", "/api/v1/setup", answer{"token": token, "home": "Fox Hill", "name": "Dad", "tz": "Mars/Base"}, 200)
+	b.do("POST", "/api/v1/setup", answer{"token": token, "home": "Harbor Street", "name": "Dad", "tz": "Mars/Base"}, 200)
 	v.browser().do("POST", "/api/v1/setup", answer{"token": token, "home": "Mine", "name": "Eve"}, 403)
 	if i := b.do("GET", "/api/v1/info", nil, 200); i["needsSetup"] != false || i["signedIn"] != true {
 		t.Errorf("info %v", i)
@@ -253,7 +253,7 @@ func TestSetupWorksOnce(t *testing.T) {
 		t.Error("a server with a home still gives out setup links")
 	}
 	h := b.helm()
-	if h.Home.Name != "Fox Hill" || h.Home.TZ != "UTC" || !person(t, h, "Dad").Captain {
+	if h.Home.Name != "Harbor Street" || h.Home.TZ != "UTC" || !person(t, h, "Dad").Captain {
 		t.Errorf("got %+v", h.Home)
 	}
 }
@@ -281,7 +281,7 @@ func TestCookie(t *testing.T) {
 
 func TestAnotherWebsiteCannotUseTheCookie(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	q, _ := http.NewRequest("POST", v.url+"/api/v1/bell", strings.NewReader(`{}`))
 	q.Header.Set("Content-Type", "application/json")
 	q.Header.Set("Origin", "https://evil.example")
@@ -302,7 +302,7 @@ func TestAnotherWebsiteCannotUseTheCookie(t *testing.T) {
 
 func TestPairing(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	tablet := dad.pair(id, "app")
 	box := dad.pair(id, "bridge")
@@ -370,11 +370,11 @@ func TestGuessingIsSlow(t *testing.T) {
 
 func TestAFriendsFamilyJoins(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	juniper := dad.child("Juniper")
 	token := dad.invite("friend", juniper, "Milo")
 	mum := v.browser()
-	if l := mum.do("POST", "/api/v1/invite/look", answer{"token": token}, 200); l["home"] != "Fox Hill" || l["name"] != "Milo" {
+	if l := mum.do("POST", "/api/v1/invite/look", answer{"token": token}, 200); l["home"] != "Harbor Street" || l["name"] != "Milo" {
 		t.Errorf("mum sees %v", l)
 	}
 	mum.do("POST", "/api/v1/invite/use", answer{"token": token, "name": "Mum", "home": "Bakery"}, 400) // no child
@@ -434,7 +434,7 @@ func TestAFriendsFamilyJoins(t *testing.T) {
 
 func TestGuestsAndCaptains(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	juniper, otto := dad.child("Juniper"), dad.child("Otto")
 	gran := v.browser()
 	gran.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("guest", juniper, "Gran")}, 200)
@@ -495,7 +495,7 @@ func wav(seconds int) []byte {
 
 func TestMessages(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	open, _ := json.Marshal(rules.AlwaysOpen())
 	dad.do("PUT", "/api/v1/people/"+id+"/rules", json.RawMessage(open), 200)
@@ -513,6 +513,12 @@ func TestMessages(t *testing.T) {
 	}
 	gran.do("POST", "/api/v1/messages", []byte("RIFF, honest"), 400)
 	gran.do("POST", "/api/v1/messages", wav(messageLong+30), 400)
+	v.s.free = func() (int64, bool) { return littleRoom - 1, true }
+	gran.do("POST", "/api/v1/messages", wav(3), 507)
+	if !dad.helm().Server.Full {
+		t.Error("the Helm doesn't say that the disk is full")
+	}
+	v.s.free = v.db.Room
 	m := gran.do("POST", "/api/v1/messages", wav(3), 200)["id"].(string)
 	gran.do("POST", "/api/v1/messages", wav(3), 403) // one ticket, one message
 	gran.do("GET", "/api/v1/messages/"+m+"/sound", nil, 404)
@@ -537,7 +543,7 @@ func TestMessages(t *testing.T) {
 
 func TestACallOverTheWire(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	tablet := dad.pair(id, "app")
 	d, j := dad.open(true), tablet.open(false)
@@ -579,7 +585,7 @@ func TestACallOverTheWire(t *testing.T) {
 
 func TestLineSettings(t *testing.T) {
 	v := newSite(t, Config{Trunk: &fakeTrunk{}})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	line := answer{"name": "Phone company", "server": "sip.example.com", "user": "100", "password": "hunter2hunter2", "rings": []string{id, "nobody"}, "emergency": true}
 	dad.do("POST", "/api/v1/people/"+id+"/crew", answer{"name": "Aunt Rose", "number": "505 555 0142"}, 400) // no line yet
@@ -638,7 +644,7 @@ func TestLimiterRefills(t *testing.T) {
 
 func TestOwnFlag(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.do("POST", "/api/v1/people", answer{"name": "Juniper"}, 200)["id"].(string)
 	h := dad.helm()
 	j, d := person(t, h, "Juniper"), person(t, h, "Dad")
@@ -665,7 +671,7 @@ func TestOwnFlag(t *testing.T) {
 
 func TestAskingTheCaptains(t *testing.T) {
 	v := newSite(t, Config{})
-	dad, other := v.setup("Fox Hill", "Dad"), v.browser()
+	dad, other := v.setup("Harbor Street", "Dad"), v.browser()
 	id := dad.child("Juniper")
 	tablet := dad.pair(id, "app")
 	other.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("friend", id, "Milo"), "name": "Kim", "home": "Mill Lane", "child": "Milo"}, 200)
@@ -718,7 +724,7 @@ func TestAskingTheCaptains(t *testing.T) {
 
 func TestRecentCalls(t *testing.T) {
 	v := newSite(t, Config{})
-	dad := v.setup("Fox Hill", "Dad")
+	dad := v.setup("Harbor Street", "Dad")
 	id := dad.child("Juniper")
 	open, _ := json.Marshal(rules.AlwaysOpen())
 	dad.do("PUT", "/api/v1/people/"+id+"/rules", json.RawMessage(open), 200)

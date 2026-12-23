@@ -118,6 +118,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	captain("POST /api/v1/calls/{id}/end", s.endCall)
 	captain("POST /api/v1/calls/{id}/more", s.moreTime)
 	captain("DELETE /api/v1/homes/{id}", s.deleteHome)
+	captain("POST /api/v1/copy", s.makeCopy)
+	captain("GET /api/v1/copy/{ticket}", s.takeCopy)
 	captain("POST /api/v1/lines", s.addLine)
 	captain("PATCH /api/v1/lines/{id}", s.editLine)
 	captain("DELETE /api/v1/lines/{id}", s.deleteLine)
@@ -374,6 +376,10 @@ func (s *Server) leaveMessage(w http.ResponseWriter, r *http.Request, d store.De
 	t, ok := s.tickets[d.ID]
 	if !ok || time.Now().After(t.until) || t.caller != me.ID {
 		fail(w, http.StatusForbidden, "ticket", "Call them first. You can leave a message if nobody answers.")
+		return
+	}
+	if s.full() {
+		fail(w, http.StatusInsufficientStorage, "full", "There’s no room for new messages. Try calling again later.")
 		return
 	}
 	delete(s.tickets, d.ID)
