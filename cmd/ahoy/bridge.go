@@ -6,22 +6,30 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/netip"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
+	"github.com/Fox-Hill-AI/ahoy/internal/light"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
-	"github.com/Fox-Hill-AI/ahoy/line"
 	"github.com/Fox-Hill-AI/ahoy/line/simline"
 )
 
 func runBridge(ctx context.Context, args []string) error {
-	f := newFlags("bridge", "Makes an old telephone an Ahoy phone. Lift the handset of a new one and it reads out\nsix numbers. A captain types them in the Helm.")
+	f := newFlags("bridge", "Makes an old telephone an Ahoy phone. The telephone hangs on a phone adapter, a small box\nwith a phone socket. Lift the handset of a new one and it reads out six numbers. A captain\ntypes them in the Helm.")
 	dir := f.data()
-	at := f.String("server", "http://localhost:8080", "the `address` of your Ahoy server, such as https://ahoy.example.com")
+	at := f.String("server", "", "the `address` of your Ahoy server, such as https://ahoy.example.com")
 	name := f.String("name", "Home phone", "what a new telephone is called in the Helm")
+	cable := f.String("cable", "", "the network `port` of this computer that the adapter is plugged into, such as eth0. It then sets the adapter up by itself (Linux). Leave it out when the adapter is on your home network")
+	own := f.String("net", "", "our own `address` towards the adapter (default 10.77.0.1/24 on a cable, otherwise the address of this computer)")
+	card := f.String("card", "", "a `folder` with ahoy.txt and phone.txt, settings that a person can change with any computer")
 	pretend := f.Bool("pretend", false, "no telephone at all: lift, dial and hang up by typing, to try things out")
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
@@ -35,22 +43,135 @@ func runBridge(ctx context.Context, args []string) error {
 		level = slog.LevelDebug
 	}
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
-	if !*pretend {
-		return errors.New("this version has no support for a telephone adapter yet. Try --pretend")
+	if *card != "" && *at == "" {
+		where, err := serverOn(filepath.Join(*card, "ahoy.txt"))
+		if err != nil {
+			log.Warn("can't read the settings on the card", "error", err)
+		}
+		*at = where
+	}
+	if *at == "" {
+		if !*pretend {
+			log.Warn("nobody has said where your Ahoy server is, so it must be on this computer. Say it with --server, or in ahoy.txt on the memory card")
+		}
+		*at = "http://localhost:8080"
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
-	b, err := bridge.New(ctx, bridge.Config{Server: *at, Dir: *dir, Name: *name, App: "Ahoy Bridge " + version, Log: log, Media: media.Config{Loopback: *pretend}})
+	front := &front{}
+	b, err := bridge.New(ctx, bridge.Config{Server: *at, Dir: *dir, Name: *name, App: "Ahoy Bridge " + version, Log: log, Show: front.sign, Media: media.Config{Loopback: *pretend}})
 	if err != nil {
 		return err
 	}
-	p := simline.New("pretend")
+	if *pretend {
+		p := simline.New("pretend")
+		go func() {
+			defer stop()
+			play(ctx, p, os.Stdin, os.Stdout)
+		}()
+		return b.Run(ctx, simline.Phones{p})
+	}
+
+	// A phone adapter: the box is its telephone exchange, and gives it its settings.
+	if *own == "" && *cable != "" {
+		*own = "10.77.0.1/24"
+	}
+	var us netip.Prefix
+	if *own != "" {
+		us, err = netip.ParsePrefix(*own)
+	} else {
+		us, err = home()
+	}
+	if err != nil {
+		return fmt.Errorf("--net: %w", err)
+	}
+	adapters, err := ata.OpenStore(filepath.Join(*dir, "adapters.json"))
+	if err != nil {
+		return err
+	}
+	phone, err := ata.ReadPhone(filepath.Join(*card, "phone.txt"))
+	if err != nil {
+		log.Warn("left out a line about the phone", "error", err)
+	}
+	sip := netip.AddrPortFrom(us.Addr(), 5060)
+	link := &ata.Cable{Interface: *cable, Net: us, SIP: sip, Store: adapters, Phone: phone, Log: log, Trouble: front.cable}
+	if *cable == "" {
+		log.Info("open the adapter's own settings page and give it this address as its Config Server Path", "address", us.Addr())
+	}
+	served := make(chan error, 1)
 	go func() {
 		defer stop()
-		play(ctx, p, os.Stdin, os.Stdout)
+		served <- link.Serve(ctx)
 	}()
-	var phones line.Provider = simline.Phones{p}
-	return b.Run(ctx, phones)
+	err = b.Run(ctx, ata.New(ata.Config{Listen: sip, Store: adapters, Log: log}))
+	stop()
+	if e := <-served; err == nil && !errors.Is(e, context.Canceled) {
+		err = e
+	}
+	return err
+}
+
+// front is the light on the box.
+type front struct {
+	mu      sync.Mutex
+	last    bridge.Sign
+	trouble bool // the cable goes to the wrong place
+}
+
+func (f *front) sign(s bridge.Sign) { f.show(func() { f.last = s }) }
+
+func (f *front) cable(why string) { f.show(func() { f.trouble = why != "" }) }
+
+func (f *front) show(change func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	change()
+	is := light.Starting
+	switch {
+	case f.trouble || f.last == bridge.Trouble:
+		is = light.Trouble
+	case f.last == bridge.Ready:
+		is = light.Ready
+	case f.last == bridge.Ringing:
+		is = light.Ringing
+	}
+	_ = light.Show(is) // a box without a light works just as well
+}
+
+// serverOn reads the address from a text file that somebody filled in on any
+// kind of computer. It is a line like: server = https://ahoy.example.com
+func serverOn(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	for l := range strings.Lines(strings.TrimPrefix(string(b), "\ufeff")) {
+		if k, v, ok := strings.Cut(l, "="); ok && strings.EqualFold(strings.TrimSpace(k), "server") {
+			v = strings.TrimSpace(v)
+			if v != "" && !strings.Contains(v, "://") {
+				v = "https://" + v
+			}
+			return v, nil
+		}
+	}
+	return "", nil
+}
+
+// home is the address of this computer in the home network.
+func home() (netip.Prefix, error) {
+	c, err := net.Dial("udp4", "192.0.2.1:9") // nothing is sent to find it
+	if err != nil {
+		return netip.Prefix{}, errors.New("this computer is on no network")
+	}
+	ip := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr().Unmap()
+	_ = c.Close()
+	all, _ := net.InterfaceAddrs()
+	for _, a := range all {
+		if p, err := netip.ParsePrefix(a.String()); err == nil && p.Addr() == ip {
+			return p, nil
+		}
+	}
+	return netip.PrefixFrom(ip, 24), nil
 }
 
 const howToPlay = `A pretend telephone. Type one of these and press Enter:

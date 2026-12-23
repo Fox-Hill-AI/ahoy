@@ -179,7 +179,7 @@ func (h *home) unplug() {
 	}
 }
 
-var numbers = regexp.MustCompile(`line=(\w+) numbers="(\d+) (\d+)"`)
+var numbers = regexp.MustCompile(`line=(\S+) numbers="(\d+) (\d+)"`)
 
 // adopt gives a new telephone to a person, the way a family does.
 func (h *home) adopt(p *simline.Phone, person string) {

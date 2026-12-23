@@ -1,0 +1,31 @@
+#!/bin/sh
+# Reads wifi.txt from the memory card. A line "name = ..." means: use this network from now on.
+set -eu
+file=${1:-/boot/firmware/wifi.txt}
+clean=${2:-/opt/ahoy/wifi.txt}
+# Windows adds a mark at the start of the file and a sign at the end of each line.
+get() { sed 's/^\xef\xbb\xbf//; s/\r$//' "$file" | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" | head -n 1 | sed 's/[[:space:]]*$//'; }
+name=$(get name)
+[ -n "$name" ] || exit 0
+password=$(get password)
+country=$(get country | tr '[:lower:]' '[:upper:]')
+case $country in [A-Z][A-Z]) raspi-config nonint do_wifi_country "$country" || true ;; esac
+rfkill unblock wifi || true
+
+nmcli -t -f UUID,TYPE connection show | sed -n 's/:802-11-wireless$//p' | while read -r id; do
+	[ "$(nmcli -g connection.id connection show "$id")" != ahoy-new ] || nmcli connection delete "$id"
+done
+set -- connection add type wifi con-name ahoy-new ifname wlan0 ssid "$name" connection.autoconnect-priority 10
+[ -z "$password" ] || set -- "$@" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password"
+nmcli "$@"
+# The network before this one stays until the new one has worked, so a typing mistake does not cut the box off.
+if nmcli connection up ahoy-new; then
+	nmcli connection delete ahoy-wifi 2>/dev/null || true
+	nmcli connection modify ahoy-new connection.id ahoy-wifi
+	said="The box is on the network \"$name\" now."
+else
+	said="The box could not get onto the network \"$name\". Please check the name and the password. It will keep trying."
+fi
+{ printf '%s\r\n\r\n' "$said"; sed 's/$/\r/' "$clean"; } > "$file.new"
+mv "$file.new" "$file"
+sync

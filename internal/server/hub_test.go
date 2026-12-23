@@ -670,6 +670,25 @@ func TestLines(t *testing.T) {
 	})
 }
 
+// A handset that lies next to its telephone can't ring. The caller hears "busy",
+// unless another phone of the same person rings.
+func TestAPhoneThatCannotRing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		d, one, two := f.phone(f.dad, "d1"), f.phone(f.juniper, "j1"), f.phone(f.juniper, "j2")
+		d.dial(f.juniper)
+		one.last(protocol.Ring)
+		two.last(protocol.Ring)
+		one.media("busy")
+		d.last(protocol.Calling)
+		two.media("busy")
+		if s := d.last(protocol.Stop); s.Why != protocol.WhyBusy {
+			t.Errorf("Dad hears %+v", s)
+		}
+	})
+}
+
 // pushes remembers what was sent to browsers that are closed.
 type pushes struct{ got chan string }
 

@@ -1,0 +1,11 @@
+About your old phone. Change a line below, save this file, and start the box or the line test again.
+Then take the adapter's power away for a moment, because it reads this only when it starts.
+
+How hard to ring the bell: 45, 50 or 55. Take more if the bell is weak or silent.
+
+ring = 45
+
+If the digits you dial don't arrive, write yes here. The adapter then plays its own dial tone and
+collects the number itself.
+
+dial first = no

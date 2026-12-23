@@ -242,8 +242,12 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 					s.live(c)
 				}
 			}
+		case "busy":
+			s.cannotRing(c, p, protocol.WhyBusy)
 		case "failed":
 			switch {
+			case c.to == nil && p != c.from:
+				s.cannotRing(c, p, protocol.WhyOffline)
 			case c.to == nil || (p != c.from && p != c.to) || m.Round != c.round:
 			case !c.answered.IsZero() && c.round < maxRounds && len(c.gone) == 0:
 				s.join(c, p, c.other(p)) // it worked before, so look for a new path
@@ -510,6 +514,17 @@ func (s *Server) ringLine(c *call, number string) {
 	p.kick = func() {}
 	c.rings[p] = to
 	s.plan(c)
+}
+
+// cannotRing takes one phone out of a call it can't ring for. The others go on.
+func (s *Server) cannotRing(c *call, p *phone, why string) {
+	if _, on := c.rings[p]; !on || c.to != nil {
+		return
+	}
+	delete(c.rings, p)
+	if len(c.rings) == 0 && !slices.ContainsFunc(c.callees, func(e *callee) bool { return e.woken }) {
+		s.end(c, nil, why)
+	}
 }
 
 // decline stops all of one person's phones. When nobody is left to ring, the

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"math/rand/v2"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -54,10 +55,11 @@ type desk struct {
 	log  *slog.Logger
 	news chan any
 
-	link   *link
-	stop   context.CancelFunc // ends the link
-	online bool
-	phone  *protocol.Phone // what the server last said about this phone
+	link    *link
+	stop    context.CancelFunc // ends the link
+	online  bool
+	missing bool            // the adapter or the telephone is gone
+	phone   *protocol.Phone // what the server last said about this phone
 
 	phase  phase
 	digits string
@@ -148,7 +150,20 @@ func (d *desk) run(ctx context.Context) {
 		case x := <-d.news:
 			d.hear(ctx, x)
 		}
+		d.b.sign(d.line.ID(), d.sign())
 	}
+}
+
+func (d *desk) sign() Sign {
+	switch {
+	case d.belled != "":
+		return Ringing
+	case d.missing:
+		return Trouble
+	case !d.online:
+		return Starting
+	}
+	return Ready
 }
 
 func (d *desk) close() {
@@ -270,8 +285,18 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 		}
 	case line.RingFailed:
 		d.log.Warn("the bell did not ring", "why", e.Why)
+		if d.belled != "" && d.belled != "supper" {
+			state := "failed"
+			if e.Why == "busy" { // the handset lies next to the telephone
+				state = "busy"
+			}
+			d.send(protocol.Up{Type: protocol.Media, Call: d.belled, State: state})
+			d.rings = slices.DeleteFunc(d.rings, func(r ringing) bool { return r.call == d.belled })
+		}
+		d.belled = ""
 	case line.Lost:
 		d.log.Warn("the telephone is gone", "why", e.Why)
+		d.missing = true
 		d.hang()
 		d.rings, d.belled = nil, ""
 		if d.stop != nil {
@@ -279,6 +304,7 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 			d.stop, d.online = nil, false
 		}
 	case line.Ready:
+		d.missing = false
 		if d.link != nil && d.stop == nil {
 			d.connect(ctx, d.link.key)
 		}

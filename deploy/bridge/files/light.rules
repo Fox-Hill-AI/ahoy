@@ -1,0 +1,2 @@
+# The program may change the light on the front.
+ACTION=="add", SUBSYSTEM=="leds", KERNEL=="ahoy-*", RUN+="/usr/bin/chgrp ahoy /sys%p/brightness /sys%p/trigger", RUN+="/usr/bin/chmod g+w /sys%p/brightness /sys%p/trigger"

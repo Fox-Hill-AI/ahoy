@@ -32,7 +32,7 @@ const usage = `Ahoy: a private phone company for your family.
 Add -h to a command to see its settings. Every setting can also come from the
 environment: --data is AHOY_DATA, --behind-proxy is AHOY_BEHIND_PROXY.
 
-Ahoy can't call 911. Keep a phone in the house that can.
+By itself Ahoy can't call 911. Keep a phone in the house that can.
 `
 
 func main() {
