@@ -1,5 +1,5 @@
 [Unit]
-Description=Ahoy, a private phone company for your family
+Description=Ahoy, a private phone system for your family
 Documentation=https://github.com/Fox-Hill-AI/ahoy
 After=network-online.target
 Wants=network-online.target

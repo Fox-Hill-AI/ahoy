@@ -280,6 +280,50 @@ func TestAnOldPhoneCallsAnother(t *testing.T) {
 	b.Hang()
 }
 
+// Somebody on key 9 and somebody on key 1 must never pick up a call to 911, not even when it is dialed slowly.
+func TestNineOneOneIsNotNineOrOne(t *testing.T) {
+	h := newHome(t)
+	june := h.child("June")
+	for _, name := range []string{"Ada", "Ben", "Cleo", "Dov", "Edie", "Finn", "Gus", "Hana"} {
+		h.child(name)
+	}
+	people := h.people()
+	on := map[string]bool{}
+	for name, p := range people {
+		if name != "June" {
+			on[h.key(june, p.ID)] = true
+		}
+	}
+	if !on["1"] || !on["9"] {
+		t.Fatalf("keys 1 and 9 need somebody on them: %v", on)
+	}
+	p := simline.New("kitchen")
+	h.plug(p)
+	h.adopt(p, june)
+
+	p.Lift()
+	hearsTone(t, p, "the dial tone", 350, 440)
+	for _, d := range []string{"9", "1", "1"} {
+		p.Dial(d)
+		time.Sleep(2 * time.Second) // a kid who looks for the next key
+	}
+	hears(t, p, "that it can't", words(protocol.WhyEmergency))
+	p.Hang()
+	var called []string
+	if err := h.db.Do(func(tx *store.Tx) error {
+		l, err := tx.Calls(people["Mom"].HomeID, time.Time{}, 50)
+		for _, c := range l {
+			called = append(called, c.To.Name)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(called) != 1 || called[0] != "911" {
+		t.Errorf("the only call should be the one to 911, not %q", called)
+	}
+}
+
 func TestWhatAnOldPhoneSays(t *testing.T) {
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
