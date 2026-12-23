@@ -16,6 +16,8 @@ type Helm struct {
 	Invites []Invite     `json:"invites"`
 	Lines   []Line       `json:"lines"`
 	Server  ServerStatus `json:"server"`
+	// More is true when the log goes further back than this.
+	More bool `json:"more,omitempty"`
 	// Waiting are old telephones at the box that nobody has given to somebody yet,
 	// for the home that owns the box only.
 	Waiting []NewPhone `json:"waiting,omitempty"`
@@ -36,6 +38,8 @@ type Home struct {
 	// deleted. 0 keeps nothing.
 	KeepLog      int `json:"keepLog"`
 	KeepMessages int `json:"keepMessages"`
+	// Code is true when four digits open the Helm.
+	Code bool `json:"code,omitempty"`
 }
 
 // Person has a phone in this home.
@@ -45,16 +49,29 @@ type Person struct {
 	Flag    Flag   `json:"flag"`
 	Grown   bool   `json:"grown"`
 	Captain bool   `json:"captain"` // may use the Helm
+	// Above is a captain who was here before the one asking. Only they, or a
+	// captain from before them, can take them off the Helm.
+	Above bool `json:"above,omitempty"`
+	// Chose is false until they have picked their flag themselves.
+	Chose bool `json:"chose,omitempty"`
 	// Rules, AlsoRing, TakesMessages and Look matter mostly for children.
-	Rules         rules.Rules       `json:"rules"`
-	AlsoRing      bool              `json:"alsoRing"` // ring the captains' phones too
-	TakesMessages bool              `json:"takesMessages"`
-	Look          map[string]string `json:"look"`
-	Now           Now               `json:"now"`
-	Crew          []Contact         `json:"crew"`
-	Devices       []Device          `json:"devices"`
-	Messages      []Message         `json:"messages"`
-	Asks          []Ask             `json:"asks"`
+	Rules         rules.Rules `json:"rules"`
+	AlsoRing      bool        `json:"alsoRing"` // ring the captains' phones too
+	TakesMessages bool        `json:"takesMessages"`
+	// PrivateMessages keeps their messages to themselves: no captain can play them.
+	PrivateMessages bool              `json:"privateMessages"`
+	Look            map[string]string `json:"look"`
+	Now             Now               `json:"now"`
+	Crew            []Contact         `json:"crew"`
+	Devices         []Device          `json:"devices"`
+	Messages        []Message         `json:"messages"`
+	Asks            []Ask             `json:"asks"`
+	// Today is the plan that counts today, with the coming night.
+	Today    []Slot `json:"today"`
+	School   bool   `json:"school"`   // today
+	Tomorrow bool   `json:"tomorrow"` // school tomorrow
+	// Friends are the minutes with friends on each of the last seven days, today last.
+	Friends []int `json:"friends"`
 }
 
 // Contact is one person in somebody's crew, with the switches a captain sets.
@@ -70,9 +87,13 @@ type Contact struct {
 	In     bool   `json:"in"`
 	Out    bool   `json:"out"`
 	Always bool   `json:"always"`
-	Max    int    `json:"max"` // longest call in minutes, 0 for no limit
-	// Waiting is true when the other family has taken their side away.
+	Max    int    `json:"max"`              // longest call in minutes, 0 for no limit
+	Break  bool   `json:"break,omitempty"`  // the kid is taking a break from them
+	Family bool   `json:"family,omitempty"` // a sister or brother: no friend minutes
+	// Waiting is true when the other family's yes is missing. Digits are set while
+	// it has not come yet: both families see the same four.
 	Waiting bool   `json:"waiting,omitempty"`
+	Digits  string `json:"digits,omitempty"`
 	Can     bool   `json:"can"` // may ring in right now
 	Why     string `json:"why,omitempty"`
 }
@@ -117,7 +138,15 @@ type Invite struct {
 	Kind    string    `json:"kind"` // "friend", "guest", "captain" or "device"
 	For     string    `json:"for,omitempty"`
 	Name    string    `json:"name"`
+	Always  bool      `json:"always,omitempty"` // they get through at any hour
 	Expires time.Time `json:"expires"`
+}
+
+// Change is something a captain did at the Helm: "Dad", "changed Mia’s hours".
+type Change struct {
+	Who string    `json:"who"`
+	Say string    `json:"say"`
+	At  time.Time `json:"at"`
 }
 
 // Line connects Ahoy to another calling platform or a phone company over SIP.

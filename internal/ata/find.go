@@ -1,6 +1,7 @@
 package ata
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"net"
@@ -10,6 +11,7 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,12 +35,32 @@ func (s *Settings) Find(ctx context.Context) ([]Found, error) {
 	}
 	fs := []Found{}
 	for _, f := range readNeighbors(table) {
-		if s.From.Contains(f.Addr) && len(fs) < maxHails {
-			f.Ours = s.Store.has(f.MAC)
+		if !s.From.Contains(f.Addr) || len(fs) >= maxHails {
+			continue
+		}
+		f.Ours = s.Store.has(f.MAC)
+		// The list also has the address from before, if the router has given out a new one. Only one of them answers.
+		if i := slices.IndexFunc(fs, func(x Found) bool { return x.MAC == f.MAC }); i < 0 {
 			fs = append(fs, f)
+		} else if !s.answers(ctx, fs[i].Addr) {
+			fs[i] = f
 		}
 	}
 	return fs, nil
+}
+
+// answers tells whether there is a web page at this address.
+func (s *Settings) answers(ctx context.Context, at netip.Addr) bool {
+	ctx, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+	for i, usual := range [2]int{443, 80} {
+		c, err := new(net.Dialer).DialContext(ctx, "tcp4", net.JoinHostPort(at.String(), strconv.Itoa(cmp.Or(s.webPorts[i], usual))))
+		if err == nil {
+			c.Close()
+			return true
+		}
+	}
+	return false
 }
 
 // knock sends a word to every address of our network. Nobody has to answer it: the computer has to find out the
@@ -98,10 +120,12 @@ func readNeighbors(table string) (fs []Found) {
 		for _, d := range strings.FieldsFunc(anMAC.FindString(l), func(r rune) bool { return r == ':' || r == '-' }) {
 			m += strings.Repeat("0", 2-len(d)) + strings.ToLower(d) // macOS leaves out zeros
 		}
-		if err != nil || !makers.MatchString(m) || slices.ContainsFunc(fs, func(f Found) bool { return f.MAC == m }) {
+		if err != nil || !makers.MatchString(m) || slices.Contains(strings.Fields(l), "0x0") { // Linux: it doesn't answer any more
 			continue
 		}
-		fs = append(fs, Found{MAC: m, Addr: a})
+		if f := (Found{MAC: m, Addr: a}); !slices.Contains(fs, f) {
+			fs = append(fs, f)
+		}
 	}
 	return fs
 }

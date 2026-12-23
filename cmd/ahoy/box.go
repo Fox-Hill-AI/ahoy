@@ -495,7 +495,7 @@ func (b *box) telephones(ctx context.Context, us netip.Prefix, at string) error 
 	}
 	sip := netip.AddrPortFrom(net4.Addr(), 5060)
 	adapters := ata.New(ata.Config{Listen: sip, Store: b.store, Settings: b.adapterPage(net4), Welcome: b.mayCome, Log: b.log})
-	link := &ata.Cable{Interface: b.cable, Net: net4, SIP: sip, Store: b.store, Phone: b.phone, Online: adapters.Online, Zone: b.zone, Log: b.log, Trouble: b.front.cable}
+	link := &ata.Cable{Interface: b.cable, Net: net4, SIP: sip, Store: b.store, Phone: b.phone, Where: adapters.Where, Zone: b.zone, Log: b.log, Trouble: b.front.cable}
 	b.mu.Lock()
 	b.bridge, b.without = br, time.Now()
 	if b.cable == "" {

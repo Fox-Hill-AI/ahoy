@@ -3,7 +3,6 @@ package ata
 import (
 	"bufio"
 	"bytes"
-	_ "embed"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,13 +10,8 @@ import (
 	"strings"
 )
 
-// PhoneFile is the text file that ReadPhone reads, with nothing changed in it yet.
-//
-//go:embed phone.txt
-var PhoneFile []byte
-
-// ReadPhone reads what a person wrote about the phone in a text file like PhoneFile. Without such a file the phone is
-// an ordinary one. What can't be understood is left out and named in the error, the rest counts.
+// ReadPhone reads what a person wrote about the phone in a text file like phone.txt in this folder. Without such a file
+// the phone is an ordinary one. What can't be understood is left out and named in the error, the rest counts.
 func ReadPhone(path string) (Phone, error) {
 	p := Phone{RingVolts: 45}
 	b, err := os.ReadFile(path)

@@ -6,20 +6,25 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Adapter is one phone adapter we have set up.
 type Adapter struct {
 	MAC   string `json:"mac"`             // 12 small hex digits
 	Admin string `json:"admin"`           // password of its own web page
-	Taken bool   `json:"taken,omitempty"` // that password is in use: Install has put it there
-	Ports []Port `json:"ports"`
+	Taken bool   `json:"taken,omitempty"` // that password has been on its way there, so it may be in use
+	// At is where the adapter was when it got its settings, on a network that isn't only ours.
+	At    netip.Addr `json:"at,omitzero"`
+	Ports []Port     `json:"ports"`
 }
 
 // Port is one phone socket: its SIP name and password.
@@ -136,6 +141,16 @@ func (s *Store) save() error {
 	if err == nil {
 		err = os.Rename(f.Name(), s.path)
 	}
+	for i := 0; i < 5 && err != nil && runtime.GOOS == "windows"; i++ { // a virus scanner may be reading it right now
+		time.Sleep(100 * time.Millisecond)
+		err = os.Rename(f.Name(), s.path)
+	}
+	if err == nil && runtime.GOOS != "windows" { // the new name is only safe when its folder is
+		var d *os.File
+		if d, err = os.Open(filepath.Dir(s.path)); err == nil {
+			err = errors.Join(d.Sync(), d.Close())
+		}
+	}
 	return err
 }
 
@@ -161,15 +176,37 @@ func (s *Store) port(user string) *Port {
 	return nil
 }
 
-// take remembers whether the adapter's own web page has our password now.
-func (s *Store) take(mac string, taken bool) error {
+// get gives an adapter that we know.
+func (s *Store) get(mac string) (a Adapter, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, x := range s.list {
-		if x.MAC == mac && x.Taken != taken {
-			x.Taken = taken
-			return s.save()
+		if x.MAC == mac {
+			a, ok = *x, true
+			a.Ports = slices.Clone(x.Ports)
 		}
 	}
+	return a, ok
+}
+
+// at tells where an adapter got its settings the last time.
+func (s *Store) at(mac string) netip.Addr { a, _ := s.get(mac); return a.At }
+
+// give remembers that an adapter gets its settings and with them our password, and where it is.
+func (s *Store) give(mac string, at netip.Addr) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.list {
+		if x.MAC == mac && (!x.Taken || x.At != at) {
+			x.Taken, x.At, s.late = true, at, true
+		}
+	}
+	if !s.late {
+		return nil
+	}
+	if err := s.save(); err != nil {
+		return err
+	}
+	s.late = false
 	return nil
 }

@@ -39,7 +39,7 @@ type phone struct {
 	misses  int
 	call    *call
 	ring    *ring
-	left    *call // was running when the adapter got lost. It may still have it
+	left    *call // is over for us, but the adapter may not know yet
 }
 
 // call is one lifted handset, from lift to hang.
@@ -53,13 +53,19 @@ type call struct {
 	asked  time.Time // when we last asked whether the adapter still has this call
 }
 
-// bye says goodbye to the adapter.
-func (k *call) bye(ctx context.Context) {
-	if k.server != nil {
-		k.server.Bye(ctx)
-	} else {
-		k.client.Bye(ctx)
+// bye says goodbye to the adapter. Without an error, the adapter has confirmed it.
+func (k *call) bye(ctx context.Context) error {
+	if k.server == nil {
+		return k.client.Bye(ctx)
 	}
+	for k.server.LoadState() == 0 { // our answer to its call isn't out yet, and the library falls over without it
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	return k.server.Bye(ctx)
 }
 
 // ask finds out whether the adapter still has this call.
@@ -173,7 +179,7 @@ func (l *phone) Close() error {
 	l.StopRing()
 	ctx, stop := context.WithTimeout(context.Background(), time.Second)
 	defer stop()
-	l.drop(ctx)
+	l.drop(ctx, l.current())
 	for ctx.Err() == nil && l.ringing() { // the bell must not go on without us
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -186,20 +192,20 @@ func (l *phone) Close() error {
 // for when nobody is there any more: an answering machine that took the call stops recording, and a handset that lies
 // next to its phone goes quiet.
 func (l *phone) Release() {
+	k := l.current()
 	l.box.wg.Go(func() {
 		ctx, stop := context.WithTimeout(l.box.ctx, 4*time.Second)
 		defer stop()
-		l.drop(ctx)
+		l.drop(ctx, k)
 	})
 }
+
+func (l *phone) current() *call { l.mu.Lock(); defer l.mu.Unlock(); return l.call }
 
 func (l *phone) ringing() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.ring != nil }
 
 func (l *phone) with(f func(*stream)) {
-	l.mu.Lock()
-	c := l.call
-	l.mu.Unlock()
-	if c != nil {
+	if c := l.current(); c != nil {
 		f(c.media)
 	}
 }
@@ -494,16 +500,17 @@ func (l *phone) lifted(req *sip.Request, tx sip.ServerTransaction) {
 	}
 }
 
-// drop ends the call from our side.
-func (l *phone) drop(ctx context.Context) {
-	l.mu.Lock()
-	k := l.call
-	l.mu.Unlock()
+// drop ends call k from our side.
+func (l *phone) drop(ctx context.Context, k *call) {
 	if k == nil {
 		return
 	}
-	k.bye(ctx)
-	l.finish(k)
+	err := k.bye(ctx)
+	if l.finish(k) && err != nil {
+		l.mu.Lock()
+		l.left = k // the adapter hasn't heard it, and the phone would stay busy
+		l.mu.Unlock()
+	}
 }
 
 func (l *phone) setReady(ok bool) {
@@ -512,6 +519,13 @@ func (l *phone) setReady(ok bool) {
 	l.ready = ok
 	if ok {
 		l.misses, l.left = 0, nil
+		if left != nil { // end it there too, or the phone stays busy
+			l.box.wg.Go(func() {
+				ctx, stop := context.WithTimeout(l.box.ctx, 4*time.Second)
+				defer stop()
+				left.bye(ctx)
+			})
+		}
 	} else if r := l.ring; r != nil {
 		// Like StopRing: the bell may still be ringing behind a cut cable, so the next ring waits for the end of this one.
 		if !r.stopped || r.next != nil {
@@ -534,13 +548,6 @@ func (l *phone) setReady(ok bool) {
 		return
 	}
 	l.emit(line.Event{Kind: line.Ready})
-	if left != nil { // its cable was out: end the call there too, or the phone stays busy
-		l.box.wg.Go(func() {
-			ctx, stop := context.WithTimeout(l.box.ctx, 4*time.Second)
-			defer stop()
-			left.bye(ctx)
-		})
-	}
 }
 
 // check asks the adapter for a sign of life. It is lost after two missing answers in a row.

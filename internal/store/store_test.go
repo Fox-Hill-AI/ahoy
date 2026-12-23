@@ -103,6 +103,7 @@ func TestAFailedChangeLeavesNothing(t *testing.T) {
 func TestTidy(t *testing.T) {
 	db := open(t, ":memory:")
 	must(t, db.Do(fill))
+	today := time.Now().UTC().Format(time.DateOnly)
 	old, fresh := time.Now().Add(-31*24*time.Hour), time.Now().Add(-29*24*time.Hour)
 	must(t, db.Do(func(tx *Tx) error {
 		return errors.Join(
@@ -110,17 +111,23 @@ func TestTidy(t *testing.T) {
 			tx.AddCall(Call{ID: "fresh", FromID: "p", Started: fresh, Why: "hung-up"}),
 			tx.AddMessage(Message{ID: "old", PersonID: "p", Mime: "audio/wav", Created: old}, []byte("x")),
 			tx.AddInvite(Invite{ID: "i", HomeID: "h", Kind: "captain", Expires: time.Now().Add(-time.Minute)}, "token"),
+			tx.AddFriendTime("p", time.Now().UTC().AddDate(0, 0, -9).Format(time.DateOnly), time.Minute),
+			tx.AddFriendTime("p", today, time.Minute),
+			tx.AddFriendTime("p", today, 90*time.Second),
 			tx.Tidy(),
 		)
 	}))
 	must(t, db.Do(func(tx *Tx) error {
-		calls, err := tx.Calls("h", 10)
+		calls, err := tx.Calls("h", time.Time{}, 10)
 		if err != nil || len(calls) != 1 || calls[0].ID != "fresh" {
 			t.Errorf("calls %+v %v", calls, err)
 		}
 		msgs, err := tx.Messages("p")
 		if err != nil || len(msgs) != 1 || msgs[0].ID != "m" {
 			t.Errorf("messages %+v %v", msgs, err)
+		}
+		if spent, err := tx.FriendTime("p"); err != nil || len(spent) != 1 || spent[today] != 150*time.Second {
+			t.Errorf("friend time %v %v", spent, err)
 		}
 		if _, err := tx.InviteByToken("token"); !errors.Is(err, ErrNotFound) {
 			t.Errorf("an old invite still works: %v", err)
@@ -151,4 +158,31 @@ func TestANewerFileIsLeftAlone(t *testing.T) {
 	if _, err := Open(path); err == nil {
 		t.Error("an older Ahoy opened a newer file")
 	}
+}
+
+// A file from before the second migration keeps its people and their minutes.
+func TestUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	all := migrations
+	migrations = all[:1]
+	db, err := Open(path)
+	migrations = all
+	must(t, err)
+	_, err = db.sql.Exec(`INSERT INTO homes(id, name, tz, created) VALUES('h', 'Fox Hill', 'UTC', 1);
+		INSERT INTO people(id, home_id, name, flag, grown, captain, rules, created) VALUES('p', 'h', 'Juniper', '{}', 0, 0,
+		'{"week":[{"start":0,"mode":"bed"}],"end":[{"start":0,"mode":"open"}],"schoolDays":[false,true,true,true,true,true,false],"dayOff":"2026-12-24","who":{"open":"crew","school":"grown","quiet":"none","bed":"none"},"dailyMinutes":45}', 1);
+		INSERT INTO calls(id, from_id, from_peer, to_peer, from_counts, started) VALUES('c', 'p', '{}', '{}', 1, unixepoch() * 1000)`)
+	must(t, err)
+	must(t, db.Close())
+	must(t, open(t, path).Do(func(tx *Tx) error {
+		p, err := tx.Person("p")
+		if err != nil || p.Rules.WeekMinutes != 45 || p.Rules.EndMinutes != 45 || p.Rules.Check() != nil {
+			t.Errorf("%+v %v", p, err)
+		}
+		calls, err := tx.CallsOf("p", 5)
+		if len(calls) != 1 {
+			t.Errorf("calls %+v", calls)
+		}
+		return err
+	}))
 }

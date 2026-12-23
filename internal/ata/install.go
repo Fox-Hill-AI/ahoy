@@ -49,55 +49,71 @@ func (s *Settings) Install(ctx context.Context, f Found, label string) error {
 	if !makers.MatchString(f.MAC) || !s.From.Contains(at) || !at.IsPrivate() && !at.IsLoopback() && !at.IsLinkLocalUnicast() {
 		return errors.New("this is not an adapter on our network")
 	}
-	a, err := s.Store.adapter(f.MAC, 1, maxAdapters)
+	w := newWebPage(at, s.webPorts)
+	password, err := s.enter(ctx, w, f.MAC, strings.TrimSpace(label))
 	if err != nil {
 		return err
 	}
-	w := newWebPage(at, s.webPorts)
-	label = strings.TrimSpace(label)
-	password := label
-	if a.Taken { // we have been here before. The label only counts again if somebody has reset the adapter
-		password = a.Admin
-	}
-	err = w.login(ctx, password)
-	if wrong := (WrongPassword{}); errors.As(err, &wrong) && a.Taken && label != "" && wrong.Left != 1 {
-		password = label
-		err = w.login(ctx, password)
-	}
+	// Only now it is ours: with a wrong password it may have been somebody else's.
+	a, err := s.Store.adapter(f.MAC, 1, 0)
 	if err != nil {
 		return err
 	}
 	if password != a.Admin {
+		// If the power fails from here on, one of the two passwords is right.
+		if err := s.Store.give(a.MAC, at); err != nil {
+			return err
+		}
 		// Until this is done, the adapter forgets all its settings when it restarts.
 		if err := w.change(ctx, password, a.Admin); err != nil {
 			return fmt.Errorf("our own password: %w", err)
 		}
 	}
-	if err := s.Store.take(a.MAC, true); err != nil {
+	if err := s.Store.give(a.MAC, at); err != nil {
 		return err
 	}
-	if s.Shared { // from now on this is where the adapter is
-		s.mu.Lock()
-		if s.first == nil {
-			s.first = map[string]netip.Addr{}
-		}
-		s.first[a.MAC] = at
-		s.mu.Unlock()
-	}
-	if err := w.restore(ctx, s.file(a, false)); err != nil {
+	// Some forget who we are when something changes, so each of these may need another login.
+	if err := w.again(ctx, a.Admin, func() error { return w.restore(ctx, s.file(a, false)) }); err != nil {
 		return fmt.Errorf("its settings: %w", err)
 	}
-	if err := w.restart(ctx); err != nil {
-		// Some forget who we are when they get new settings.
-		if e := w.login(ctx, a.Admin); e != nil {
-			return fmt.Errorf("restarting it: %w", err)
-		}
-		if err := w.restart(ctx); err != nil {
-			return fmt.Errorf("restarting it: %w", err)
-		}
+	err = w.again(ctx, a.Admin, func() error { return w.restart(ctx) })
+	if err != nil && !errors.Is(err, ErrSilent) { // silence is what a restart sounds like
+		return fmt.Errorf("restarting it: %w", err)
 	}
 	s.log().Info("adapter set up through its web page", "mac", a.MAC, "at", at)
 	return nil
+}
+
+// enter logs in and gives the password that was right: the one on the label, or ours if we have been here before. Ours goes
+// first then, but not again after the adapter has refused it, because it only takes a few wrong ones.
+func (s *Settings) enter(ctx context.Context, w *webPage, mac, label string) (string, error) {
+	old, _ := s.Store.get(mac)
+	s.mu.Lock()
+	refused := s.refused[mac]
+	s.mu.Unlock()
+	var wrong WrongPassword
+	if old.Taken && !refused {
+		err := w.login(ctx, old.Admin)
+		if !errors.As(err, &wrong) {
+			return old.Admin, err
+		}
+		s.mu.Lock()
+		if s.refused == nil {
+			s.refused = map[string]bool{}
+		}
+		s.refused[mac] = true
+		s.mu.Unlock()
+		if label == "" {
+			return "", err
+		}
+	}
+	err := w.login(ctx, label)
+	if err == nil {
+		s.mu.Lock()
+		delete(s.refused, mac) // it gets ours next
+		s.mu.Unlock()
+	}
+	return label, err
 }
 
 // webPage is an adapter's own web page.
@@ -243,6 +259,15 @@ func (w *webPage) restore(ctx context.Context, settings []byte) error {
 	f.Write(settings)
 	m.Close()
 	return agreed(w.post(ctx, "restore_cfg?session_token="+url.QueryEscape(w.session), m.FormDataContentType(), b.Bytes(), time.Minute))
+}
+
+// again does something once more after a new login, unless there is no answer at all.
+func (w *webPage) again(ctx context.Context, password string, do func() error) error {
+	err := do()
+	if err == nil || errors.Is(err, ErrSilent) || w.login(ctx, password) != nil {
+		return err
+	}
+	return do()
 }
 
 func (w *webPage) restart(ctx context.Context) error { return agreed(w.form(ctx, "rs")) }

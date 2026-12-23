@@ -12,4 +12,5 @@ import (
 	_ "github.com/gokrazy/tools/cmd/gok"
 
 	_ "github.com/Fox-Hill-AI/ahoy/cmd/ahoy"
+	_ "github.com/Fox-Hill-AI/ahoy/deploy/card/keeper"
 )

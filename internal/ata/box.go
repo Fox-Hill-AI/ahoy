@@ -7,6 +7,7 @@
 package ata
 
 import (
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -15,10 +16,10 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -77,6 +78,7 @@ type Box struct {
 	told  map[string]news                       // what we told new adapters, by Call-ID
 
 	closing bool
+	broken  chan error     // why the box can't go on
 	hail    netip.AddrPort // where new adapters ask around
 	silence time.Duration  // how long a call may be without sound before we ask about it
 }
@@ -93,10 +95,14 @@ func New(cfg Config) *Box {
 		cfg.Check = 10 * time.Second
 	}
 	return &Box{cfg: cfg, log: cfg.Log, ip: cfg.Listen.Addr(), lines: map[string]*phone{},
-		late: map[string]*sipgo.DialogClientSession{}, told: map[string]news{}, silence: 20 * time.Second, hail: hailAddr}
+		late: map[string]*sipgo.DialogClientSession{}, told: map[string]news{}, broken: make(chan error, 1), silence: 20 * time.Second, hail: hailAddr}
 }
 
-// Run serves the adapters until ctx ends. It calls found for every line whose adapter reports.
+// ErrMoved says that this computer has another address in the home network now. A new Box has to start there.
+var ErrMoved = errors.New("the router has given this computer another address")
+
+// Run serves the adapters until ctx ends. It calls found for every line whose adapter reports. If it ends with an error
+// before that, such as ErrMoved, the phones are dead until somebody starts it again.
 func (b *Box) Run(ctx context.Context, found func(line.Line)) error {
 	if b.cfg.Store == nil {
 		return errors.New("ata: no store")
@@ -105,9 +111,20 @@ func (b *Box) Run(ctx context.Context, found func(line.Line)) error {
 	if err := b.open(); err != nil {
 		return err
 	}
-	<-ctx.Done()
-	b.close()
-	return ctx.Err()
+	defer b.close()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case err := <-b.broken:
+		return err
+	}
+}
+
+func (b *Box) fail(err error) {
+	select {
+	case b.broken <- err:
+	default:
+	}
 }
 
 func (b *Box) open() error {
@@ -151,10 +168,16 @@ func (b *Box) open() error {
 	b.server.OnNoRoute(whole(func(req *sip.Request, tx sip.ServerTransaction) {
 		b.reply(req, tx, sip.StatusMethodNotAllowed, "Method Not Allowed", sip.NewHeader("Allow", allow))
 	}))
-	b.wg.Go(func() { b.server.ServeUDP(conn) })
+	b.wg.Go(func() {
+		err := b.server.ServeUDP(conn)
+		if b.ctx.Err() == nil {
+			b.fail(fmt.Errorf("the phones can't reach this computer any more: %w", cmp.Or(err, errors.New("the network has gone"))))
+		}
+	})
 	b.wg.Go(b.watch)
-	if b.cfg.Settings != "" {
+	if b.cfg.Settings != "" { // we are on the home network
 		b.wg.Go(func() { b.hearHails(b.ctx) })
+		b.wg.Go(func() { b.stay(15*time.Second, net.InterfaceAddrs) })
 	}
 	return nil
 }
@@ -255,12 +278,49 @@ func (b *Box) all() []*phone {
 }
 
 // Online tells whether the adapter with these 12 small hex digits is there right now.
-func (b *Box) Online(mac string) bool {
-	return slices.ContainsFunc(b.all(), func(l *phone) bool {
+func (b *Box) Online(mac string) bool { return b.Where(mac).IsValid() }
+
+// Where gives the address from which the adapter with these 12 small hex digits reports, or no valid one if it isn't there
+// right now. Only an adapter that knows its password can report.
+func (b *Box) Where(mac string) (at netip.Addr) {
+	for _, l := range b.all() {
 		l.mu.Lock()
-		defer l.mu.Unlock()
-		return l.ready && strings.HasPrefix(l.user, mac+"-")
-	})
+		if l.ready && strings.HasPrefix(l.user, mac+"-") {
+			at = l.from.Addr().Unmap()
+		}
+		l.mu.Unlock()
+	}
+	return at
+}
+
+// stay ends the box when this computer has moved to another address: the adapters would look for us there. While it has
+// none at all, the network is only out, and we wait.
+func (b *Box) stay(every time.Duration, addrs func() ([]net.Addr, error)) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for moved := 0; moved < 3; {
+		select {
+		case <-b.ctx.Done():
+			return
+		case <-t.C:
+		}
+		as, err := addrs()
+		if err != nil {
+			continue
+		}
+		here, elsewhere := false, false
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok {
+				ip, _ := netip.AddrFromSlice(n.IP)
+				here = here || ip.Unmap() == b.ip
+				elsewhere = elsewhere || ip.Unmap().Is4() && ip.Unmap().IsPrivate()
+			}
+		}
+		if moved++; here || !elsewhere {
+			moved = 0
+		}
+	}
+	b.fail(ErrMoved)
 }
 
 func (b *Box) watch() {

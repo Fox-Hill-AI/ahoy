@@ -26,11 +26,11 @@ type Settings struct {
 	// From is the only network that gets an answer, because the settings hold the adapter's passwords.
 	From netip.Prefix
 	// Shared says that other devices are on that network too. Then only the first address that asks for an adapter's
-	// settings gets them, and another one only while the adapter isn't Online: the router may have given it a new address.
+	// settings gets them, and another one only while the adapter isn't there: the router may have given it a new address.
 	Shared bool
-	// Online tells whether an adapter is there right now, by its 12 small hex digits. It is Box.Online.
-	Online func(mac string) bool
-	Phone  Phone
+	// Where gives the address of an adapter that is there right now, by its 12 small hex digits. It is Box.Where.
+	Where func(mac string) netip.Addr
+	Phone Phone
 	// Zone is the family's time zone, or nil while nobody knows it. Phones set their clock by what the adapter says when
 	// it rings them, and the adapter starts afresh each night at four.
 	Zone func() *time.Location
@@ -38,9 +38,9 @@ type Settings struct {
 
 	webPorts [2]int // of the adapter's own web page, for tests
 
-	mu    sync.Mutex
-	first map[string]netip.Addr
-	noted map[string]bool
+	mu      sync.Mutex
+	noted   map[string]bool
+	refused map[string]bool // adapters that didn't take our password the last time: somebody has reset them
 }
 
 // maxAdapters keeps a stranger from filling our memory with made-up adapters. A home needs one or two.
@@ -85,16 +85,26 @@ func (s *Settings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if !s.welcome(strings.ToLower(m[1]), from.Addr().Unmap()) {
-		s.log().Warn("somebody else asked for an adapter's settings and got nothing. If this is the adapter with a new address, it gets them when its old address is silent", "mac", m[1], "from", from.Addr())
+	mac, at := strings.ToLower(m[1]), from.Addr().Unmap()
+	if !s.welcome(mac, at) {
+		s.log().Warn("somebody else asked for an adapter's settings and got nothing. If this is the adapter with a new address, it gets them when its old address is silent", "mac", mac, "from", at)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
-	a, err := s.Store.adapter(m[1], 1, maxAdapters)
+	a, err := s.Store.adapter(mac, 1, maxAdapters)
 	if errors.Is(err, errFull) {
-		s.log().Warn("too many adapters: delete the ones that are gone from the file, or the whole file", "mac", m[1])
+		s.log().Warn("too many adapters: delete the ones that are gone from the file, or the whole file", "mac", mac)
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
+	}
+	if err == nil && r.Method == http.MethodGet {
+		s.mu.Lock()
+		delete(s.refused, mac)
+		s.mu.Unlock()
+		if !s.Shared {
+			at = netip.Addr{}
+		}
+		err = s.Store.give(mac, at)
 	}
 	if err != nil {
 		s.log().Error("adapter not saved", "err", err)
@@ -115,22 +125,22 @@ func (s *Settings) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// welcome tells whether somebody at this address may have the adapter's settings, with its passwords in them.
 func (s *Settings) welcome(mac string, from netip.Addr) bool {
 	if !s.Shared {
 		return true
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if a, ok := s.first[mac]; ok && a == from {
-		return true
-	} else if ok && (s.Online == nil || s.Online(mac)) || !ok && len(s.first) >= maxAdapters {
+	if !makers.MatchString(mac) {
 		return false
 	}
-	if s.first == nil {
-		s.first = map[string]netip.Addr{}
+	if s.Where != nil {
+		if at := s.Where(mac); at.IsValid() {
+			return at == from
+		}
 	}
-	s.first[mac] = from
-	return true
+	// It isn't there right now. With a new address it looks like a stranger, but it would be locked out without this.
+	at := s.Store.at(mac)
+	return !at.IsValid() || at == from || s.Where != nil
 }
 
 // note writes down once what else was asked for: the first real adapter may well want another name.

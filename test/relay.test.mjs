@@ -13,7 +13,7 @@ for (const [name, tls, only, want] of [['over UDP', false, 'udp', 'relay udp'], 
   test(`a relayed call ${name}`, async () => {
     const v = await start({ tls });
     try {
-      const dad = await setUp(v, 'Dad', 'Fox Hill', { only });
+      const dad = await setUp(v, 'Dad', 'Harbor Street', { only });
       await addKid(dad, 'Juniper');
       const juniper = await pair(v, dad, 'Juniper', { only });
       await ring(juniper, 'Dad');

@@ -61,8 +61,8 @@ export const emblem = f => svg('svg', { class: 'em', viewBox: '-100 -100 200 200
 let zone;
 export const setZone = tz => { zone = tz || undefined; };
 const parts = (d, o) => { try { return new Intl.DateTimeFormat('en-US', { timeZone: zone, ...o }).format(d); } catch { return new Intl.DateTimeFormat('en-US', o).format(d); } };
-export const clock = d => parts(new Date(d), { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(/\s?([AP])M/, (_, x) => ` ${x.toLowerCase()}m`);
-export const clockFull = d => parts(new Date(d), { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/, (_, x) => ` ${x.toLowerCase()}m`);
+export const clock = d => parts(new Date(d), { hour: 'numeric', minute: '2-digit' }).replace(':00', '').replace(/\s?([AP])M/, (_, x) => `\u00a0${x.toLowerCase()}m`);
+export const clockFull = d => parts(new Date(d), { hour: 'numeric', minute: '2-digit' }).replace(/\s?([AP])M/, (_, x) => `\u00a0${x.toLowerCase()}m`);
 export const dayKey = d => parts(new Date(d), { year: 'numeric', month: '2-digit', day: '2-digit' });
 export function day(d) {
   const k = dayKey(d);
@@ -76,7 +76,7 @@ export const until = d => (dayKey(d) === dayKey(Date.now()) || new Date(d) - Dat
 export const minutesNow = () => { const [a, b] = parts(new Date(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).split(':'); return a * 60 + +b; };
 export const weekdayNow = () => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(parts(new Date(), { weekday: 'short' }));
 export const dateNow = (plus = 0) => { const [m, d, y] = dayKey(Date.now() + plus * 864e5).split('/'); return `${y}-${m}-${d}`; };
-export const spell = min => `${(Math.floor(min / 60) + 11) % 12 + 1}${min % 60 ? ':' + String(min % 60).padStart(2, '0') : ''} ${min % 1440 < 720 ? 'am' : 'pm'}`;
+export const spell = min => `${(Math.floor(min / 60) + 11) % 12 + 1}${min % 60 ? ':' + String(min % 60).padStart(2, '0') : ''}\u00a0${min % 1440 < 720 ? 'am' : 'pm'}`;
 export const long = s => s < 60 ? `${s} ${s === 1 ? 'second' : 'seconds'}` : s < 120 ? '1 minute' : `${Math.round(s / 60)} minutes`;
 export const count = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 export const names = list => list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
@@ -85,20 +85,25 @@ export const names = list => list.length < 2 ? list.join('') : list.slice(0, -1)
 
 // sheet slides a panel up from the bottom, or shows it in the middle of a wide screen.
 export function sheet(title, build, { onclose } = {}) {
-  const close = () => { if (box.open) box.close(); };
+  const gone = () => { box.remove(); onclose?.(); };
+  const close = () => { if (box.open) box.close(); else if (box.dataset.held) { delete box.dataset.held; gone(); } };
   const box = h('dialog.sheet', { 'aria-label': title },
     h('header', h('h2', title), h('button.round', { 'aria-label': 'Close', onclick: close }, icon('x'))));
   const body = h('div.in');
   add(body, [build(close, box)]);
   box.append(body);
   box.addEventListener('click', e => { if (e.target === box) close(); });
-  box.addEventListener('close', () => { box.remove(); onclose?.(); });
+  box.addEventListener('close', () => { if (!box.open && !box.dataset.held) gone(); });
   document.body.append(box);
   box.showModal();
   return close;
 }
 
-export const closeSheets = () => document.querySelectorAll('dialog.sheet[open]').forEach(d => d.close());
+// A call covers everything. What was open waits behind it and comes back after.
+export const holdSheets = () => document.querySelectorAll('dialog.sheet[open]').forEach(d => { d.dataset.held = 'yes'; d.close(); });
+export const freeSheets = () => document.querySelectorAll('dialog.sheet[data-held]').forEach(d => { delete d.dataset.held; d.showModal(); });
+
+export const closeSheets = () => document.querySelectorAll('dialog.sheet').forEach(d => { if (d.open) d.close(); else d.remove(); });
 
 // ask puts a yes-or-no question and gives the answer.
 export const ask = (title, body, yes, { danger } = {}) => new Promise(done => {
@@ -110,14 +115,17 @@ export const ask = (title, body, yes, { danger } = {}) => new Promise(done => {
 });
 
 let toasts;
-export function toast(text, { bad, onclick } = {}) {
+export function toast(text, { bad, onclick, slow } = {}) {
   if (!text) return;
   if (!toasts) toasts = h('div.toasts', { role: 'status', 'aria-live': 'polite', popover: 'manual' });
   document.body.append(toasts);
+  // One word at a time: the same one isn't said twice, and two are enough.
+  const old = [...toasts.children];
+  for (const o of old) if (o.textContent === text || old.indexOf(o) < old.length - 1) o.remove();
   const t = h(onclick ? 'button.toast' : 'div.toast', { class: bad ? 'bad' : '', onclick: onclick && (() => { t.remove(); onclick(); }) }, icon(bad ? 'warning-circle-fill' : onclick ? 'hand-waving' : 'check'), h('span', text));
   toasts.append(t);
   try { toasts.hidePopover(); toasts.showPopover(); } catch { /* an old browser shows it in the page */ }
-  const stay = bad || onclick ? 6000 : 3200;
+  const stay = slow ? 9000 : bad || onclick ? 6000 : 3200;
   setTimeout(() => t.classList.add('gone'), stay);
   setTimeout(() => t.remove(), stay + 400);
 }

@@ -1,6 +1,6 @@
 // Decides what is on the screen.
 import { act, api, connect, on, state, watchHelm } from './link.js';
-import { $, closeSheets, h, icon, setZone, toast } from './ui.js';
+import { $, closeSheets, h, icon, setZone } from './ui.js';
 import * as calls from './call.js';
 import * as helm from './helm.js';
 import * as phone from './phone.js';
@@ -30,27 +30,29 @@ const views = { '': phone.home, keypad: phone.keypad, calls: phone.callsPage, yo
 function draw() {
   const me = state.phone;
   if (!me) return;
-  if (!isOn && !(isOn = sound.unlocked())) {
-    const first = !me.you.grown && !me.you.chose && !me.look?.lock;
-    if (last === 'first' && first) return; // somebody is busy with it
-    show(first ? start.firstFlag(me, fly) : start.switchOn(me, switchOn), first ? 'first' : 'off');
+  if (!me.you.grown && !me.you.chose && !me.look?.lock) {
+    if (last !== 'first') show(start.firstFlag(me, fly), 'first'); // else somebody is busy with it
     return;
   }
+  if (!isOn && !(isOn = sound.unlocked())) { show(start.switchOn(me, switchOn), 'off'); return; }
   let at = location.hash.slice(1);
   if (/^(join|setup)=/.test(at)) return;
   const deep = at.split('/');
   if (deep[0] === 'helm' && !me.you.captain) at = '';
   if (deep[0] !== 'helm' || !me.you.captain) { show((views[at] || views[''])(), views[at] ? at : ''); return; }
+  if (me.you.locked) { state.helm = null; if (last !== 'locked') show(helm.locked(), 'locked'); return; }
   watchHelm();
   if (!state.helm) { show(h('main.scr.helm', h('p.sub', 'One moment…')), 'wait'); return; }
   if (deep[3] !== 'hours') helm.leaveHours();
-  show(deep[1] === 'log' ? helm.log() : deep[1] === 'home' ? helm.homePage() : deep[1] === 'p' ? (deep[3] === 'hours' ? helm.hours(deep[2]) : helm.person(deep[2])) : helm.helm(), at);
+  if (deep[1] !== 'log') helm.leaveLog();
+  if (deep[1] !== 'changes') helm.leaveChanges();
+  show(deep[1] === 'log' ? helm.log() : deep[1] === 'changes' ? helm.changes() : deep[1] === 'home' ? helm.settings() : deep[1] === 'p' ? (deep[3] === 'hours' ? helm.hours(deep[2]) : helm.person(deep[2])) : helm.helm(), at);
 }
 
 // fly saves the first flag. The press also switches the phone on.
 async function fly(flag) {
   sound.unlock();
-  if (await act(api('PUT', 'me/flag', flag))) await switchOn();
+  if (await act(api('PUT', 'me/flag', flag))) { state.phone.you.chose = true; state.phone.you.flag = flag; await switchOn(); }
 }
 
 async function switchOn() {
@@ -60,9 +62,7 @@ async function switchOn() {
   if (state.phone.look?.names === 'yes') sound.say(''); // wakes the voices up
   draw();
   wake.stayAwake();
-  try { await calls.openMic(); if (!calls.current()) calls.closeMic(); } catch (e) {
-    toast(e?.message === 'insecure' ? 'The microphone works only when Ahoy is opened with https.' : 'Ahoy needs the microphone. Allow it in this browser’s settings.', { bad: true });
-  }
+  await phone.tryMic();
 }
 
 phone.onRedraw(draw);
@@ -87,11 +87,11 @@ addEventListener('hashchange', () => { if (/^#(join|setup)=/.test(location.hash)
   const [, what, token] = location.hash.match(/^#(join|setup)=([A-Za-z0-9]+)/) || [];
   wake.start();
   let info;
+  const slow = setTimeout(() => show(h('main.scr.start', h('p.sub', { role: 'status' }, 'Connecting…')), 'connecting'), 600);
   try { info = await api('GET', 'info'); } catch (e) {
-    show(h('main.scr.start', h('h1', 'Lost at sea'), h('p.sub', e.message)), 'lost');
-    setTimeout(begin, 4000);
+    show(start.lost(e.message, begin), 'lost');
     return;
-  }
+  } finally { clearTimeout(slow); }
   if (what === 'setup' && info.needsSetup) { show(start.setup(token), 'setup'); return; }
   if (what === 'join') { show(await start.join(token), 'join'); return; }
   if (what) history.replaceState(null, '', './');

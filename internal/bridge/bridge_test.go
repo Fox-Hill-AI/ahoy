@@ -303,7 +303,7 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 	within(t, 5*time.Second, "the call in the log", func() bool {
 		n := 0
 		_ = h.db.Do(func(tx *store.Tx) error {
-			l, err := tx.Calls(house, 50)
+			l, err := tx.Calls(house, time.Time{}, 50)
 			for _, c := range l {
 				if c.To.Number == "5551234567" {
 					n++

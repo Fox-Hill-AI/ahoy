@@ -1,9 +1,9 @@
 package server
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"math"
@@ -54,6 +54,16 @@ func (s *Server) routes(mux *http.ServeMux) {
 				fail(w, http.StatusForbidden, "captain", "Only a captain of this home can do that.")
 				return
 			}
+			s.mu.Lock()
+			shut := s.locked(d, p)
+			if !shut {
+				s.opened[d.ID] = time.Now()
+			}
+			s.mu.Unlock()
+			if shut {
+				fail(w, http.StatusLocked, "locked", "Open the Helm with its four digits first.")
+				return
+			}
 			f(w, r, d, p)
 		})
 	}
@@ -73,6 +83,9 @@ func (s *Server) routes(mux *http.ServeMux) {
 	phone("POST /api/v1/me/asks", s.ask)
 	phone("DELETE /api/v1/me/asks/{id}", s.unask)
 	phone("PUT /api/v1/me/push", s.setPush)
+	phone("POST /api/v1/me/rest", s.rest)
+	phone("PATCH /api/v1/me/crew/{id}", s.takeBreak)
+	phone("POST /api/v1/helm/open", s.openHelm)
 	phone("POST /api/v1/messages", s.leaveMessage)
 	phone("GET /api/v1/messages/{id}/sound", s.playMessage)
 	phone("POST /api/v1/messages/{id}/heard", s.hearMessage)
@@ -84,7 +97,12 @@ func (s *Server) routes(mux *http.ServeMux) {
 	captain("PATCH /api/v1/people/{id}", s.editPerson)
 	captain("DELETE /api/v1/people/{id}", s.deletePerson)
 	captain("PUT /api/v1/people/{id}/rules", s.setRules)
-	captain("POST /api/v1/people/{id}/minutes", s.moreMinutes)
+	captain("POST /api/v1/people/{id}/open", s.openNow)
+	captain("POST /api/v1/off", s.daysOff)
+	captain("PUT /api/v1/helm/code", s.setCode)
+	captain("GET /api/v1/log", s.olderLog)
+	captain("GET /api/v1/changes", s.changes)
+	captain("POST /api/v1/asks/{id}/yes", s.sayYes)
 	captain("DELETE /api/v1/asks/{id}", s.sayNo)
 	captain("POST /api/v1/people/{id}/hush", s.hush)
 	captain("POST /api/v1/people/{id}/crew", s.addContact)
@@ -183,13 +201,15 @@ func (s *Server) room(w http.ResponseWriter, home string) bool {
 	return n < maxPeople
 }
 
-func cleanName(v string) string {
+func cleanName(v string) string { return cleanText(v, 30) }
+
+func cleanText(v string, n int) string {
 	return clip(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) && r != '\u200c' && r != '\u200d' { // letters nobody sees; two joiners belong to some languages and to emoji
 			return -1
 		}
 		return r
-	}, v), 30)
+	}, v), n)
 }
 
 var word = regexp.MustCompile(`^[a-z0-9-]{1,20}$`)
@@ -204,12 +224,17 @@ func flagBesides(w *store.World, person string, more ...protocol.Flag) protocol.
 	for _, c := range w.Crew[person] {
 		more = append(more, w.Peer(c).Flag)
 	}
+	return freeFlag(more)
+}
+
+// freeFlag finds a flag whose emblem is not taken.
+func freeFlag(taken []protocol.Flag) protocol.Flag {
 	for _, f := range flags {
-		if !slices.ContainsFunc(more, func(o protocol.Flag) bool { return o.P == f.P }) {
+		if !slices.ContainsFunc(taken, func(o protocol.Flag) bool { return o.P == f.P }) {
 			return f
 		}
 	}
-	return nextFlag(len(more))
+	return nextFlag(len(taken))
 }
 
 func cleanFlag(f protocol.Flag) protocol.Flag {
@@ -312,13 +337,17 @@ func (s *Server) setPush(w http.ResponseWriter, r *http.Request, d store.Device,
 	})
 }
 
-// change runs one change to the database and answers the request.
-func (s *Server) change(w http.ResponseWriter, what string, f func(*store.Tx) error) bool {
+// change runs one change to the database and answers the request. What comes
+// after a change that worked goes into then.
+func (s *Server) change(w http.ResponseWriter, what string, f func(*store.Tx) error, then ...func()) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.save(what, f); err != nil {
 		s.oops(w, err)
 		return false
+	}
+	for _, f := range then {
+		f()
 	}
 	s.refreshSoon()
 	reply(w, map[string]bool{"ok": true})
@@ -363,34 +392,27 @@ func (s *Server) leaveMessage(w http.ResponseWriter, r *http.Request, d store.De
 		s.oops(w, err)
 		return
 	}
-	s.pushTo(t.person, push{Kind: "message", Title: "A message from " + t.from.Name, Flag: t.from.Flag}, 24*time.Hour)
+	s.pushTo(t.person, push{Kind: "message", At: "calls", Title: "A message from " + t.from.Name, Flag: t.from.Flag}, 24*time.Hour)
 	s.refreshSoon()
 	reply(w, map[string]string{"id": m.ID})
 }
 
-// myMessage finds a message this phone may hear: its own, or for a captain, a child's.
-func (s *Server) myMessage(id string, me store.Person) (m store.Message, err error) {
-	err = s.db.Do(func(tx *store.Tx) (err error) {
-		if m, err = tx.Message(id); err != nil {
-			return err
-		}
-		if m.PersonID == me.ID {
-			return nil
-		}
-		owner, err := tx.Person(m.PersonID)
-		if err != nil {
-			return err
-		}
-		if !me.Captain || owner.HomeID != me.HomeID || owner.Grown {
-			return store.ErrNotFound
-		}
-		return nil
-	})
+// myMessage finds a message this phone may hear: its own, or at the Helm, a
+// child's, unless they are private.
+func (s *Server) myMessage(id string, d store.Device, me store.Person) (m store.Message, err error) {
+	if err = s.db.Do(func(tx *store.Tx) (err error) { m, err = tx.Message(id); return err }); err != nil || m.PersonID == me.ID {
+		return m, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if w := s.world(); !w.Reads(me, w.People[m.PersonID]) || s.locked(d, me) {
+		err = store.ErrNotFound
+	}
 	return m, err
 }
 
-func (s *Server) playMessage(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	m, err := s.myMessage(r.PathValue("id"), me)
+func (s *Server) playMessage(w http.ResponseWriter, r *http.Request, d store.Device, me store.Person) {
+	m, err := s.myMessage(r.PathValue("id"), d, me)
 	var b []byte
 	if err == nil {
 		err = s.db.Do(func(tx *store.Tx) (err error) { b, err = tx.MessageSound(m.ID); return err })
@@ -405,21 +427,22 @@ func (s *Server) playMessage(w http.ResponseWriter, r *http.Request, _ store.Dev
 	_, _ = w.Write(b)
 }
 
-func (s *Server) hearMessage(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	m, err := s.myMessage(r.PathValue("id"), me)
+func (s *Server) hearMessage(w http.ResponseWriter, r *http.Request, d store.Device, me store.Person) {
+	m, err := s.myMessage(r.PathValue("id"), d, me)
 	if err != nil {
 		s.oops(w, err)
 		return
 	}
-	if m.PersonID != me.ID { // a captain who listens in the Helm does not use it up for the child
-		reply(w, map[string]bool{"ok": true})
-		return
-	}
-	s.change(w, "mark a message", func(tx *store.Tx) error { return tx.HearMessage(m.ID) })
+	s.change(w, "mark a message", func(tx *store.Tx) error {
+		if m.PersonID != me.ID { // a captain who listens does not use it up for the child, who sees that they did
+			return tx.ListenedTo(m.ID, me.Name)
+		}
+		return tx.HearMessage(m.ID)
+	})
 }
 
-func (s *Server) deleteMessage(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	m, err := s.myMessage(r.PathValue("id"), me)
+func (s *Server) deleteMessage(w http.ResponseWriter, r *http.Request, d store.Device, me store.Person) {
+	m, err := s.myMessage(r.PathValue("id"), d, me)
 	if err != nil {
 		s.oops(w, err)
 		return
@@ -508,12 +531,7 @@ func (s *Server) setFlag(w http.ResponseWriter, r *http.Request, _ store.Device,
 	})
 }
 
-// What a kid can ask the captains for.
-const (
-	askFriend = "friend"
-	askTime   = "time"
-	maxAsks   = 5
-)
+const maxAsks = 5
 
 func (s *Server) ask(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct{ Kind, Name string }
@@ -522,24 +540,35 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request, _ store.Device, me 
 	}
 	a := store.Ask{ID: store.NewID(), PersonID: me.ID, Kind: in.Kind, Name: cleanName(in.Name), Created: time.Now()}
 	say := me.Name + " would like to call " + a.Name + "."
+	if a.Kind == protocol.AskOther {
+		a.Name = cleanText(in.Name, 120)
+		say = me.Name + " asks: “" + a.Name + "”"
+	}
 	switch {
-	case me.Grown || (a.Kind != askFriend && a.Kind != askTime):
+	case me.Grown || !slices.Contains([]string{protocol.AskFriend, protocol.AskGrown, protocol.AskTime, protocol.AskOther}, a.Kind):
 		fail(w, http.StatusBadRequest, "ask", "That can’t be asked here.")
 		return
-	case a.Kind == askFriend && a.Name == "":
+	case a.Kind == protocol.AskOther && a.Name == "":
+		fail(w, http.StatusBadRequest, "name", "Write down what you’d like to ask.")
+		return
+	case a.Kind != protocol.AskTime && a.Name == "":
 		fail(w, http.StatusBadRequest, "name", "Please fill in a name.")
 		return
-	case a.Kind == askTime:
-		a.Name, say = "", me.Name+" asks for more friend time today."
+	case a.Kind == protocol.AskTime && a.Name == "":
+		say = me.Name + " asks for more time."
+	case a.Kind == protocol.AskTime:
+		say = me.Name + " would like to call " + a.Name + " now."
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	open := s.asksFor(me.ID)
-	if slices.ContainsFunc(open, func(o protocol.Ask) bool { return o.Kind == a.Kind && strings.EqualFold(o.Name, a.Name) }) {
+	mine := slices.DeleteFunc(s.asksFor(me.ID), notAsked)
+	if slices.ContainsFunc(mine, func(o protocol.Ask) bool {
+		return o.Kind == a.Kind && (a.Kind == protocol.AskTime || strings.EqualFold(o.Name, a.Name))
+	}) {
 		fail(w, http.StatusConflict, "asked", "You already asked. A captain sees it at the Helm.")
 		return
 	}
-	if len(open) >= maxAsks {
+	if len(mine) >= maxAsks {
 		fail(w, http.StatusConflict, "asked", "Wait until a captain has answered the other ones.")
 		return
 	}
@@ -554,13 +583,16 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request, _ store.Device, me 
 	reply(w, map[string]string{"id": a.ID})
 }
 
+// notAsked is true for what waits for a captain without the kid having asked.
+func notAsked(a protocol.Ask) bool { return a.Kind == protocol.AskHelp || a.Kind == protocol.AskMet }
+
 func (s *Server) unask(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	s.change(w, "take a question back", func(tx *store.Tx) error {
 		a, err := tx.Ask(r.PathValue("id"))
 		if err != nil {
 			return err
 		}
-		if a.PersonID != me.ID {
+		if a.PersonID != me.ID || a.Kind == protocol.AskHelp || a.Kind == protocol.AskMet {
 			return store.ErrNotFound
 		}
 		return tx.DeleteAsk(a.ID)
@@ -576,16 +608,24 @@ func (s *Server) settleAsk(me store.Person, id string, fits func(store.Ask) bool
 	if p := s.world().People[a.PersonID]; p.HomeID != me.HomeID || !fits(a) {
 		return false
 	}
-	if s.save("answer a question", func(tx *store.Tx) error { return tx.DeleteAsk(id) }) != nil {
+	if s.save("answer a question", func(tx *store.Tx) error {
+		if a.Kind == protocol.AskMet && why == "no" { // the other family's side goes too
+			if back, err := tx.ContactOf(a.FriendID, a.PersonID); err == nil {
+				if err := tx.DeleteContact(back.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return tx.DeleteAsk(id)
+	}) != nil {
 		return false
 	}
 	if say == "" {
-		say = me.Name + " said not now to " + a.Name + "."
-		if a.Kind == askTime {
-			say = me.Name + " said no more friend time today."
-		}
+		say = sayNotNow(me.Name, a)
 	}
-	s.word(a.PersonID, why, say)
+	if say != "" {
+		s.word(a.PersonID, why, say)
+	}
 	s.refreshSoon()
 	return true
 }
@@ -597,51 +637,6 @@ func (s *Server) sayNo(w http.ResponseWriter, r *http.Request, _ store.Device, m
 		s.oops(w, store.ErrNotFound)
 		return
 	}
-	reply(w, map[string]bool{"ok": true})
-}
-
-// moreMinutes gives somebody more friend time, for today only.
-func (s *Server) moreMinutes(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	var in struct{ Minutes int }
-	if !read(w, r, &in) {
-		return
-	}
-	if in.Minutes < 1 || in.Minutes > 240 {
-		fail(w, http.StatusBadRequest, "minutes", "Give between 1 minute and 4 hours.")
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	id := r.PathValue("id")
-	today := time.Now().In(s.world().Loc(me)).Format(time.DateOnly)
-	if err := s.save("give more friend time", func(tx *store.Tx) error {
-		p, err := tx.Person(id)
-		if err != nil {
-			return err
-		}
-		if p.HomeID != me.HomeID || p.Rules.DailyMinutes == 0 {
-			return store.ErrNotFound
-		}
-		if p.Rules.ExtraDay != today {
-			p.Rules.ExtraDay, p.Rules.Extra = today, 0
-		}
-		p.Rules.Extra = min(p.Rules.Extra+in.Minutes, 24*60)
-		return tx.SavePerson(p)
-	}); err != nil {
-		s.oops(w, err)
-		return
-	}
-	say := fmt.Sprintf("%s gave you %d more minutes with friends today.", me.Name, in.Minutes)
-	answered := false
-	for _, a := range s.asksFor(id) {
-		if a.Kind == askTime {
-			answered = s.settleAsk(me, a.ID, func(store.Ask) bool { return true }, "yes", say) || answered
-		}
-	}
-	if !answered {
-		s.word(id, "yes", say)
-	}
-	s.refreshSoon()
 	reply(w, map[string]bool{"ok": true})
 }
 
@@ -674,7 +669,7 @@ func (s *Server) editHome(w http.ResponseWriter, r *http.Request, _ store.Device
 		if in.KeepMessages != nil {
 			h.KeepMessages = min(max(*in.KeepMessages, 0), 365)
 		}
-		return tx.SaveHome(h)
+		return cmp.Or(tx.SaveHome(h), note(tx, me, "changed the settings of this home"))
 	})
 }
 
@@ -708,13 +703,14 @@ func (s *Server) bell(w http.ResponseWriter, r *http.Request, _ store.Device, me
 
 func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct {
-		Name string
-		Flag *protocol.Flag // left out: they pick it on their own phone
+		Name  string
+		Flag  *protocol.Flag // left out: they pick it on their own phone
+		Start rules.Start
 	}
 	if !read(w, r, &in) {
 		return
 	}
-	p := store.Person{ID: store.NewID(), HomeID: me.HomeID, Name: cleanName(in.Name), Rules: rules.Default(), AlsoRing: true, TakesMessages: true}
+	p := kid(me.HomeID, cleanName(in.Name), in.Start)
 	if p.Name == "" {
 		fail(w, http.StatusBadRequest, "name", "Please fill in a name.")
 		return
@@ -728,15 +724,21 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 	if in.Flag != nil {
 		p.Flag = cleanFlag(*in.Flag)
 	} else {
+		// They join the crew of everybody at home, so nobody there may know the flag yet.
 		var near []protocol.Flag
 		for _, o := range wd.People {
 			if o.HomeID == me.HomeID {
 				near = append(near, o.Flag)
+				for _, c := range wd.Crew[o.ID] {
+					near = append(near, wd.Peer(c).Flag)
+				}
 			}
 		}
 		p.Flag = flagBesides(wd, me.ID, near...)
 	}
-	if err := s.save("add a child", func(tx *store.Tx) error { return s.addPerson(tx, wd, p) }); err != nil {
+	if err := s.save("add a child", func(tx *store.Tx) error {
+		return cmp.Or(s.addPerson(tx, wd, p), note(tx, me, "added %s", p.Name))
+	}); err != nil {
 		s.oops(w, err)
 		return
 	}
@@ -744,8 +746,13 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 	reply(w, map[string]string{"id": p.ID})
 }
 
+// kid is a new child who starts with the rules for about their age.
+func kid(home, name string, at rules.Start) store.Person {
+	return store.Person{ID: store.NewID(), HomeID: home, Name: name, Rules: rules.Begin(at), AlsoRing: at != rules.Nearly, TakesMessages: true, PrivateMessages: at == rules.Nearly}
+}
+
 // mine loads a person of the captain's own home and runs f in the same transaction.
-func (s *Server) mine(w http.ResponseWriter, r *http.Request, me store.Person, what string, f func(*store.Tx, store.Person) error) bool {
+func (s *Server) mine(w http.ResponseWriter, r *http.Request, me store.Person, what string, f func(*store.Tx, store.Person) error, then ...func()) bool {
 	return s.change(w, what, func(tx *store.Tx) error {
 		p, err := tx.Person(r.PathValue("id"))
 		if err != nil {
@@ -755,7 +762,7 @@ func (s *Server) mine(w http.ResponseWriter, r *http.Request, me store.Person, w
 			return store.ErrNotFound
 		}
 		return f(tx, p)
-	})
+	}, then...)
 }
 
 func (s *Server) editPerson(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
@@ -763,6 +770,7 @@ func (s *Server) editPerson(w http.ResponseWriter, r *http.Request, _ store.Devi
 		Name                             *string
 		Flag                             *protocol.Flag
 		AlsoRing, TakesMessages, Captain *bool
+		PrivateMessages                  *bool
 		Look                             map[string]string
 	}
 	if !read(w, r, &in) {
@@ -772,12 +780,16 @@ func (s *Server) editPerson(w http.ResponseWriter, r *http.Request, _ store.Devi
 		fail(w, http.StatusBadRequest, "look", "That look can’t be saved.")
 		return
 	}
+	var raised string // somebody who is a captain from now on
 	s.mine(w, r, me, "save a person", func(tx *store.Tx, p store.Person) error {
+		was := p
 		if in.Name != nil && cleanName(*in.Name) != "" {
 			p.Name = cleanName(*in.Name)
 		}
 		if in.Flag != nil {
-			p.Flag = cleanFlag(*in.Flag)
+			if f := cleanFlag(*in.Flag); f != p.Flag { // a home phone has no screen to choose it on
+				p.Flag, p.ChoseFlag = f, true
+			}
 		}
 		if in.AlsoRing != nil {
 			p.AlsoRing = *in.AlsoRing && !p.Grown
@@ -788,11 +800,32 @@ func (s *Server) editPerson(w http.ResponseWriter, r *http.Request, _ store.Devi
 		if in.Look != nil {
 			p.Look = in.Look
 		}
-		// A captain cannot lock themselves out; another captain has to do that.
-		if in.Captain != nil && p.Grown && p.ID != me.ID {
-			p.Captain = *in.Captain
+		if in.PrivateMessages != nil {
+			p.PrivateMessages = *in.PrivateMessages && !p.Grown
 		}
-		return tx.SavePerson(p)
+		// A captain cannot lock themselves out; another captain has to do that.
+		if in.Captain != nil && p.Grown && p.ID != me.ID && *in.Captain != p.Captain {
+			if above(me, p) {
+				return errAbove
+			}
+			p.Captain = *in.Captain
+			if p.Captain {
+				p.Since, raised = time.Now(), p.Name
+			}
+		}
+		if err := tx.SavePerson(p); err != nil {
+			return err
+		}
+		for _, say := range personWords(was, p) {
+			if err := note(tx, me, "%s", say); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, func() {
+		if raised != "" {
+			s.shout(me.HomeID, raised+" can use the Helm now and change everything.")
+		}
 	})
 }
 
@@ -802,12 +835,15 @@ func (s *Server) deletePerson(w http.ResponseWriter, r *http.Request, _ store.De
 		fail(w, http.StatusConflict, "yourself", "You can’t remove yourself. Another captain can.")
 		return
 	}
-	if s.mine(w, r, me, "remove a person", func(tx *store.Tx, p store.Person) error { return tx.DeletePerson(p.ID) }) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
+	s.mine(w, r, me, "remove a person", func(tx *store.Tx, p store.Person) error {
+		if above(me, p) {
+			return errAbove
+		}
+		return cmp.Or(tx.DeletePerson(p.ID), note(tx, me, "removed %s from this home", p.Name))
+	}, func() {
 		s.dropPhones(func(p *phone) bool { return p.person == id })
 		s.checkCalls()
-	}
+	})
 }
 
 // dropPhones tells phones that they were removed, and lets them go.
@@ -857,28 +893,26 @@ func (s *Server) setRules(w http.ResponseWriter, r *http.Request, _ store.Device
 		fail(w, http.StatusBadRequest, "rules", "Those hours don’t add up. Each day needs hours from midnight to midnight.")
 		return
 	}
+	id, words := r.PathValue("id"), []string{}
 	s.mine(w, r, me, "save the hours", func(tx *store.Tx, p store.Person) error {
-		in.HushUntil, in.HushFriends = p.Rules.HushUntil, p.Rules.HushFriends
-		in.ExtraDay, in.Extra = p.Rules.ExtraDay, p.Rules.Extra
+		// What a captain does for now, and what a kid wishes, have their own ways.
+		in.HushUntil, in.HushFriends, in.OpenUntil, in.RestUntil = p.Rules.HushUntil, p.Rules.HushFriends, p.Rules.OpenUntil, p.Rules.RestUntil
+		words = ruleWords(p.Name, p.Rules, in)
 		p.Rules = in
-		return tx.SavePerson(p)
-	})
-}
-
-func (s *Server) hush(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	var in struct {
-		Minutes int
-		Friends bool
-	}
-	if !read(w, r, &in) {
-		return
-	}
-	s.mine(w, r, me, "hush a phone", func(tx *store.Tx, p store.Person) error {
-		p.Rules.HushUntil, p.Rules.HushFriends = time.Time{}, false
-		if in.Minutes > 0 {
-			p.Rules.HushUntil, p.Rules.HushFriends = time.Now().Add(time.Duration(min(in.Minutes, 7*24*60))*time.Minute).Truncate(time.Second), in.Friends
+		if err := tx.SavePerson(p); err != nil {
+			return err
 		}
-		return tx.SavePerson(p)
+		for _, say := range words {
+			if err := note(tx, me, "%s", say); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, func() {
+		if len(words) > 0 {
+			s.recheck(id, goodbye)
+			s.news(id, me.Name+" changed your hours.")
+		}
 	})
 }
 
@@ -936,7 +970,9 @@ func (s *Server) addContact(w http.ResponseWriter, r *http.Request, _ store.Devi
 			fail(w, http.StatusBadRequest, "person", "Choose somebody from this home.")
 			return
 		}
-		s.mine(w, r, me, "add to a crew", func(tx *store.Tx, p store.Person) error { return befriend(tx, p, other, other.Captain) })
+		s.mine(w, r, me, "add to a crew", func(tx *store.Tx, p store.Person) error {
+			return cmp.Or(befriend(tx, p, other, other.Captain), note(tx, me, "put %s in %s’s crew", other.Name, p.Name))
+		}, func() { s.news(c.OwnerID, other.Name+" is in your crew now.") })
 		return
 	}
 	in.apply(&c)
@@ -959,9 +995,11 @@ func (s *Server) addContact(w http.ResponseWriter, r *http.Request, _ store.Devi
 		return
 	}
 	if c.Flag == (protocol.Flag{}) {
-		c.Flag = nextFlag(len(wd.Crew[c.OwnerID]))
+		c.Flag = flagBesides(wd, c.OwnerID)
 	}
-	s.mine(w, r, me, "add to a crew", func(tx *store.Tx, _ store.Person) error { return tx.AddContact(c) })
+	s.mine(w, r, me, "add to a crew", func(tx *store.Tx, p store.Person) error {
+		return cmp.Or(tx.AddContact(c), note(tx, me, "put %s in %s’s crew", c.Name, p.Name))
+	}, func() { s.news(c.OwnerID, c.Name+" is in your crew now.") })
 }
 
 func pickLine(w *store.World, home string, id *string) (store.Line, bool) {
@@ -988,28 +1026,38 @@ func lineOf(w *store.World, c store.Contact, home string) (store.Line, bool) {
 }
 
 // myContact loads a contact from the crew of somebody in the captain's home.
-func myContact(tx *store.Tx, id string, me store.Person) (store.Contact, error) {
-	c, err := tx.Contact(id)
-	if err != nil {
-		return c, err
+func myContact(tx *store.Tx, id string, me store.Person) (c store.Contact, owner store.Person, name string, err error) {
+	if c, err = tx.Contact(id); err != nil {
+		return c, owner, "", err
 	}
-	owner, err := tx.Person(c.OwnerID)
+	owner, err = tx.Person(c.OwnerID)
 	if err == nil && owner.HomeID != me.HomeID {
 		err = store.ErrNotFound
 	}
-	return c, err
+	name = c.Name
+	if them, err := tx.Person(c.PersonID); err == nil && name == "" {
+		name = them.Name
+	}
+	return c, owner, name, err
 }
 
 func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	var in contactIn
+	var in struct {
+		contactIn
+		Call string // what becomes of a call that is going on
+	}
 	if !read(w, r, &in) {
 		return
 	}
+	var owner store.Person
+	var name string
+	var was, now store.Contact
 	s.change(w, "save a contact", func(tx *store.Tx) error {
-		c, err := myContact(tx, r.PathValue("id"), me)
+		c, o, n, err := myContact(tx, r.PathValue("id"), me)
 		if err != nil {
 			return err
 		}
+		owner, name, was = o, n, c
 		in.apply(&c)
 		if c.PersonID == "" && in.Number != nil && number.MatchString(*in.Number) {
 			l, err := tx.Line(c.LineID)
@@ -1020,17 +1068,36 @@ func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Dev
 				c.Number = n
 			}
 		}
-		return tx.SaveContact(c)
+		now = c
+		if err := tx.SaveContact(c); err != nil {
+			return err
+		}
+		for _, say := range contactWords(owner.Name, name, was, now) {
+			if err := note(tx, me, "%s", say); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, func() {
+		if was.In != now.In || was.Out != now.Out || was.Max != now.Max || was.Always != now.Always {
+			s.recheck(owner.ID, cmp.Or(in.Call, goodbye))
+		}
+		if on, before := now.In && now.Out, was.In && was.Out; on != before {
+			s.news(owner.ID, map[bool]string{true: "You and " + name + " can call each other again.", false: me.Name + " changed what you and " + name + " can do."}[on])
+		}
 	})
 }
 
 func (s *Server) deleteContact(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	if s.change(w, "remove from a crew", func(tx *store.Tx) error {
-		c, err := myContact(tx, r.PathValue("id"), me)
+	var owner store.Person
+	var name string
+	s.change(w, "remove from a crew", func(tx *store.Tx) error {
+		c, o, n, err := myContact(tx, r.PathValue("id"), me)
 		if err != nil {
 			return err
 		}
-		if err := tx.DeleteContact(c.ID); err != nil {
+		owner, name = o, n
+		if err := cmp.Or(tx.DeleteContact(c.ID), note(tx, me, "took %s out of %s’s crew", n, o.Name)); err != nil {
 			return err
 		}
 		// Inside one home both sides go. Another family's side is theirs to change;
@@ -1041,11 +1108,10 @@ func (s *Server) deleteContact(w http.ResponseWriter, r *http.Request, _ store.D
 			}
 		}
 		return nil
-	}) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
+	}, func() {
 		s.checkCalls()
-	}
+		s.news(owner.ID, name+" isn’t in your crew any more.")
+	})
 }
 
 func (s *Server) orderCrew(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
@@ -1110,24 +1176,33 @@ func myDevice(tx *store.Tx, id string, me store.Person) (store.Device, error) {
 // grown-up can sign out the phone in their hand; a child has to ask.
 func (s *Server) deleteDevice(w http.ResponseWriter, r *http.Request, this store.Device, me store.Person) {
 	id := r.PathValue("id")
-	if !me.Captain && (id != this.ID || !me.Grown) {
+	s.mu.Lock()
+	shut := s.locked(this, me)
+	s.mu.Unlock()
+	if (!me.Captain || shut) && (id != this.ID || !me.Grown) {
 		fail(w, http.StatusForbidden, "captain", "Ask a grown-up to remove this phone in the Helm.")
 		return
 	}
 	if id == this.ID {
 		s.setKey(w, r, "")
 	}
-	if s.change(w, "remove a phone", func(tx *store.Tx) error {
+	s.change(w, "remove a phone", func(tx *store.Tx) error {
 		d, err := myDevice(tx, id, me)
 		if err != nil {
 			return err
 		}
-		return tx.DeleteDevice(d.ID)
-	}) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.dropPhones(func(p *phone) bool { return p.device.ID == id })
-	}
+		p, err := tx.Person(d.PersonID)
+		if err != nil {
+			return err
+		}
+		if above(me, p) {
+			return errAbove
+		}
+		if me.Captain {
+			err = note(tx, me, "removed %s’s phone “%s”", p.Name, d.Name)
+		}
+		return cmp.Or(err, tx.DeleteDevice(d.ID))
+	}, func() { s.dropPhones(func(p *phone) bool { return p.device.ID == id }) })
 }
 
 func (s *Server) inviteDelete(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
@@ -1183,8 +1258,9 @@ func (s *Server) moreTime(w http.ResponseWriter, r *http.Request, _ store.Device
 		s.oops(w, store.ErrNotFound)
 		return
 	}
-	s.more(c, me.HomeID, time.Duration(min(max(in.Minutes, 1), 60))*time.Minute)
-	reply(w, map[string]bool{"ok": true})
+	// The other family's limit may come first. Then the call lasts only that long.
+	got := s.more(c, me.HomeID, time.Duration(min(max(in.Minutes, 1), 60))*time.Minute)
+	reply(w, map[string]int{"seconds": int(got.Round(time.Second) / time.Second)})
 }
 
 /* ---------- lines ---------- */
@@ -1284,7 +1360,13 @@ func (s *Server) deleteHome(w http.ResponseWriter, r *http.Request, _ store.Devi
 		fail(w, http.StatusConflict, "yourself", "This is your own home.")
 		return
 	}
-	if err := s.save("remove a family", func(tx *store.Tx) error { return tx.DeleteHome(id) }); err != nil {
+	if err := s.save("remove a family", func(tx *store.Tx) error {
+		h, err := tx.Home(id)
+		if err != nil {
+			return err
+		}
+		return cmp.Or(tx.DeleteHome(id), note(tx, me, "removed the family %s from this server", h.Name))
+	}); err != nil {
 		s.oops(w, err)
 		return
 	}
@@ -1310,7 +1392,9 @@ func (s *Server) addLine(w http.ResponseWriter, r *http.Request, _ store.Device,
 		fail(w, http.StatusBadRequest, "line", say)
 		return
 	}
-	if err := s.save("add a line", func(tx *store.Tx) error { return tx.AddLine(l) }); err != nil {
+	if err := s.save("add a line", func(tx *store.Tx) error {
+		return cmp.Or(tx.AddLine(l), note(tx, me, "connected the phone line %s", l.Name))
+	}); err != nil {
 		s.oops(w, err)
 		return
 	}
@@ -1338,7 +1422,9 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 		fail(w, http.StatusBadRequest, "line", say)
 		return
 	}
-	if err := s.save("save a line", func(tx *store.Tx) error { return tx.SaveLine(l) }); err != nil {
+	if err := s.save("save a line", func(tx *store.Tx) error {
+		return cmp.Or(tx.SaveLine(l), note(tx, me, "changed the phone line %s", l.Name))
+	}); err != nil {
 		s.oops(w, err)
 		return
 	}
@@ -1348,15 +1434,11 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 }
 
 func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
-	if s.change(w, "remove a line", func(tx *store.Tx) error {
+	s.change(w, "remove a line", func(tx *store.Tx) error {
 		l, err := tx.Line(r.PathValue("id"))
 		if err != nil || l.HomeID != me.HomeID {
 			return store.ErrNotFound
 		}
-		return tx.DeleteLine(l.ID)
-	}) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.syncLines()
-	}
+		return cmp.Or(tx.DeleteLine(l.ID), note(tx, me, "removed the phone line %s", l.Name))
+	}, s.syncLines)
 }

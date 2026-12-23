@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -73,6 +75,31 @@ func (f *family) do(change func(*store.Tx) error) {
 	if err := f.s.save("test", change); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// steer sends a request from somebody's phone, without a network in between.
+func (f *family) steer(who store.Person, method, path string, body any, want int) answer {
+	f.t.Helper()
+	j, _ := json.Marshal(body)
+	r, w := httptest.NewRequest(method, path, bytes.NewReader(j)), httptest.NewRecorder()
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", "Bearer "+who.ID+"-1")
+	f.s.Handler().ServeHTTP(w, r)
+	if w.Code != want {
+		f.t.Fatalf("%s %s: %d %s, want %d", method, path, w.Code, w.Body, want)
+	}
+	var a answer
+	_ = json.Unmarshal(w.Body.Bytes(), &a)
+	return a
+}
+
+func (a answer) num(k string) int { n, _ := a[k].(float64); return int(n) }
+
+// helm is what a captain sees.
+func (f *family) helm(who store.Person) *protocol.Helm {
+	f.s.mu.Lock()
+	defer f.s.mu.Unlock()
+	return f.s.helmView(f.s.world().People[who.ID], who.ID+"-1")
 }
 
 // tester is a phone in a test. It remembers what the server told it.
@@ -147,7 +174,7 @@ func afternoon() { time.Sleep(4*24*time.Hour + 16*time.Hour) }
 
 func (f *family) log() []store.Call {
 	var list []store.Call
-	f.do(func(tx *store.Tx) (err error) { list, err = tx.Calls("a", 50); return err })
+	f.do(func(tx *store.Tx) (err error) { list, err = tx.Calls("a", time.Time{}, 50); return err })
 	return list
 }
 
@@ -203,7 +230,7 @@ func TestACall(t *testing.T) {
 		if s := m.last(protocol.Stop); s.Why != protocol.WhyHungUp {
 			t.Errorf("why %q", s.Why)
 		}
-		if l := f.log(); len(l) != 1 || l[0].Seconds != 90 || !l[0].FromCounts || !l[0].ToCounts {
+		if l := f.log(); len(l) != 1 || l[0].Seconds != 90 {
 			t.Errorf("log %+v", l)
 		}
 		if used := f.s.friendTimeOf(f.juniper); used != 90*time.Second {
@@ -298,16 +325,16 @@ func TestTimeRunsOut(t *testing.T) {
 			t.Errorf("warned with %d s left", w.Limit)
 		}
 		m.last(protocol.Warn)
-		more := func(home string) {
-			f.s.mu.Lock()
-			defer f.s.mu.Unlock()
-			f.s.more(f.s.calls[j.call], home, 5*time.Minute)
+		more := func(who store.Person) int {
+			return f.steer(who, "POST", "/api/v1/calls/"+j.call+"/more", answer{"minutes": 5}, 200).num("seconds")
 		}
-		more("a")
-		if l := m.last(protocol.Live); l.Limit > 61 {
-			t.Errorf("one family gave %d s although the other's limit is up", l.Limit)
+		if n := more(f.dad); n != 0 {
+			t.Errorf("one family gave %d s although the other's limit is up", n)
 		}
-		more("b")
+		m.quiet()
+		if n := more(f.mum); n != 300 {
+			t.Errorf("both families gave five minutes: %d s", n)
+		}
 		if l := m.last(protocol.Live); l.Limit < 350 || l.Limit > 361 {
 			t.Errorf("five more minutes gives %d s", l.Limit)
 		}

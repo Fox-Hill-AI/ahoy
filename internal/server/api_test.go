@@ -198,6 +198,20 @@ func (b *browser) invite(kind, person, name string) string {
 	return token
 }
 
+// meet gives the last yes to a friend whose family has opened the link.
+func (b *browser) meet(person, name string) {
+	b.t.Helper()
+	for _, p := range b.helm().People {
+		for _, a := range p.Asks {
+			if p.ID == person && a.Kind == protocol.AskMet && a.Name == name {
+				b.do("POST", "/api/v1/asks/"+a.ID+"/yes", answer{}, 200)
+				return
+			}
+		}
+	}
+	b.t.Fatalf("nobody asks for the last yes to %s", name)
+}
+
 func person(t *testing.T, h *protocol.Helm, name string) protocol.Person {
 	t.Helper()
 	for _, p := range h.People {
@@ -366,6 +380,7 @@ func TestAFriendsFamilyJoins(t *testing.T) {
 	mum.do("POST", "/api/v1/invite/use", answer{"token": token, "name": "Mum", "home": "Bakery"}, 400) // no child
 	mum.do("POST", "/api/v1/invite/use", answer{"token": token, "name": "Mum", "home": "Bakery", "child": "Milo"}, 200)
 	v.browser().do("POST", "/api/v1/invite/use", answer{"token": token, "name": "Eve", "home": "Bad", "child": "Imp"}, 410)
+	dad.meet(juniper, "Milo")
 
 	a, b := dad.helm(), mum.helm()
 	if len(a.People) != 2 || len(b.People) != 2 {
@@ -412,6 +427,7 @@ func TestAFriendsFamilyJoins(t *testing.T) {
 	}
 	v.browser().do("POST", "/api/v1/invite/use", answer{"token": again, "person": poppy}, 400) // not signed in
 	mum.do("POST", "/api/v1/invite/use", answer{"token": again, "person": poppy}, 200)
+	dad.meet(juniper, "Poppy")
 	mate(t, person(t, dad.helm(), "Juniper"), "Poppy")
 	mate(t, person(t, mum.helm(), "Poppy"), "Juniper")
 }
@@ -423,7 +439,7 @@ func TestGuestsAndCaptains(t *testing.T) {
 	gran := v.browser()
 	gran.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("guest", juniper, "Gran")}, 200)
 	h := dad.helm()
-	if g := mate(t, person(t, h, "Juniper"), "Gran"); !g.Always || !g.Grown {
+	if g := mate(t, person(t, h, "Juniper"), "Gran"); g.Always || !g.Grown {
 		t.Errorf("got %+v", g)
 	}
 	for _, c := range person(t, h, "Otto").Crew {
@@ -653,6 +669,7 @@ func TestAskingTheCaptains(t *testing.T) {
 	id := dad.child("Juniper")
 	tablet := dad.pair(id, "app")
 	other.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("friend", id, "Milo"), "name": "Kim", "home": "Mill Lane", "child": "Milo"}, 200)
+	dad.meet(id, "Milo")
 	d, j := dad.open(false), tablet.open(false)
 	defer d.close()
 	defer j.close()
@@ -672,25 +689,17 @@ func TestAskingTheCaptains(t *testing.T) {
 	}
 	// Nobody but the captains of this home can answer.
 	other.do("DELETE", "/api/v1/asks/"+asks[0].ID, nil, 404)
-	other.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 404)
-	tablet.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 403)
+	other.do("POST", "/api/v1/people/"+id+"/open", answer{"minutes": 15}, 404)
+	tablet.do("POST", "/api/v1/people/"+id+"/open", answer{"minutes": 15}, 403)
 	tablet.do("DELETE", "/api/v1/asks/"+asks[0].ID, nil, 403)
 	other.do("DELETE", "/api/v1/me/asks/"+asks[0].ID, nil, 404)
 
-	dad.do("POST", "/api/v1/people/"+id+"/minutes", answer{"minutes": 15}, 200)
-	if m := j.until(protocol.Bell); m.Why != "yes" || m.Say != "Dad gave you 15 more minutes with friends today." {
+	dad.do("POST", "/api/v1/people/"+id+"/open", answer{"minutes": 15}, 200)
+	if m := j.until(protocol.Bell); m.Why != "yes" || !strings.HasPrefix(m.Say, "Dad says yes: your whole crew can call until ") {
 		t.Errorf("got %+v", m)
 	}
-	h := person(t, dad.helm(), "Juniper")
-	if h.Now.FriendMinutes != 75 || h.Now.OfMinutes != 75 || len(h.Asks) != 1 {
+	if h := person(t, dad.helm(), "Juniper"); len(h.Asks) != 1 || h.Now.Open == nil {
 		t.Errorf("got %+v %+v", h.Now, h.Asks)
-	}
-	// Saving the hours does not take the minutes away again.
-	r := h.Rules
-	r.ExtraDay, r.Extra = "", 0
-	dad.do("PUT", "/api/v1/people/"+id+"/rules", r, 200)
-	if n := person(t, dad.helm(), "Juniper").Now.OfMinutes; n != 75 {
-		t.Errorf("%d minutes after saving the hours, want 75", n)
 	}
 
 	dad.do("POST", "/api/v1/invites", answer{"kind": "friend", "person": id, "name": "Zoe", "ask": asks[0].ID}, 200)

@@ -27,7 +27,8 @@ type fakePage struct {
 	session  string
 	settings string
 	restarts int
-	rotate   bool // a new session after the settings, without telling
+	rotate   bool   // a new session after each change, without telling
+	mute     string // the end of an address that does its work without an answer, once
 	http     *httptest.Server
 }
 
@@ -52,6 +53,10 @@ func (f *fakePage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	say := func(response string, body any) {
+		if f.mute != "" && strings.HasSuffix(r.URL.Path, f.mute) {
+			f.mute = ""
+			panic(http.ErrAbortHandler)
+		}
 		json.NewEncoder(w).Encode(map[string]any{"response": response, "body": body})
 	}
 	if r.Method != "POST" {
@@ -104,6 +109,11 @@ func (f *fakePage) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			f.password = n
+			if f.rotate {
+				f.session = "another"
+				say("success", nil)
+				return
+			}
 			say("success", map[string]string{"session_token": f.session})
 		}
 	default:
@@ -124,8 +134,8 @@ func TestInstall(t *testing.T) {
 			try := func(label string) error { return s.Install(context.Background(), f, label) }
 
 			var wrong WrongPassword
-			if err := try("somethingElse1"); !errors.As(err, &wrong) || wrong.Left != 4 {
-				t.Fatal(err)
+			if err := try("somethingElse1"); !errors.As(err, &wrong) || wrong.Left != 4 || !store.empty() {
+				t.Fatal(err, "and it is ours:", !store.empty())
 			}
 			if err := try(" abc12DEF\n"); err != nil {
 				t.Fatal(err)
@@ -138,9 +148,27 @@ func TestInstall(t *testing.T) {
 			if err := try(""); err != nil || page.settings == "" { // a second time nobody has to type anything
 				t.Error("again:", err)
 			}
-			page.password = "abc12DEF" // somebody has reset it
+			page.password = "abc12DEF" // somebody has reset it, and mistypes the password on the label
+			for _, left := range []int{3, 2, 1} {
+				if err := try("abc12DEE"); !errors.As(err, &wrong) || wrong.Left != left {
+					t.Error("after a reset:", err, wrong)
+				}
+			}
 			if err := try("abc12DEF"); err != nil || page.password != a.Admin {
 				t.Error("after a reset:", err)
+			}
+			// The answer gets lost after the work is done, or our program ends there.
+			for _, at := range []string{"rs", "api-change_default_password", "restore_cfg"} {
+				page.password, page.mute = "abc12DEF", at
+				s.refused = nil
+				err := try("abc12DEF")
+				if (at == "rs") != (err == nil) {
+					t.Error("no answer from", at, err)
+				}
+				s.refused = nil
+				if err := try("abc12DEF"); err != nil || page.password != a.Admin {
+					t.Error("after no answer from", at, err)
+				}
 			}
 			page.left = 0
 			if err := try("abc12DEF"); !errors.Is(err, ErrLocked) {
@@ -186,6 +214,20 @@ func TestReadNeighbors(t *testing.T) {
 		if len(fs) != 1 || fs[0] != (Found{MAC: "c074ad0a0b0c", Addr: netip.MustParseAddr("192.168.1.44")}) {
 			t.Error(system, fs)
 		}
+	}
+}
+
+// A router has given the adapter a new address, and the computer's list has both.
+func TestTwoAddresses(t *testing.T) {
+	const line = "192.168.1.%d     0x1         %s         c0:74:ad:0a:0b:0c     *        eth0\n"
+	fs := readNeighbors(fmt.Sprintf(line+line+line+line, 44, "0x0", 45, "0x2", 46, "0x2", 46, "0x2"))
+	if len(fs) != 2 || fs[0].Addr != netip.MustParseAddr("192.168.1.45") || fs[1].Addr != netip.MustParseAddr("192.168.1.46") {
+		t.Error(fs)
+	}
+	page := newFakePage(t, false)
+	s := &Settings{webPorts: [2]int{1, page.port()}}
+	if !s.answers(t.Context(), netip.MustParseAddr("127.0.0.1")) || s.answers(t.Context(), netip.MustParseAddr("127.0.0.2")) {
+		t.Error("the wrong one answers")
 	}
 }
 
