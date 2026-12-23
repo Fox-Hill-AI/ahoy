@@ -23,6 +23,10 @@ type State struct {
 	Version string `json:"version"`
 	Here    string `json:"here"` // our address in numbers, http://192.168.1.20
 
+	// A telephone on top of the box itself, see package hat.
+	Board bool   `json:"board,omitempty"`
+	Broke string `json:"broke,omitempty"` // why its sound doesn't work
+
 	// Telephones.
 	Phones   []Phone  `json:"phones"`
 	Waited   int      `json:"waited"`             // for this many seconds there was no telephone

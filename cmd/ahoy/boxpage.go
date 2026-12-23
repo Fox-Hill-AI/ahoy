@@ -46,6 +46,9 @@ func (b *box) State(r *http.Request) gangway.State {
 	if s.Name == "" {
 		s.Name = b.kept.Name
 	}
+	if b.front.other != nil {
+		s.Board, s.Broke = true, b.front.other.Why()
+	}
 	if b.bridge != nil {
 		for _, t := range b.bridge.Telephones() {
 			s.Phones = append(s.Phones, gangway.Phone{Name: labelOf(t.ID), State: stateOf(t), Ours: t.Ours})

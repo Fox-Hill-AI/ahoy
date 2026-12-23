@@ -31,8 +31,7 @@ func runBridge(ctx context.Context, args []string) error {
 	cable := f.String("cable", "", "the network `port` of this computer that the adapter is plugged into, such as eth0. It then sets the adapter up by itself (Linux). Leave it out when the adapter is on your home network")
 	own := f.String("net", "", "our own `address` towards the adapter (default 10.77.0.1/24 on a cable, otherwise the address of this computer)")
 	card := f.String("card", "", "a `folder` with ahoy.txt and phone.txt, settings that a person can change with any computer")
-	board := f.Bool("hat", false, "no old telephone: this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0. Its button calls, answers and hangs up")
-	sound := f.String("sound", "", "with --hat: the `name` of another sound card to use, from /proc/asound/cards")
+	board, sound := f.hat()
 	pretend := f.Bool("pretend", false, "no telephone at all: lift, dial and hang up by typing, to try things out")
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
@@ -67,12 +66,7 @@ func runBridge(ctx context.Context, args []string) error {
 	front := &front{}
 	var top *hat.Hat
 	if *board {
-		c := hat.Config{Sound: *sound, Log: log}
-		if *card != "" {
-			c.Settings = filepath.Join(*card, "hat.txt")
-		}
-		top = hat.New(c)
-		front.other = top
+		top = front.hat(*card, *sound, log)
 	}
 	b, err := bridge.New(ctx, bridge.Config{Server: *at, Dir: *dir, Name: *name, App: "Ahoy Bridge " + version, Log: log, Show: front.sign, Media: media.Config{Loopback: *pretend}})
 	if err != nil {
@@ -136,6 +130,21 @@ type front struct {
 	last    bridge.Sign
 	trouble bool // the cable goes to the wrong place
 	other   *hat.Hat
+}
+
+func (f flags) hat() (on *bool, sound *string) {
+	return f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, so it needs no old telephone"),
+		f.String("sound", "", "with --hat: the `name` of another sound card to use, from /proc/asound/cards")
+}
+
+// hat is a telephone on top of this computer, with lights of its own.
+func (f *front) hat(card, sound string, log *slog.Logger) *hat.Hat {
+	c := hat.Config{Sound: sound, Log: log}
+	if card != "" {
+		c.Settings = filepath.Join(card, "hat.txt")
+	}
+	f.other = hat.New(c)
+	return f.other
 }
 
 func (f *front) sign(s bridge.Sign) { f.show(func() { f.last = s }) }

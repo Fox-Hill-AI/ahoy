@@ -27,8 +27,9 @@ var (
 //	white, one, two, three   presses so far, then orange, then pink
 //	blue, running            calling, or somebody speaks to you
 //	all green                a call: the other side can hear you
+//	all pink, one white      the check of the sound: speak now, and hear yourself
 //	one light, slow red      something is broken
-func (p *phone) look(s State, now time.Time) (is [3]color) {
+func (p *phone) look(now time.Time) (is [3]color) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	ms := now.UnixMilli()
@@ -48,15 +49,19 @@ func (p *phone) look(s State, now time.Time) (is [3]color) {
 		return [3]color{green, green, green}
 	case p.up:
 		is[ms/200%3] = blue
+	case p.check > checkFor:
+		is[1] = white
+	case p.check > 0:
+		return [3]color{pink, pink, pink}
 	case p.presses > 0:
 		for i := range (p.presses-1)%3 + 1 {
 			is[i] = counts[(p.presses-1)/3]
 		}
 	case p.isDown && !p.ignore:
 		is[0] = white
-	case p.broken || s == Trouble:
+	case p.broken || p.state == Trouble:
 		is[1] = pulse(red)
-	case s == Ready:
+	case p.state == Ready:
 		is[1] = dim
 	default:
 		is[1] = pulse(blue)

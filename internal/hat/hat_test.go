@@ -124,11 +124,11 @@ func same(t *testing.T, got []string, want ...string) {
 func push(p *phone, at *time.Time, long time.Duration) {
 	p.press(true, *at)
 	for end := at.Add(long); at.Before(end); *at = at.Add(beat) {
-		p.tick(*at)
+		p.tick(Ready, *at)
 	}
 	p.press(false, *at)
 	*at = at.Add(150 * time.Millisecond)
-	p.tick(*at)
+	p.tick(Ready, *at)
 }
 
 func TestButton(t *testing.T) {
@@ -139,7 +139,7 @@ func TestButton(t *testing.T) {
 	}
 	same(t, did(p, 10*time.Millisecond))
 	now = now.Add(time.Second)
-	p.tick(now)
+	p.tick(Ready, now)
 	same(t, did(p, 10*time.Millisecond), "lift", "3", "#")
 	push(p, &now, 100*time.Millisecond)
 	same(t, did(p, 10*time.Millisecond), "hang")
@@ -147,20 +147,21 @@ func TestButton(t *testing.T) {
 	// A press right after a call is somebody who was too slow, not a new call.
 	push(p, &now, 100*time.Millisecond)
 	now = now.Add(time.Second)
-	p.tick(now)
+	p.tick(Ready, now)
 	same(t, did(p, 10*time.Millisecond))
 
 	// Holding it down plays the messages, and letting go does nothing more.
 	now = now.Add(time.Second)
 	push(p, &now, 1500*time.Millisecond)
 	now = now.Add(time.Second)
-	p.tick(now)
+	p.tick(Ready, now)
 	same(t, did(p, 10*time.Millisecond), "lift", "*")
 	push(p, &now, 100*time.Millisecond)
 	same(t, did(p, 10*time.Millisecond), "hang")
 }
 
 func TestRinging(t *testing.T) {
+	t.Parallel()
 	p, d := table(t)
 	p.Ring(line.Caller{Pattern: 2})
 	same(t, did(p, 700*time.Millisecond), "ringing")
@@ -183,12 +184,13 @@ func TestRinging(t *testing.T) {
 	p.StopRing()
 	now = time.Now()
 	push(p, &now, 100*time.Millisecond)
-	p.tick(now.Add(time.Second))
+	p.tick(Ready, now.Add(time.Second))
 	same(t, did(p, 10*time.Millisecond))
 }
 
 // Nothing the microphones hear may leave while nobody is on the phone.
 func TestMicrophonesAreOff(t *testing.T) {
+	t.Parallel()
 	p, d := table(t)
 	d.set(func() { d.voice = speech(.05, "new") })
 	time.Sleep(100 * time.Millisecond)
@@ -214,6 +216,7 @@ func TestMicrophonesAreOff(t *testing.T) {
 }
 
 func TestCallEnds(t *testing.T) {
+	t.Parallel()
 	for name, tone := range map[string][]byte{
 		"dial tone": media.Tone(1000, .1, 350, 440),
 		"off hook":  append(media.Tone(500, .08, 480, 620), media.Hush(500)...),
@@ -261,6 +264,7 @@ func TestCallEnds(t *testing.T) {
 // Both directions of a call at once: the far voice comes out of the speaker, the
 // near voice goes out, and the far voice does not come back.
 func TestCall(t *testing.T) {
+	t.Parallel()
 	p, d := table(t)
 	near := speech(.02, nearWords...)
 	p.mu.Lock()
@@ -311,6 +315,37 @@ func TestCall(t *testing.T) {
 	}
 }
 
+// Before there is a home, holding the button lets somebody hear themselves.
+func TestCheck(t *testing.T) {
+	t.Parallel()
+	p, d := table(t)
+	now := time.Now()
+	p.press(true, now)
+	p.tick(Starting, now.Add(2*time.Second))
+	p.press(false, now.Add(2*time.Second))
+	time.Sleep(700 * time.Millisecond)
+	d.set(func() { d.voice, d.at = speech(.05, "new"), 0 })
+	time.Sleep(3300 * time.Millisecond)
+	d.set(func() { d.voice, d.heard = nil, nil })
+	time.Sleep(3 * time.Second)
+	d.set(func() {
+		if l := loudness(d.heard); l < .03 {
+			t.Errorf("nobody can hear themselves: %.3f", l)
+		}
+	})
+	select {
+	case <-p.audio:
+		t.Error("the check leaves the board")
+	default:
+	}
+	same(t, did(p, 1500*time.Millisecond))
+	d.set(func() {
+		if d.open != 0 {
+			t.Error("the microphones stay on after the check")
+		}
+	})
+}
+
 func TestSilenceHangsUp(t *testing.T) {
 	p, _ := table(t)
 	now := time.Now()
@@ -318,9 +353,9 @@ func TestSilenceHangsUp(t *testing.T) {
 	p.lift(line.Lift, "", now)
 	p.mu.Unlock()
 	p.Play(media.Hush(1000))
-	p.tick(now.Add(89 * time.Second))
+	p.tick(Ready, now.Add(89*time.Second))
 	same(t, did(p, 10*time.Millisecond), "lift")
-	p.tick(now.Add(91 * time.Second))
+	p.tick(Ready, now.Add(91*time.Second))
 	same(t, did(p, 10*time.Millisecond), "hang")
 }
 
@@ -342,6 +377,7 @@ func TestTalkNeverLags(t *testing.T) {
 }
 
 func TestBrokenSound(t *testing.T) {
+	t.Parallel()
 	d := &desktop{fail: errors.New("no board")}
 	h := &Hat{cfg: Config{Log: slog.New(slog.DiscardHandler)}, open: d.Open,
 		button: func(ctx context.Context, _ func(bool)) error { <-ctx.Done(); return ctx.Err() },
@@ -399,6 +435,7 @@ func TestSettings(t *testing.T) {
 
 func TestLights(t *testing.T) {
 	p := newPhone(nil, slog.New(slog.DiscardHandler))
+	p.state = Ready
 	now := time.UnixMilli(1_000_000)
 	on := func(is [3]color) (n int) {
 		for _, c := range is {
@@ -408,21 +445,21 @@ func TestLights(t *testing.T) {
 		}
 		return n
 	}
-	if is := p.look(Ready, now); is[1] != dim || on(is) != 1 {
+	if is := p.look(now); is[1] != dim || on(is) != 1 {
 		t.Error("ready:", is)
 	}
 	for n := 1; n <= 9; n++ {
 		p.presses = n
-		if is := p.look(Ready, now); on(is) != (n-1)%3+1 || is[0] != counts[(n-1)/3] {
+		if is := p.look(now); on(is) != (n-1)%3+1 || is[0] != counts[(n-1)/3] {
 			t.Errorf("%d presses: %v", n, is)
 		}
 	}
 	p.bell = &line.Caller{}
-	if on(p.look(Ready, now)) == on(p.look(Ready, now.Add(200*time.Millisecond))) {
+	if on(p.look(now)) == on(p.look(now.Add(200*time.Millisecond))) {
 		t.Error("the bell doesn't blink")
 	}
-	p.bell, p.up, p.talked = nil, true, now
-	if is := p.look(Trouble, now); is != [3]color{green, green, green} {
+	p.bell, p.up, p.talked, p.state = nil, true, now, Trouble
+	if is := p.look(now); is != [3]color{green, green, green} {
 		t.Error("a call:", is)
 	}
 	if b := apa102([3]color{{1, 2, 3}}); len(b) != 20 || b[4] != 0xE6 || b[5] != 3 || b[7] != 1 {

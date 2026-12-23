@@ -7,10 +7,11 @@
 //	during a call       press to hang up
 //	otherwise           press once to call the first person in the crew, twice for the second, up to nine
 //	                    hold it to hear messages
-//	not in a home yet   press to hear the six numbers for the Helm
+//	not in a home yet   press to hear what to do next
+//	                    hold it, speak after the beep, and hear yourself
 //
-// The microphones are on only while it rings and during a call, and what they
-// hear leaves this package only during a call. There is no answering by itself.
+// The microphones are on only while it rings, during a call and for that check, and
+// what they hear leaves this package only during a call. It never answers by itself.
 //
 // It talks to the kernel directly, so it needs no sound library.
 package hat
@@ -43,6 +44,7 @@ type Hat struct {
 
 	mu    sync.Mutex
 	state State
+	why   string
 }
 
 // State is what the lights say while nothing else is going on.
@@ -89,14 +91,27 @@ func (h *Hat) Show(s State) {
 	h.mu.Unlock()
 }
 
+// Why says what is wrong with the sound of the board, and nothing when it works.
+func (h *Hat) Why() string { h.mu.Lock(); defer h.mu.Unlock(); return h.why }
+
+func (h *Hat) explain(why string) { h.mu.Lock(); h.why = why; h.mu.Unlock() }
+
 const beat = 20 * time.Millisecond
 
 // Run waits until the sound works and then offers the telephone, until ctx ends.
 func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 	p := newPhone(h.open, h.cfg.Log)
-	defer p.Close()
-	go h.shine(ctx, p)
-	go h.press(ctx, p)
+	ctx, stop := context.WithCancel(ctx)
+	var all sync.WaitGroup
+	defer func() { // whoever runs it again finds the sound card, the button and the lights free
+		stop()
+		_ = p.Close()
+		p.using.Lock()
+		defer p.using.Unlock()
+		all.Wait()
+	}()
+	all.Go(func() { h.shine(ctx, p) })
+	all.Go(func() { h.press(ctx, p) })
 	offered, said := false, ""
 	for {
 		if !offered || p.lost() {
@@ -106,6 +121,7 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 			case err == nil:
 				_ = c.Close()
 				said = ""
+				h.explain("")
 				p.repaired()
 				if !offered {
 					offered = true
@@ -114,6 +130,7 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 				}
 			case err.Error() != said:
 				said = err.Error()
+				h.explain(said)
 				p.breaks(err)
 				h.cfg.Log.Error("the sound of the board doesn't work, trying again every few seconds", "error", err)
 			}
@@ -156,11 +173,11 @@ func (h *Hat) shine(ctx context.Context, p *phone) {
 			_ = h.lights([3]color{})
 			return
 		case now := <-t.C:
-			p.tick(now)
 			h.mu.Lock()
 			s := h.state
 			h.mu.Unlock()
-			if is := p.look(s, now); is != last || n%250 == 0 {
+			p.tick(s, now)
+			if is := p.look(now); is != last || n%250 == 0 {
 				last = is
 				_ = h.lights(is) // a board without lights works just as well
 			}
@@ -175,6 +192,7 @@ const (
 	holdFor   = 1200 * time.Millisecond // is not a press any more
 	calmFor   = 1500 * time.Millisecond // after ringing: a press that came too late to answer calls nobody
 	settle    = 1500 * time.Millisecond // after going up, before a dial tone means that it is over
+	checkFor  = 4 * media.Rate          // of sound to hear oneself
 	silentFor = 90 * time.Second        // without any sound before it hangs up by itself
 
 	talkStart = 3 * line.FrameBytes // of a call that waits before it plays: 60 ms, so a late packet makes no hole
@@ -195,6 +213,9 @@ type phone struct {
 	broken   bool
 	sounding bool // the sound card is on, or about to be
 
+	state   State
+	check   int    // the samples of a check of the sound that are over, 0 for none
+	said    []byte // during it
 	up      bool
 	since   time.Time // it went up
 	bell    *line.Caller
@@ -252,6 +273,9 @@ func (p *phone) press(down bool, now time.Time) {
 	case p.up:
 		p.ignore = true
 		p.hang(now)
+	case p.check > 0:
+		p.ignore = true
+		p.check = 0
 	case now.Sub(p.stopped) < calmFor:
 		p.ignore = true
 	default:
@@ -259,16 +283,21 @@ func (p *phone) press(down bool, now time.Time) {
 	}
 }
 
-// tick lets time pass.
-func (p *phone) tick(now time.Time) {
+// tick lets time pass. s is how things are now.
+func (p *phone) tick(s State, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	p.state = s
 	switch {
 	case p.up:
 		if now.Sub(p.alive) > silentFor {
 			p.log.Info("nothing to hear for a while, hanging up")
 			p.hang(now)
 		}
+	case p.isDown && !p.ignore && now.Sub(p.at) >= holdFor && p.state == Starting:
+		p.ignore = true
+		p.check, p.said, p.presses = 1, nil, 0
+		p.sound()
 	case p.isDown && !p.ignore && now.Sub(p.at) >= holdFor:
 		p.ignore = true
 		p.lift(line.Lift, "*", now)
@@ -279,7 +308,7 @@ func (p *phone) tick(now time.Time) {
 
 // lift takes the handset up that isn't there, and dials.
 func (p *phone) lift(k line.Kind, digits string, now time.Time) { // hold mu
-	p.bell, p.presses = nil, 0
+	p.bell, p.presses, p.check = nil, 0, 0
 	p.up, p.since, p.alive = true, now, now
 	p.talked = time.Time{}
 	p.clear()
@@ -310,7 +339,7 @@ func (p *phone) breaks(err error) {
 	if p.bell != nil {
 		p.tell(line.Event{Kind: line.RingFailed, Why: err.Error()})
 	}
-	p.broken, p.up, p.bell, p.presses = true, false, nil, 0
+	p.broken, p.up, p.bell, p.presses, p.check = true, false, nil, 0, 0
 	p.clear()
 	p.tell(line.Event{Kind: line.Lost, Why: err.Error()})
 }
@@ -348,7 +377,7 @@ func (p *phone) Ring(c line.Caller) {
 	case p.up:
 		p.tell(line.Event{Kind: line.RingFailed, Why: "busy"})
 	default:
-		p.bell, p.rang, p.bellAt, p.presses = &c, false, 0, 0
+		p.bell, p.rang, p.bellAt, p.presses, p.check = &c, false, 0, 0, 0
 		p.sound()
 	}
 }
@@ -406,11 +435,20 @@ func (p *phone) Talk(frame []byte) {
 	}
 }
 
+// Release hangs up when nobody is there to do it.
+func (p *phone) Release() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.up {
+		p.hang(time.Now())
+	}
+}
+
 func (p *phone) Close() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.closed {
-		p.up, p.bell, p.closed = false, nil, true
+		p.up, p.bell, p.check, p.closed = false, nil, 0, true
 		close(p.done)
 		close(p.events)
 	}
@@ -438,7 +476,7 @@ func (p *phone) sound() { // hold mu
 		defer c.Close() //nolint:errcheck // it is over either way
 		var voice *mouth
 		for {
-			out, up, on := p.next()
+			out, listen, on := p.next()
 			if !on {
 				return
 			}
@@ -455,7 +493,7 @@ func (p *phone) sound() { // hold mu
 				p.breaks(err)
 				return
 			}
-			if !up {
+			if !listen {
 				voice = nil // what it hears while ringing goes nowhere
 				continue
 			}
@@ -463,6 +501,9 @@ func (p *phone) sound() { // hold mu
 				voice = newMouth()
 			}
 			for _, f := range voice.hear(&heard, &played) {
+				if p.checked(f) {
+					continue
+				}
 				select {
 				case p.audio <- f:
 				default: // the reader is slow: a hole is better than a delay
@@ -478,9 +519,9 @@ func (p *phone) off() {
 	p.mu.Unlock()
 }
 
-// next is the next block for the speaker. on is false when the sound card is no
-// longer needed.
-func (p *phone) next() (out [block]float64, up, on bool) {
+// next is the next block for the speaker. listen is true while somebody needs what
+// the microphones hear, and on is false when the sound card is no longer needed.
+func (p *phone) next() (out [block]float64, listen, on bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch {
@@ -509,11 +550,42 @@ func (p *phone) next() (out [block]float64, up, on bool) {
 			p.tell(line.Event{Kind: line.Ringing})
 		}
 		p.bellAt = ring(&out, p.bell.Pattern, p.bellAt)
+	case p.check > 0:
+		b := p.said
+		if at := p.check - 1; at < len(beep) {
+			b = beep[at:]
+		} else if at < checkFor {
+			b = nil
+		} else {
+			b = b[min(len(b), at-checkFor):]
+		}
+		for i := range min(block, len(b)) {
+			out[i] = float64(media.Decode(b[i])) / 32768
+		}
+		if p.check += block; p.check > 2*checkFor {
+			p.check = 0
+		}
+		return out, true, true
 	default:
 		p.sounding = false
 		return out, false, false
 	}
 	return out, p.up, true
+}
+
+var beep = media.Tone(250, .2, 1000)
+
+// checked keeps a frame for the check of the sound, if there is one now.
+func (p *phone) checked(f []byte) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.up {
+		return false
+	}
+	if at := p.check - 1; at > len(beep)+media.Rate/5 && at < checkFor {
+		p.said = append(p.said, f...)
+	}
+	return true
 }
 
 // voice is the next block of a live call. After a pause it waits until a little is

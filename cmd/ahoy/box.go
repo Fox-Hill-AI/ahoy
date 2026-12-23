@@ -40,6 +40,7 @@ func runBox(ctx context.Context, args []string) error {
 	card := f.String("card", "", "a `folder` with phone.txt, settings that a person can change with any computer")
 	f.StringVar(&b.emergency, "emergency", "911", "`numbers` that are emergency calls where you live, with commas")
 	f.IntVar(&b.relayPort, "relay-port", 3478, "UDP `port` that helps phones at home")
+	board, sound := f.hat()
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
 		return err
@@ -64,6 +65,9 @@ func runBox(ctx context.Context, args []string) error {
 	}
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
+	}
+	if *board {
+		b.more = append(b.more, b.front.hat(*card, *sound, b.log))
 	}
 	return b.run(ctx)
 }

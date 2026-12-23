@@ -38,6 +38,21 @@ const shows = async (state, title, ...more) => {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${title} is wider than the phone`);
 };
 
+test('a box with a sound board on top', async () => {
+  const b = { board: true }, hat = { ...phone('quiet'), name: 'hat' };
+  await shows({ ...b, broke: 'there is no sound card' }, 'The sound isn’t working yet', /there is no sound card/);
+  await shows(b, 'One moment');
+  await shows({ ...b, phones: [hat] }, 'Try the button', 'Try the sound without a call');
+  await page.getByRole('button', { name: 'Ring it' }).click();
+  assert.equal(posts.at(-1)[0], '/ring');
+  await shows({ ...b, phones: [{ ...hat, state: 'ringing' }] }, 'Your box is ringing');
+  await shows({ ...b, phones: [{ ...hat, state: 'used' }] }, 'It works!');
+  await shows({ ...b, ...mine, phones: [hat] }, 'All is well', 'This box: new', /say whose it is/);
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', 'This box: ready');
+  await shows({ ...b, ...mine, phones: [], broke: 'there is no sound card' }, 'All is well', 'This box: no sound');
+  await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Press the button on the box');
+});
+
 test('the phone', async () => {
   await shows({}, 'Plug the phone in', 'Looking for your phone');
   await shows({ waited: 200 }, 'No phone yet');
