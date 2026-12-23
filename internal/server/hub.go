@@ -479,7 +479,7 @@ func (s *Server) may(me store.Person, c store.Contact, now time.Time) verdict {
 }
 
 func (s *Server) takesMessages(p store.Person) bool {
-	return p.TakesMessages && s.world().Homes[p.HomeID].KeepMessages > 0
+	return p.TakesMessages && s.world().Homes[p.HomeID].KeepMessages > 0 && !s.full()
 }
 
 func (s *Server) newCall(home string, from *phone, caller string, as protocol.Peer) *call {

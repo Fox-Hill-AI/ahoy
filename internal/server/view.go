@@ -147,7 +147,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	}
 	if v.Server.Owner {
 		v.Server.Others = neighbors(w)
-		v.Server.Box = s.cfg.Box != ""
+		v.Server.Box, v.Server.Full = s.cfg.Box != "", s.full()
 		for _, p := range s.pairs {
 			if p.box && !p.decided() {
 				v.Waiting = append(v.Waiting, protocol.NewPhone{Code: p.code, Name: p.name})
@@ -170,6 +170,11 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 		}
 		if invites, err = tx.Invites(h.ID); err != nil {
 			return err
+		}
+		if v.Server.Owner {
+			if v.Server.Copied, err = Copied(tx); err != nil {
+				return err
+			}
 		}
 		log, err = tx.Calls(h.ID, time.Time{}, logLines+1)
 		return err

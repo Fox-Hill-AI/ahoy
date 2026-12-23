@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -21,7 +22,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
-	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
@@ -59,25 +59,19 @@ func plugIn(t *testing.T, w *harbor.Harbor, dir string, phones ...*simline.Phone
 	at := ln.Addr().String()
 	ln.Close()
 	log := &diary{}
-	b := &box{dir: dir, listen: at, began: time.Now(), secret: store.NewSecret(), front: &front{}, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
+	g := given{dir: dir, listen: at, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
 		tune: func(c *outside.Config) { c.Pretend = w.Pretend() }, log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
-	if b.db, err = open(dir, true); err != nil {
-		t.Fatal(err)
-	}
-	if b.store, err = ata.OpenStore(filepath.Join(dir, "adapters.json")); err != nil {
-		t.Fatal(err)
-	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		if err := b.run(ctx); err != nil {
+		if err := lives(ctx, g); err != nil {
 			t.Errorf("the box stopped: %v", err)
 		}
 	}()
 	jar, _ := cookiejar.New(nil)
 	p := &plugged{t: t, at: "http://" + at, web: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
-	p.stop = sync.OnceFunc(func() { cancel(); <-done; b.db.Close() })
+	p.stop = sync.OnceFunc(func() { cancel(); <-done })
 	t.Cleanup(func() {
 		p.stop()
 		if t.Failed() {
@@ -117,6 +111,27 @@ func (p *plugged) press(what string, in map[string]string) string {
 	var out struct{ Say string }
 	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
 		p.t.Fatalf("%s: %s, %v", what, r.Status, err)
+	}
+	return out.Say
+}
+
+// restore gives the box a copy of another one. It gives back what the page says under the button.
+func (p *plugged) restore(password string, copied []byte) string {
+	p.t.Helper()
+	var b bytes.Buffer
+	form := multipart.NewWriter(&b)
+	_ = form.WriteField("password", password)
+	f, _ := form.CreateFormFile("copy", "ahoy-copy.ahoy")
+	_, _ = f.Write(copied)
+	_ = form.Close()
+	r, err := p.web.Post(p.at+"/restore", form.FormDataContentType(), &b)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	defer r.Body.Close()
+	var out struct{ Say string }
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		p.t.Fatalf("restore: %s, %v", r.Status, err)
 	}
 	return out.Say
 }
@@ -183,6 +198,21 @@ func newCell(t *testing.T, w *harbor.Harbor) *cell {
 	c := w.Client(harbor.Name)
 	c.Jar, _ = cookiejar.New(nil)
 	return &cell{t, c}
+}
+
+// take downloads a file.
+func (c *cell) take(path string) []byte {
+	c.t.Helper()
+	w, err := c.c.Get("https://" + harbor.Name + "/api/v1/" + path)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer w.Body.Close()
+	b, err := io.ReadAll(w.Body)
+	if err != nil || w.StatusCode != http.StatusOK {
+		c.t.Fatalf("%s: %s %v", path, w.Status, err)
+	}
+	return b
 }
 
 func (c *cell) do(method, path string, in, out any) {
@@ -361,4 +391,44 @@ func TestAFamilySetsUpItsBox(t *testing.T) {
 	if err != nil || !strings.Contains(string(raw), harbor.Name) {
 		t.Errorf("remembers %s, %v", raw, err)
 	}
+
+	// 8. Mom saves a copy. Then the box breaks, and a new one takes over: same address, same family, same phones.
+	const password = "nine purple boats"
+	var made struct{ Path string }
+	mom.c.CloseIdleConnections() // they broke with the power
+	mom.do("POST", "copy", map[string]any{"password": password}, &made)
+	copied := mom.take(made.Path)
+	p.until("the page to know about the copy", func(s gangway.State) bool { return s.Copied != nil })
+	if say := p.restore(password, copied); say == "" {
+		t.Error("a box with a family takes in another one")
+	}
+	p.stop()
+	p = plugIn(t, w, t.TempDir(), hall, attic)
+	p.until("a new box", func(s gangway.State) bool { return !s.Home && s.Where == "" && len(s.Phones) == 2 })
+	if say := p.restore("nine purple goats", copied); !strings.Contains(say, "password") {
+		t.Errorf("with another password it says %q", say)
+	}
+	if say := p.restore(password, copied[:len(copied)/2]); !strings.Contains(say, "whole copy") {
+		t.Errorf("with half a copy it says %q", say)
+	}
+	if s := p.state(); s.Home || s.Where != "" {
+		t.Errorf("a copy that doesn't work changes the box: %+v", s)
+	}
+	if say := p.restore(password, copied); say != "" {
+		t.Error(say)
+	}
+	s = p.until("the family to be back", func(s gangway.State) bool {
+		return s.Home && s.Step == "ready" && s.Name == harbor.Name && len(s.Phones) == 2 && s.Phones[0].Ours && s.Phones[1].Ours
+	})
+	if s.Link != "" || s.URL != "" {
+		t.Errorf("after the copy the page shows %q %q", s.Link, s.URL)
+	}
+	mom.c.CloseIdleConnections()
+	if n := len(mom.helm().People); n != 3 {
+		t.Errorf("Mom's old phone sees %d people", n)
+	}
+	within(t, 20*time.Second, "the hall phone to stop its greeting", func() bool { return !bell(hall) })
+	hall.Lift()
+	hearsDialTone(t, hall)
+	hall.Hang()
 }

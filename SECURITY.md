@@ -23,7 +23,10 @@ If you can break one of these, that is a security problem.
 - Stop somebody with a fake caller ID on an ordinary [phone line](docs/lines.md).
 - Protect you from the person who runs the server. See [Who knows what](docs/how-it-works.md#who-knows-what).
 - Hide your internet address from a family you call.
-- Encrypt the file with your data. Protect the computer and the backups. The passwords of phone lines are in there, too.
+- Encrypt the file with your data. Protect the computer, the box and the backups. The passwords of phone lines are in there, too.
+  Copies that a box makes are locked with your password. What `ahoy backup` writes is not.
+- Keep your home network honest. The page of a box is open to everybody on it, and calls travel from the box to a phone adapter
+  without encryption. A box that has no family yet belongs to whoever sets it up first.
 
 ## For people who run a server
 

@@ -47,6 +47,9 @@ type Config struct {
 	// telephones in one program. A telephone that comes with it waits in the Helm
 	// of the home that owns the server, and nobody has to type its numbers.
 	Box string
+	// Copy packs everything this server and its box remember into one file that
+	// is locked with a password, and says where it is. May be nil.
+	Copy func(ctx context.Context, password string) (file string, err error)
 }
 
 // Pusher sends a web push message to a browser that is not open.
@@ -94,8 +97,11 @@ type Server struct {
 	cached  *store.World
 	spent   map[string]time.Duration // friend time today, by person, while cached
 	stale   *time.Timer
-	helped  map[string]helped    // the last emergency call, by line
-	opened  map[string]time.Time // when a phone last used a Helm that has a code
+	helped  map[string]helped             // the last emergency call, by line
+	opened  map[string]time.Time          // when a phone last used a Helm that has a code
+	free    func() (bytes int64, ok bool) // on the disk
+	copy    ready
+	copying bool
 	closed  bool
 	wakes   sync.WaitGroup
 }
@@ -108,7 +114,7 @@ func New(cfg Config) *Server {
 	if len(cfg.Emergency) == 0 {
 		cfg.Emergency = []string{"911"}
 	}
-	s := &Server{db: cfg.DB, log: cfg.Log, cfg: cfg, trunk: cfg.Trunk, emergency: map[string]bool{},
+	s := &Server{db: cfg.DB, log: cfg.Log, cfg: cfg, trunk: cfg.Trunk, free: cfg.DB.Room, emergency: map[string]bool{},
 		phones: map[*phone]bool{}, calls: map[string]*call{}, tickets: map[string]ticket{}, pairs: map[string]*pairing{}, spent: map[string]time.Duration{}, helped: map[string]helped{}, opened: map[string]time.Time{}}
 	for _, n := range cfg.Emergency {
 		s.emergency[n] = true

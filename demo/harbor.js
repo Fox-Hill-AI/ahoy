@@ -507,6 +507,7 @@ const routes = [
     return { id: i.id, path: '/#join=demo', expires: i.expires };
   }],
   ['DELETE invites/:', (k, [i]) => { invites = invites.filter(x => x.id !== i); }],
+  ['POST copy', () => no('On your own box, this makes a file to keep. There is nothing to save in this page.', 404)],
   ['POST pair/look', () => no('There is no new phone in this page to add. On your own server, it shows these numbers.', 404)],
   ['PATCH devices/:', (k, [d], x) => { for (const p of Object.values(people)) for (const y of p.devices) if (y.id === d) y.name = x.name; }],
   ['DELETE devices/:', (k, [d]) => { for (const p of Object.values(people)) { if (here.has(p.id) && p.devices[0]?.id === d) no(NEEDED); p.devices = p.devices.filter(x => x.id !== d); } }],

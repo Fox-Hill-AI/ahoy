@@ -31,8 +31,31 @@ export function settings() {
       h('div.items', s.lines.map(l => row(disc('plugs-connected', l.state === 'ready'), l.name, l.state === 'ready' ? `Works${l.emergency ? ', calls 911' : ''}` : l.state === 'connecting' ? 'Connecting…' : l.problem || 'Doesn’t work right now', null, () => lineForm(l)))),
       h('button.btn.q.wide', { onclick: () => lineForm() }, icon('plus'), 'Connect a phone line')),
     s.server.others?.length > 0 && card('Other families on your Ahoy', h('p', 'They joined through a friend, and their phones use your box. You can’t see their kids or their settings.'), h('div.items', s.server.others.map(o => row(disc('users'), o.name, o.people === 1 ? '1 person' : `${o.people} people`, null, () => sendAway(o))))),
+    s.server.box && copies(),
     health(),
     warn911()));
+}
+
+// A box can break. With a copy, a new one goes on where the old one stopped.
+function copies() {
+  const at = state.helm.server.copied;
+  return card('A copy of everything', h('p', 'If your box ever breaks, a new one can go on with your copy: same phones, same friends, same address.'),
+    h('p.fine', at ? `Last saved on ${new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}. Save a new one now and then, and throw the old one away.` : 'Not saved yet. A good time is when your kids and their first friends are in.'),
+    h('button.btn.q.wide', { onclick: saveCopy }, icon('copy'), 'Save a copy'));
+}
+
+function saveCopy() {
+  const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true, minlength: 10 });
+  sheet('Save a copy', (close, body) => h('form', { onsubmit: async e => {
+    e.preventDefault();
+    const made = await busy(e.submitter, () => act(api('POST', 'copy', { password: word.value })));
+    if (made) e.target.replaceWith(h('div.stack', h('p', 'The copy is ready. Keep it somewhere else than on the box: on this phone, on your computer, or where you keep your photos.'),
+      h('a.btn.wide', { href: 'api/v1/' + made.path, download: '' }, 'Save it on this phone'),
+      h('p.fine', 'To use it, open the page of the new box and press “I have a copy from my old box”.')));
+  } },
+    h('p', 'The copy holds your family’s names, messages and keys. So it gets locked with a password.'),
+    field('Choose a password', word, 'Three or four words are good. Write it down: without it nobody can open the copy, and nobody can look it up for you.'),
+    h('button.btn.wide', { type: 'submit' }, 'Make the copy')));
 }
 
 function thisPhone() {
@@ -49,6 +72,7 @@ function health() {
   return card('Your Ahoy', h('p', s.owner ? (s.box ? 'It runs on the box in your home. Everything it knows stays there.' : 'It runs on a computer of yours. Everything it knows stays there.') : 'Another family runs this Ahoy. Your kids, hours and calls are kept on their computer. Ahoy never shows them to that family, but whoever runs the computer could look them up there.'),
     h('ul.facts', s.secure ? yes('Phones can use their microphone') : no('Phones can’t use their microphone', `They need a secure address. ${how}`),
       homeOnly() ? no('Works on your own Wi-Fi only', `Friends and grandparents need an address on the internet. ${how}`) : yes('Works away from home too', address().replace(/^https?:\/\//, '')),
+      s.full && no('No room for new messages', 'The card in the box is full. Delete old messages, or keep them for fewer days.'),
       s.relay ? yes('Finds a way when two phones can’t reach each other directly') : no('Some calls away from home won’t connect', how),
       yes('Calls between Ahoy phones are encrypted from phone to phone'), h('li', icon('info'), h('span', `Ahoy ${s.version}`))));
 }

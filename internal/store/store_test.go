@@ -31,7 +31,7 @@ func must(t *testing.T, err error) {
 
 func fill(tx *Tx) error {
 	return errors.Join(
-		tx.AddHome(Home{ID: "h", Name: "Fox Hill", TZ: "America/New_York", KeepLog: 30, KeepMessages: 30}),
+		tx.AddHome(Home{ID: "h", Name: "Harbor Street", TZ: "America/New_York", KeepLog: 30, KeepMessages: 30}),
 		tx.AddPerson(Person{ID: "p", HomeID: "h", Name: "Juniper", Rules: rules.Default(), Look: map[string]string{"face": "unicorn"}}),
 		tx.AddPerson(Person{ID: "q", HomeID: "h", Name: "Dad", Grown: true, Captain: true, Rules: rules.AlwaysOpen()}),
 		tx.AddDevice(Device{ID: "d", PersonID: "p", Name: "Tablet", Kind: "app"}, "the key"),

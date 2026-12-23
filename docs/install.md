@@ -1,7 +1,30 @@
 # Install Ahoy
 
+**Setting up a phone for your kid, and computers aren't your thing? Read [Ahoy for parents](parents.md) instead.** This page is for
+people who are at home on a command line.
+
 Ahoy is one program. It needs a computer that is always on, such as a Raspberry Pi, a home server or a small rented one,
 and a secure address (https). Without https, browsers don't let a page use the microphone.
+
+## The short way: an Ahoy box
+
+On a computer at home that is always on, Linux or not:
+
+```sh
+ahoy box
+```
+
+Open that computer's address in a browser on the same network, without https. The page leads through the rest: a phone adapter if you have
+one, a secure address by way of a free Tailscale account, and the link that makes you captain. You forward no port and need no
+domain name, and other families need nothing from Tailscale. Later the same page says what works. It needs port 80, so on Linux run
+it with that right, or choose another port with `--listen :8000` (then phone adapters can't find it by themselves).
+
+On a Raspberry Pi, the [ready memory card](../deploy/card/README.md) does all this when it gets power.
+
+This way calls that find no direct path go through Tailscale's servers, still encrypted. Tailscale calls this feature (Funnel) a
+beta and limits how much goes through, without saying how much. We've only tried it with a pretend Tailscale.
+
+## The other way: a server with your own address
 
 1. [Choose how phones reach it](#1-choose-how-phones-reach-it)
 2. [Install the program](#2-install-the-program)
@@ -18,7 +41,7 @@ and a secure address (https). Without https, browsers don't let a page use the m
 | **A. At home, with your own name** | You want everything in your house | A domain name, and a router that can forward two ports |
 | **B. A small rented server** | You want the least to set up | A domain name and any small Linux server |
 | **C. Tailscale, family only** | No other family will ever join | The Tailscale app on every phone |
-| **D. A tunnel** | Your router can't forward the website's port | A tunnel for the website, and one forwarded port |
+| **D. A tunnel** | Your router can't forward the website's port, and you want your own name | A tunnel for the website, and one forwarded port |
 | **E. A web server you already have** | You run Caddy, nginx or the like | One more site in its settings |
 
 Two families called each other with a certificate in Ahoy itself (as in A and B) and through the nginx and Caddy settings
@@ -70,8 +93,9 @@ AHOY_URL=https://ahoy.your-tailnet.ts.net
 
 ### D. A tunnel
 
-A tunnel, such as Cloudflare Tunnel or Tailscale Funnel, brings the website to you without an open port. It doesn't carry
-UDP 3478, so forward that one port yourself, and tell Ahoy a name that leads to your router directly:
+A tunnel, such as Cloudflare Tunnel, brings the website to you without an open port. It doesn't carry UDP 3478, so forward that
+one port yourself, and tell Ahoy a name that leads to your router directly. (With Tailscale Funnel, use `ahoy box` instead. It needs no
+port at all.)
 
 ```sh
 AHOY_BEHIND_PROXY=true
@@ -162,11 +186,11 @@ can connect [phone lines](lines.md) and remove other families.
 
 Then, in the Helm:
 
-1. **Add a kid.** They start with sensible hours for a school week. Change them on their page under **Hours**.
-2. **Add a phone** on their page, and open the address on the new phone. It shows six numbers, and you type them in.
-3. On the new phone, tap **Switch on**, and let it use the microphone.
-4. **Add to the crew.** Nobody can call until you do this.
-5. **Add a captain** under **Home**, or keep a phone of your own as a spare. A captain without any phone needs the server to get back in.
+1. **Add a kid.** They start with sensible hours for a school week. Change them on their page with **Change hours**.
+2. **Set up a phone** on their page. Open the link on the new phone, or point its camera at the picture.
+3. On the new phone, pick a flag, and let it use the microphone.
+4. **Add somebody** to the crew. Nobody can call until you do this.
+5. **Add a grown-up** under **Settings**, or keep a phone of your own as a spare. A captain without any phone needs the server to get back in.
 
 To make an old phone or tablet a kid's phone, open the address in Chrome and choose **Add to Home screen** from its menu.
 Keep it plugged in and open: a browser that sleeps can only show a notification, not ring.
@@ -176,7 +200,12 @@ tells the kid to use another phone.
 
 ## 4. Keep it running
 
-**Back up.** The server can keep running:
+**Back up a box.** In the Helm under **Settings**, press **Save a copy**. The file is locked with a password you choose, and holds
+the family's data, the settings of the box and its address at Tailscale. To bring it back, open the page of a box without a family and
+press **I have a copy from my old box**. Switch the old box off first: two boxes can't share an address. The file is an ordinary
+[age](https://age-encryption.org) file with a tar archive in it, so you can also open it by hand: `age -d copy.ahoy | tar xz`.
+
+**Back up a server.** It can keep running:
 
 ```sh
 sudo ahoy backup /root/ahoy-backup.db
@@ -189,7 +218,8 @@ it belong to the user `ahoy`, and start again.
 **Update.** Install the newer package the same way. Your data is brought up to date by itself, but an older version can't
 read it afterward, so back up first.
 
-**Every captain's phone is gone?** On the server, this prints a link that signs a captain in again:
+**Every captain's phone is gone?** On a box, open its page at home and press **I've lost all my phones**. On a server, this prints a
+link that signs a captain in again:
 
 ```sh
 sudo ahoy link

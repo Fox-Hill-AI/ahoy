@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -34,8 +35,14 @@ var migrations = []string{schema, second}
 // ErrNotFound means there is no such thing, or that it is not yours to see.
 var ErrNotFound = errors.New("not found")
 
+// ErrNewer means that the file was made by a newer version of Ahoy.
+var ErrNewer = errors.New("this file was made by a newer version of Ahoy")
+
 // DB is the open file.
-type DB struct{ sql *sql.DB }
+type DB struct {
+	sql  *sql.DB
+	path string
+}
 
 // Open opens the file at path and makes it if needed. Only the user who runs
 // the server can read it.
@@ -47,14 +54,15 @@ func Open(path string) (*DB, error) {
 		}
 		_ = f.Close()
 	}
-	q := url.Values{"_pragma": {"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(NORMAL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
+	// Synchronous FULL: what a parent has just decided must still be there when somebody pulls the plug a second later.
+	q := url.Values{"_pragma": {"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err
 	}
 	// One connection: a family's server is never busy, and nothing can deadlock.
 	db.SetMaxOpenConns(1)
-	d := &DB{db}
+	d := &DB{db, path}
 	if err := d.migrate(); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
@@ -68,7 +76,7 @@ func (d *DB) migrate() error {
 		return err
 	}
 	if v > len(migrations) {
-		return errors.New("this file was made by a newer version of Ahoy")
+		return ErrNewer
 	}
 	for ; v < len(migrations); v++ {
 		if err := d.Do(func(tx *Tx) error {
@@ -84,7 +92,27 @@ func (d *DB) migrate() error {
 // Close closes the file.
 func (d *DB) Close() error { return d.sql.Close() }
 
-// Backup writes a complete copy to a new file.
+// Room is how many bytes are free where the file is. ok is false when nobody can tell.
+func (d *DB) Room() (free int64, ok bool) {
+	if d.path == ":memory:" {
+		return 0, false
+	}
+	return room(filepath.Dir(d.path))
+}
+
+// Check reads the whole file and says whether it is in order.
+func (d *DB) Check() error {
+	var say string
+	if err := d.sql.QueryRow("PRAGMA quick_check(1)").Scan(&say); err != nil {
+		return err
+	}
+	if say != "ok" {
+		return errors.New(say)
+	}
+	return nil
+}
+
+// Backup writes a complete copy to a new file. Everybody else can go on working meanwhile.
 func (d *DB) Backup(ctx context.Context, path string) error {
 	// An empty file that only this user can read, before anything is written to it.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -94,7 +122,14 @@ func (d *DB) Backup(ctx context.Context, path string) error {
 		return err
 	}
 	_ = f.Close()
-	if _, err := d.sql.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+	from := d.sql
+	if d.path != ":memory:" { // a connection of its own only reads, and nobody has to wait for it
+		if from, err = sql.Open("sqlite", "file:"+d.path+"?_pragma=busy_timeout(5000)"); err != nil {
+			return err
+		}
+		defer from.Close()
+	}
+	if _, err := from.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
 		_ = os.Remove(path)
 		return err
 	}
