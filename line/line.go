@@ -82,6 +82,14 @@ type Line interface {
 	Close() error
 }
 
+// Handsfree is a Line without a handset. Nobody hangs that up when they walk away, and a
+// microphone in the room would go on listening. So it is never asked for a message after
+// a call that nobody answered.
+type Handsfree interface {
+	Line
+	Handsfree()
+}
+
 // Provider finds telephones. Run calls found once for every line, again after a
 // line was closed and has come back, and returns when ctx ends or nothing more
 // can be found.

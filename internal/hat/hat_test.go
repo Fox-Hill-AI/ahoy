@@ -346,6 +346,65 @@ func TestCheck(t *testing.T) {
 	})
 }
 
+// Somebody is about to press when it starts to ring. That press was meant for something else.
+func TestPressBeforeRinging(t *testing.T) {
+	for name, held := range map[string]time.Duration{"a press": 100 * time.Millisecond, "a long one": 3 * time.Second} {
+		p, _ := table(t)
+		now := time.Now()
+		p.tick(Ready, now)
+		p.press(true, now)
+		p.Ring(line.Caller{})
+		for at := time.Duration(0); at < held; at += beat {
+			p.tick(Ready, now.Add(at))
+		}
+		p.press(false, now.Add(held))
+		p.tick(Ready, now.Add(held+2*pressWait))
+		if got := did(p, 100*time.Millisecond); len(got) != 1 || got[0] != "ringing" {
+			t.Errorf("%s: %v", name, got)
+		}
+		p.press(true, now.Add(held+3*time.Second))
+		same(t, did(p, 10*time.Millisecond), "answer")
+	}
+}
+
+// Without a network the lights say so, and the board is free again afterwards.
+func TestAlone(t *testing.T) {
+	var mu sync.Mutex
+	lit := map[color]int{}
+	d := &desktop{}
+	h := &Hat{cfg: Config{Log: slog.New(slog.DiscardHandler)}, open: d.Open, lookIn: time.Second,
+		button: func(ctx context.Context, _ func(bool)) error { <-ctx.Done(); return ctx.Err() },
+		lights: func(is [3]color) error {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, c := range is {
+				switch {
+				case c[0] > c[2]:
+					lit[orange]++
+				case c[2] > c[0]:
+					lit[blue]++
+				}
+			}
+			return nil
+		}}
+	ctx, stop := context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	defer stop()
+	_ = h.Alone(ctx)
+	mu.Lock()
+	if lit[orange] < 10 || lit[blue] > 0 {
+		t.Error("without a network:", lit)
+	}
+	mu.Unlock()
+	ctx, stop = context.WithTimeout(t.Context(), 1500*time.Millisecond)
+	defer stop()
+	_ = h.Run(ctx, func(line.Line) {})
+	mu.Lock()
+	defer mu.Unlock()
+	if lit[blue] < 10 {
+		t.Error("with a network again:", lit)
+	}
+}
+
 func TestSilenceHangsUp(t *testing.T) {
 	p, _ := table(t)
 	now := time.Now()
@@ -393,7 +452,7 @@ func TestBrokenSound(t *testing.T) {
 	}
 	d.set(func() { d.fail = nil })
 	p := <-found
-	did(p, 50*time.Millisecond) // lost and ready, from before it was found
+	same(t, did(p, 50*time.Millisecond)) // nothing from before it was found
 	p.Ring(line.Caller{})
 	same(t, did(p, 100*time.Millisecond), "ringing")
 	d.set(func() { d.fail = errors.New("somebody took it off") })

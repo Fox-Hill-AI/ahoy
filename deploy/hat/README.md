@@ -34,7 +34,11 @@ A newer program: copy the new `ahoy` folder over the old one on the card, and ru
 | during a call, all lights are green | press to hang up |
 | one dim green light | press once to call the first person in the crew, twice for the second, up to nine. Hold it for messages |
 | one slow blue light | starting, looking for the server, or it belongs to nobody yet. Press it to hear what to do next. Hold it until the lights turn pink, speak after the beep, and hear yourself |
+| one slow orange light | no home network: plug in a cable, or check the name and password of the Wi-Fi |
 | one slow red light | the sound doesn't work. The page at http://ahoy.local says why |
+
+It hangs up by itself when a call or a message is over. When nobody answers, it says so and hangs up. It doesn't offer to
+record a message, as a telephone with a handset would: nobody would notice a microphone that stays on.
 
 `hat.txt` on the card has the volume. It is read before every call.
 
@@ -46,4 +50,5 @@ A newer program: copy the new `ahoy` folder over the old one on the card, and ru
     ls -l /dev/snd /dev/gpiochip0 /dev/spidev0.0
 
 Without `seeed2micvoicec`: does `/boot/firmware/config.txt` end with the lines from `files/config.txt`? Does
-`dmesg | grep -i -E 'aic3x|simple-card|i2s'` say why?
+`dmesg | grep -i -E 'aic3x|simple-card'` say why? "I2S SYNC error" and "FIFO clear timed out" there can be harmless: they
+also come when the sound chip's clock is off for a moment between two calls.

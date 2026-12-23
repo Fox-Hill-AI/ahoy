@@ -10,8 +10,9 @@
 //	not in a home yet   press to hear what to do next
 //	                    hold it, speak after the beep, and hear yourself
 //
-// The microphones are on only while it rings, during a call and for that check, and
-// what they hear leaves this package only during a call. It never answers by itself.
+// The microphones are on only while it rings, while it is up and for that check. What
+// they hear leaves this package only while it is up, so never during the ringing or the
+// check, and package bridge passes it on only during a call. It never answers by itself.
 //
 // It talks to the kernel directly, so it needs no sound library.
 package hat
@@ -42,6 +43,7 @@ type Hat struct {
 	lights func([3]color) error
 	lookIn time.Duration // between two looks for a board that isn't there
 
+	one   sync.Mutex // Run or Alone: whoever uses the board now
 	mu    sync.Mutex
 	state State
 	why   string
@@ -55,6 +57,7 @@ const (
 	Starting State = iota // starting, looking for the server, or not in a home yet
 	Ready                 // calls work
 	Trouble               // a grown-up should have a look
+	Alone                 // this computer isn't on the home network
 )
 
 // card is an open sound card that plays and listens at the same time. It keeps
@@ -98,9 +101,23 @@ func (h *Hat) explain(why string) { h.mu.Lock(); h.why = why; h.mu.Unlock() }
 
 const beat = 20 * time.Millisecond
 
+// Alone only shows with the lights that there is no network, until ctx ends. Without
+// one there is nobody to run the telephone for.
+func (h *Hat) Alone(ctx context.Context) error {
+	h.one.Lock()
+	defer h.one.Unlock()
+	h.shine(ctx, newPhone(h.open, h.cfg.Log), func() State { return Alone })
+	return ctx.Err()
+}
+
+func (h *Hat) now() State { h.mu.Lock(); defer h.mu.Unlock(); return h.state }
+
 // Run waits until the sound works and then offers the telephone, until ctx ends.
 func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
+	h.one.Lock()
+	defer h.one.Unlock()
 	p := newPhone(h.open, h.cfg.Log)
+	p.broken = true // as long as nobody has looked. So nothing is told about a telephone that isn't offered yet.
 	ctx, stop := context.WithCancel(ctx)
 	var all sync.WaitGroup
 	defer func() { // whoever runs it again finds the sound card, the button and the lights free
@@ -110,7 +127,7 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 		defer p.using.Unlock()
 		all.Wait()
 	}()
-	all.Go(func() { h.shine(ctx, p) })
+	all.Go(func() { h.shine(ctx, p, h.now) })
 	all.Go(func() { h.press(ctx, p) })
 	offered, said := false, ""
 	for {
@@ -122,7 +139,7 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 				_ = c.Close()
 				said = ""
 				h.explain("")
-				p.repaired()
+				p.repaired(offered)
 				if !offered {
 					offered = true
 					h.cfg.Log.Info("the sound works, this board is a telephone now")
@@ -163,7 +180,7 @@ func (h *Hat) press(ctx context.Context, p *phone) {
 	}
 }
 
-func (h *Hat) shine(ctx context.Context, p *phone) {
+func (h *Hat) shine(ctx context.Context, p *phone, state func() State) {
 	t := time.NewTicker(beat)
 	defer t.Stop()
 	last := [3]color{{1}} // unlike anything it can show
@@ -173,10 +190,7 @@ func (h *Hat) shine(ctx context.Context, p *phone) {
 			_ = h.lights([3]color{})
 			return
 		case now := <-t.C:
-			h.mu.Lock()
-			s := h.state
-			h.mu.Unlock()
-			p.tick(s, now)
+			p.tick(state(), now)
 			if is := p.look(now); is != last || n%250 == 0 {
 				last = is
 				_ = h.lights(is) // a board without lights works just as well
@@ -344,13 +358,14 @@ func (p *phone) breaks(err error) {
 	p.tell(line.Event{Kind: line.Lost, Why: err.Error()})
 }
 
-func (p *phone) repaired() {
+// repaired says that the sound works. known is whether somebody has the telephone already.
+func (p *phone) repaired(known bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.broken {
-		p.broken = false
+	if p.broken && known {
 		p.tell(line.Event{Kind: line.Ready})
 	}
+	p.broken = false
 }
 
 func (p *phone) lost() bool {
@@ -363,6 +378,9 @@ func (p *phone) lost() bool {
 
 // ID is always the same: a Raspberry Pi has room for one such board.
 func (p *phone) ID() string { return "hat" }
+
+// Handsfree makes it a line.Handsfree.
+func (p *phone) Handsfree() {}
 
 func (p *phone) Events() <-chan line.Event { return p.events }
 
@@ -378,6 +396,7 @@ func (p *phone) Ring(c line.Caller) {
 		p.tell(line.Event{Kind: line.RingFailed, Why: "busy"})
 	default:
 		p.bell, p.rang, p.bellAt, p.presses, p.check = &c, false, 0, 0, 0
+		p.ignore = p.isDown // a press that began before the ringing doesn't answer it
 		p.sound()
 	}
 }

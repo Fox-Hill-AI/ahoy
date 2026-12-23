@@ -1,7 +1,8 @@
 [Unit]
 Description=Ahoy, with a telephone on top of this computer
-Wants=network-online.target
-After=network.target NetworkManager.service sound.target
+# DeviceAllow below only works for kinds of devices that the kernel knows already.
+Wants=network-online.target modprobe@snd.service modprobe@spidev.service
+After=network.target NetworkManager.service sound.target modprobe@snd.service modprobe@spidev.service
 # Never give up: nobody is there to start it again.
 StartLimitIntervalSec=0
 

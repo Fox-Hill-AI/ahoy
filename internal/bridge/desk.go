@@ -734,7 +734,7 @@ func (d *desk) stopped(m protocol.Down) {
 // message.
 func (d *desk) sorry(m protocol.Down) {
 	first := step{sound: d.why(m)}
-	if m.Message > 0 && d.online {
+	if _, open := d.line.(line.Handsfree); m.Message > 0 && d.online && !open {
 		d.phase, d.call, d.ref = recording, "", ""
 		d.quiet()
 		d.rec = nil

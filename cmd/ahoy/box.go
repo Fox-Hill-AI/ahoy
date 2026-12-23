@@ -213,6 +213,11 @@ func (b *box) run(ctx context.Context) error {
 			return p, p.us.IsValid()
 		}, func(ctx context.Context, p place) error { return b.telephones(ctx, p.us, p.server) })
 	})
+	if b.front.other != nil {
+		all.Go(func() {
+			follow(ctx, b.log, "lights", func() (bool, bool) { ok := b.home().IsValid(); return ok, !ok }, func(ctx context.Context, _ bool) error { return b.front.other.Alone(ctx) })
+		})
+	}
 	all.Go(func() {
 		follow(ctx, b.log, "name", func() (netip.Addr, bool) { a := b.home().Addr(); return a, a.IsValid() && !b.loopback }, b.announce)
 	})

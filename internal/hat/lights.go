@@ -23,6 +23,7 @@ var (
 //
 //	one light, dim green     calls work
 //	one light, slow blue     starting, or not in a home yet
+//	one light, slow orange   no home network
 //	all green, blinking      somebody calls
 //	white, one, two, three   presses so far, then orange, then pink
 //	blue, running            calling, or somebody speaks to you
@@ -61,6 +62,8 @@ func (p *phone) look(now time.Time) (is [3]color) {
 		is[0] = white
 	case p.broken || p.state == Trouble:
 		is[1] = pulse(red)
+	case p.state == Alone:
+		is[1] = pulse(orange)
 	case p.state == Ready:
 		is[1] = dim
 	default:

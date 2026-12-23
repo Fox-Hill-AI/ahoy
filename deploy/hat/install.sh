@@ -33,6 +33,9 @@ put 644 respeaker-2mic-v2_0.dtbo $boot/overlays/respeaker-2mic-v2_0.dtbo
 if ! grep -q '^dtoverlay=respeaker-2mic-v2_0' $boot/config.txt; then
 	cat "$here/files/config.txt" >> $boot/config.txt
 	say "the board on top is known now"
+elif ! grep -q '^dtparam=.*spi=on' $boot/config.txt; then # somebody has followed the instructions of the board's maker
+	printf '\n# Ahoy: the lights of the board on top\n[all]\ndtparam=spi=on\n' >> $boot/config.txt
+	say "the lights are known now"
 fi
 sync
 say "done. Restart now: sudo reboot"

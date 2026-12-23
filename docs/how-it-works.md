@@ -66,8 +66,9 @@ telephone speaks SIP on a cable of its own, so nothing on your home network can 
 A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
 one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. A speaker and microphones in
 the open need what a handset doesn't: `internal/hat` takes the speaker's sound out of what the microphones hear, so nobody
-hears their own echo. The microphones are on only while it rings, during a call, and for a check of the sound that somebody
-starts by holding the button before the telephone belongs to anybody.
+hears their own echo. The microphones are on only while it rings, while somebody has pressed the button to call or to listen,
+and for a check of the sound, which somebody starts by holding the button while calls don't work yet. When nobody answers,
+such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
 
 ## The parts
 

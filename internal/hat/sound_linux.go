@@ -169,14 +169,15 @@ func openCard(name string, s settings, log *slog.Logger) (card, error) {
 	setMixer("/dev/snd/controlC"+n, s, log)
 	path := "/dev/snd/pcmC" + n + "D" + device
 	// The chip on the board can do 8000 by itself. The others are for sound cards that can't.
+	var why []error
 	for _, rate := range []int{8000, 16000, 48000} {
-		var c *pcm
-		if c, err = openPCM(path, rate, log); err == nil {
+		c, err := openPCM(path, rate, log)
+		if err == nil {
 			return c, nil
 		}
-		log.Debug("a sound card said no", "error", err)
+		why = append(why, err)
 	}
-	return nil, err
+	return nil, errors.Join(why...)
 }
 
 func openPCM(path string, rate int, log *slog.Logger) (*pcm, error) {
@@ -190,6 +191,14 @@ func openPCM(path string, rate int, log *slog.Logger) (*pcm, error) {
 		return nil, err
 	}
 	c := &pcm{out: out, in: in, up: newResample(rate / media.Rate), down: newResample(rate / media.Rate), log: log}
+	// The board's sound chip makes the clock for both directions, and only runs once the
+	// speaker is prepared. Without a clock the Raspberry Pi can't empty what is left from
+	// last time on the microphones' side, and newer kernels then refuse. A linked pair is
+	// prepared in the order that the kernel likes, so this has to come first.
+	if err := errors.Join(out.do(prepare), in.do(prepare)); err != nil {
+		_ = errors.Join(out.f.Close(), in.f.Close())
+		return nil, fmt.Errorf("%s at %d Hz can't start: %w", path, rate, err)
+	}
 	// Linked, both directions start at the same moment.
 	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.f.Fd(), iow('A', 0x60, 4), in.f.Fd())
 	c.linked = e == 0
@@ -303,6 +312,10 @@ func setMixer(path string, s settings, log *slog.Logger) {
 		{"HP DAC Playback Volume", loud},
 		{"HPCOM DAC Playback Volume", loud},
 		{"Line DAC Playback Volume", loud},
+		// Up to 9 dB more, which would come on top of what the settings say.
+		{"HP Playback Volume", 0},
+		{"HPCOM Playback Volume", 0},
+		{"Line Playback Volume", 0},
 		{"HP Playback Switch", 1},
 		{"HPCOM Playback Switch", 1},
 		{"Line Playback Switch", 1},
