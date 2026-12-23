@@ -113,10 +113,11 @@ func (w *World) Peer(c Contact) protocol.Peer {
 
 // Ask puts a contact into the words package rules understands.
 func (w *World) Ask(c Contact) rules.Contact {
-	r := rules.Contact{Known: true, In: c.In, Out: c.Out, Always: c.Always, Grown: c.Grown, Max: c.Max}
+	r := rules.Contact{Known: true, In: c.In, Out: c.Out, Always: c.Always, Grown: c.Grown, Break: c.Break, Max: c.Max}
 	if c.PersonID != "" {
 		_, both := w.Knows(c.PersonID, c.OwnerID)
 		r.Waiting = !both
+		r.Family = !c.Grown && w.People[c.PersonID].HomeID == w.People[c.OwnerID].HomeID
 	}
 	return r
 }
@@ -130,4 +131,9 @@ func (w *World) Captains(home string) []Person {
 		}
 	}
 	return list
+}
+
+// Reads says whether a captain may read and play a person's messages.
+func (w *World) Reads(me, owner Person) bool {
+	return owner.ID == me.ID || (me.Captain && !owner.Grown && !owner.PrivateMessages && owner.HomeID == me.HomeID)
 }

@@ -20,6 +20,7 @@ func twoFamilies(t *testing.T) (v *site, dad, eve *browser, juniper, imp string)
 	juniper = dad.child("Juniper")
 	eve = v.browser()
 	eve.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("friend", juniper, "Imp"), "name": "Eve", "home": "Den", "child": "Imp"}, 200)
+	dad.meet(juniper, "Imp")
 	imp = person(t, eve.helm(), "Imp").ID
 	return v, dad, eve, juniper, imp
 }

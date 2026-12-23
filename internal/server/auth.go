@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/subtle"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -185,6 +187,14 @@ func CaptainLink(db *store.DB, name string) (token string, p store.Person, err e
 		}
 		if p.ID == "" || (name == "" && len(names) > 1) {
 			return fmt.Errorf("say which captain: %s", strings.Join(names, ", "))
+		}
+		// Somebody who forgot the Helm's four digits comes this way too.
+		h, err := tx.Home(p.HomeID)
+		if err != nil {
+			return err
+		}
+		if h.Code = nil; tx.SaveHome(h) != nil {
+			return errors.New("cannot take the code off the Helm")
 		}
 		token = store.NewSecret()
 		return tx.AddInvite(store.Invite{ID: store.NewID(), HomeID: p.HomeID, PersonID: p.ID, Kind: "device", Name: p.Name, Grown: true, Expires: time.Now().Add(time.Hour)}, token)
@@ -444,21 +454,33 @@ func (s *Server) pairDecide(w http.ResponseWriter, r *http.Request, _ store.Devi
 		fail(w, http.StatusNotFound, "person", "Choose whose phone this is.")
 		return
 	}
+	if above(me, who) {
+		s.oops(w, errAbove)
+		return
+	}
 	key := store.NewSecret()
 	name := p.name
 	if n := cleanName(in.Name); n != "" {
 		name = n
 	}
 	if err := s.save("add a phone", func(tx *store.Tx) error {
-		return tx.AddDevice(store.Device{ID: store.NewID(), PersonID: who.ID, Name: name, Kind: p.kind, App: p.app}, key)
+		return cmp.Or(tx.AddDevice(store.Device{ID: store.NewID(), PersonID: who.ID, Name: name, Kind: p.kind, App: p.app}, key), note(tx, me, "added a phone for %s, “%s”", who.Name, name))
 	}); err != nil {
 		s.oops(w, err)
 		return
 	}
+	s.newPhone(who, name)
 	p.key = key
 	close(p.done)
 	s.refreshSoon()
 	reply(w, map[string]bool{"ok": true})
+}
+
+// newPhone tells the captains when one more phone can use the Helm.
+func (s *Server) newPhone(who store.Person, name string) {
+	if who.Captain {
+		s.shout(who.HomeID, "One more phone can use the Helm as "+who.Name+": “"+name+"”. If that wasn’t one of you, remove it.")
+	}
 }
 
 /* ---------- invites ---------- */
@@ -474,6 +496,7 @@ const (
 func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct {
 		Kind, Person, Name string
+		Always             bool   // they get through at any hour, for a grown-up
 		Ask                string // the question this link answers
 	}
 	if !read(w, r, &in) {
@@ -481,7 +504,7 @@ func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Devic
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	i := store.Invite{ID: store.NewID(), HomeID: me.HomeID, PersonID: in.Person, Kind: in.Kind, Name: cleanName(in.Name), Grown: in.Kind != inviteFriend}
+	i := store.Invite{ID: store.NewID(), HomeID: me.HomeID, PersonID: in.Person, Kind: in.Kind, Name: cleanName(in.Name), Grown: in.Kind != inviteFriend, Always: in.Always && in.Kind == inviteGuest}
 	who, ok := s.world().People[in.Person]
 	mine := ok && who.HomeID == me.HomeID
 	switch in.Kind {
@@ -498,16 +521,33 @@ func (s *Server) inviteNew(w http.ResponseWriter, r *http.Request, _ store.Devic
 		fail(w, http.StatusBadRequest, "invite", "Say who the link is for.")
 		return
 	}
+	if in.Kind == inviteDevice && above(me, who) {
+		s.oops(w, errAbove)
+		return
+	}
 	if in.Kind != inviteDevice && !s.room(w, me.HomeID) {
 		return
 	}
+	say := map[string]string{inviteCaptain: "made a link that lets " + i.Name + " use the Helm", inviteGuest: "made a link for " + i.Name + " to call " + who.Name, inviteFriend: "made a link for the family of " + i.Name + ", for " + who.Name}[in.Kind]
 	token := store.NewSecret()
-	if err := s.save("make an invite", func(tx *store.Tx) error { return tx.AddInvite(i, token) }); err != nil {
+	if err := s.save("make an invite", func(tx *store.Tx) error {
+		if say == "" { // a phone is written down when it arrives
+			return tx.AddInvite(i, token)
+		}
+		return cmp.Or(tx.AddInvite(i, token), note(tx, me, "%s", say))
+	}); err != nil {
 		s.oops(w, err)
 		return
 	}
-	if in.Ask != "" && in.Kind == inviteFriend {
-		s.settleAsk(me, in.Ask, func(a store.Ask) bool { return a.Kind == askFriend && a.PersonID == in.Person }, "yes", me.Name+" said yes to "+i.Name+". Now "+i.Name+"’s family gets a link.")
+	if in.Ask != "" {
+		say := me.Name + " said yes to " + i.Name + ". Now " + i.Name + "’s family gets a link."
+		if in.Kind == inviteGuest {
+			say = me.Name + " said yes to " + i.Name + ". Now they get a link."
+		}
+		fits := func(a store.Ask) bool {
+			return a.PersonID == in.Person && (a.Kind == protocol.AskFriend && in.Kind == inviteFriend || a.Kind == protocol.AskGrown && in.Kind == inviteGuest)
+		}
+		s.settleAsk(me, in.Ask, fits, "yes", say)
 	}
 	s.refreshSoon()
 	// The token goes behind the #, which browsers never send to a server, so it
@@ -542,7 +582,7 @@ func (s *Server) inviteLook(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		out["you"], out["children"], out["sameHome"] = me.Name, mine, me.HomeID == i.HomeID
+		out["you"], out["captain"], out["children"], out["sameHome"] = me.Name, me.Captain, mine, me.HomeID == i.HomeID
 	}
 	reply(w, out)
 }
@@ -569,7 +609,10 @@ type joinIn struct {
 	TZ     string        `json:"tz"`     //
 	Child  string        `json:"child"`  // the friend's name, when a new home is made
 	Person string        `json:"person"` // or a child who is already here
+	Start  rules.Start   `json:"start"`
 	Phone  string        `json:"device"`
+	// Replace says that a phone which is somebody's already may become another's.
+	Replace bool `json:"replace"`
 }
 
 func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
@@ -588,7 +631,12 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	wd := s.world()
+	if say := notHere(i, me, meErr == nil, in); say != "" {
+		fail(w, http.StatusConflict, "signed-in", say)
+		return
+	}
 	bad := errors.New("")
+	family := "" // a new one on this server
 	err = s.save("use an invite", func(tx *store.Tx) error {
 		if err := tx.DeleteInvite(i.ID); err != nil { // first, so that a link works once
 			return err
@@ -610,7 +658,7 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 			if err := tx.AddPerson(person); err != nil {
 				return err
 			}
-			if err := befriend(tx, wd.People[i.PersonID], person, true); err != nil {
+			if err := befriend(tx, wd.People[i.PersonID], person, i.Always); err != nil {
 				return err
 			}
 		case inviteFriend:
@@ -619,8 +667,8 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 				return bad
 			}
 			if !ok {
-				name, home, kid := cleanName(in.Name), cleanName(in.Home), cleanName(in.Child)
-				if name == "" || home == "" || kid == "" {
+				name, home, name2 := cleanName(in.Name), cleanName(in.Home), cleanName(in.Child)
+				if name == "" || home == "" || name2 == "" {
 					return bad
 				}
 				if len(wd.Homes) >= maxHomes {
@@ -633,7 +681,9 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 				if err != nil {
 					return err
 				}
-				child = store.Person{ID: store.NewID(), HomeID: parent.HomeID, Name: kid, Flag: flagBesides(wd, i.PersonID, parent.Flag), Rules: rules.Default(), TakesMessages: true, AlsoRing: true}
+				family = home
+				child = kid(parent.HomeID, name2, in.Start)
+				child.Flag = flagBesides(wd, i.PersonID, parent.Flag)
 				if err := tx.AddPerson(child); err != nil {
 					return err
 				}
@@ -643,9 +693,8 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 			} else {
 				key = "" // they are signed in already
 			}
-			// Each family keeps the name it said yes to. If the other family renames
-			// its kid to "Dad", nobody here is fooled.
-			return introduce(tx, wd.People[i.PersonID], child, i.Name)
+			ours := wd.People[i.PersonID]
+			return cmp.Or(know(tx, child, ours, ours.Name, false), s.meet(tx, ours, child, i.Name))
 		}
 		device.PersonID = person.ID
 		return tx.AddDevice(device, key)
@@ -664,42 +713,96 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		s.setKey(w, r, key)
 	}
+	switch i.Kind {
+	case inviteDevice:
+		s.newPhone(wd.People[i.PersonID], device.Name)
+	case inviteCaptain:
+		s.shout(i.HomeID, cmp.Or(cleanName(in.Name), i.Name)+" can use the Helm now and change everything.")
+	case inviteFriend:
+		for _, a := range s.asksFor(i.PersonID) {
+			if a.Kind == protocol.AskMet {
+				s.shout(i.HomeID, a.Name+"’s family said yes. The last yes is yours, at the Helm.")
+				break
+			}
+		}
+		if family != "" && i.HomeID != wd.Owner {
+			s.shout(wd.Owner, "A new family joined your Ahoy: "+family+". You see them at the Helm, under Settings.")
+		}
+	}
 	s.refreshSoon()
 	reply(w, map[string]bool{"ok": true})
 }
 
-// befriend puts two people of one home in each other's crews.
+// notHere says why a link must not be used on the phone it was opened on. Links
+// get opened on the wrong phone all the time: by the captain who just made one
+// for somebody else, or by the kid whose friend it is about.
+func notHere(i store.Invite, me store.Person, signedIn bool, in joinIn) string {
+	switch {
+	case !signedIn:
+		return ""
+	case i.Kind != inviteFriend && in.Replace:
+		return ""
+	case i.Kind != inviteFriend:
+		return "This phone is " + me.Name + "’s. Open the link on the other phone."
+	case me.HomeID == i.HomeID:
+		return "This link is for a parent of " + i.Name + ". Send it to them."
+	case !me.Captain:
+		return "This link is for a parent. Open it on their phone."
+	case in.Person == "":
+		return "Add your kid at the Helm first. Then open this link again."
+	}
+	return ""
+}
+
+// befriend puts two people of one home in each other's crews. With always, the
+// grown-up gets through at any hour.
 func befriend(tx *store.Tx, a, b store.Person, always bool) error {
-	return connect(tx, a, b, "", "", always)
+	return cmp.Or(know(tx, a, b, "", always), know(tx, b, a, "", always))
 }
 
-// introduce puts two friends from two families in each other's crews. name is
-// what a's family calls b.
-func introduce(tx *store.Tx, a, b store.Person, name string) error {
-	if name == "" {
-		name = b.Name
+// know puts somebody in a crew. name is what the owner's family calls them, or
+// empty for the name they have.
+func know(tx *store.Tx, owner, other store.Person, name string, always bool) error {
+	if owner.ID == "" || other.ID == "" {
+		return store.ErrNotFound
 	}
-	return connect(tx, a, b, name, a.Name, false)
-}
-
-func connect(tx *store.Tx, a, b store.Person, nameOfB, nameOfA string, always bool) error {
-	one := func(owner, other store.Person, name string) error {
-		if owner.ID == "" || other.ID == "" {
-			return store.ErrNotFound
-		}
-		if _, err := tx.ContactOf(owner.ID, other.ID); err == nil {
-			return nil
-		}
-		c := store.Contact{ID: store.NewID(), OwnerID: owner.ID, PersonID: other.ID, Name: name, Grown: other.Grown, In: true, Out: true, Always: always && other.Grown}
-		if !other.Grown && !owner.Grown {
-			c.Max = 30
-		}
-		return tx.AddContact(c)
+	if _, err := tx.ContactOf(owner.ID, other.ID); err == nil {
+		return nil
 	}
-	if err := one(a, b, nameOfB); err != nil {
+	c := store.Contact{ID: store.NewID(), OwnerID: owner.ID, PersonID: other.ID, Name: name, Grown: other.Grown, In: true, Out: true, Always: always && other.Grown}
+	if !other.Grown && !owner.Grown && other.HomeID != owner.HomeID {
+		c.Max = owner.Rules.Longest
+	}
+	// Two people with one flag in the same crew: this family sees another one.
+	taken, err := flagsAround(tx, owner)
+	if err != nil {
 		return err
 	}
-	return one(b, a, nameOfA)
+	if other.ChoseFlag && slices.ContainsFunc(taken, func(f protocol.Flag) bool { return f.P == other.Flag.P }) {
+		c.Flag = freeFlag(taken)
+	}
+	return tx.AddContact(c)
+}
+
+// flagsAround are the flags somebody sees on their phone, their own included.
+func flagsAround(tx *store.Tx, who store.Person) ([]protocol.Flag, error) {
+	crew, err := tx.Contacts(who.ID)
+	if err != nil {
+		return nil, err
+	}
+	seen := []protocol.Flag{who.Flag}
+	for _, c := range crew {
+		f := c.Flag
+		if f == (protocol.Flag{}) && c.PersonID != "" {
+			them, err := tx.Person(c.PersonID)
+			if err != nil {
+				return nil, err
+			}
+			f = them.Flag
+		}
+		seen = append(seen, f)
+	}
+	return seen, nil
 }
 
 // addPerson adds somebody to a home and introduces them to everybody there who

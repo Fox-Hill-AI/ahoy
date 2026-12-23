@@ -56,7 +56,7 @@ type call struct {
 	caller  string        // person id, empty when it came in over a line
 	as      protocol.Peer // the caller, for the log
 	limit   time.Duration // from the caller's own rules
-	counts  bool
+	counts  bool          // uses up the caller's friend minutes
 	callees []*callee
 	rings   map[*phone]*callee
 	help    bool
@@ -332,7 +332,7 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 		return
 	}
 	c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy"})
-	c.limit, c.counts = v.mine, !contact.Grown
+	c.limit, c.counts = v.mine, counts(w, contact)
 	p.send(protocol.Down{Type: protocol.Calling, Ref: m.Ref, Call: c.id, Peer: &peer, State: "trying"})
 
 	if contact.PersonID == "" {
@@ -343,7 +343,7 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 	}
 	them := w.People[contact.PersonID]
 	theirs, _ := w.Knows(them.ID, me.ID)
-	c.callees = []*callee{{person: them.ID, peer: w.Peer(theirs), seen: peer, limit: v.theirs, counts: !theirs.Grown}}
+	c.callees = []*callee{{person: them.ID, peer: w.Peer(theirs), seen: peer, limit: v.theirs, counts: counts(w, theirs)}}
 	if them.AlsoRing {
 		s.ringAlong(c, them)
 	}
@@ -623,11 +623,13 @@ func (c *call) setEnds() {
 }
 
 // more gives a running call extra time, as far as one home may: it moves the
-// limit of its own people, and the other family's limit stays as it is.
-func (s *Server) more(c *call, home string, d time.Duration) {
+// limit of its own people, and the other family's limit stays as it is. It says
+// how much longer the call lasts now.
+func (s *Server) more(c *call, home string, d time.Duration) time.Duration {
 	if c.ends.IsZero() || c.answered.IsZero() {
-		return
+		return 0
 	}
+	was := c.ends
 	people := s.world().People
 	if c.limit > 0 && people[c.caller].HomeID == home {
 		c.limit += d
@@ -635,13 +637,8 @@ func (s *Server) more(c *call, home string, d time.Duration) {
 	if c.who.limit > 0 && people[c.who.person].HomeID == home {
 		c.who.limit += d
 	}
-	c.warned = false
-	c.setEnds()
-	for _, p := range []*phone{c.from, c.to} {
-		p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
-	}
-	s.plan(c)
-	s.refreshSoon()
+	s.retime(c)
+	return c.ends.Sub(was)
 }
 
 // next is when something about this call must happen, and what.
@@ -723,6 +720,9 @@ func (s *Server) end(c *call, by *phone, why string) {
 	}
 	if c.from != nil && c.from != by {
 		d := protocol.Down{Type: protocol.Stop, Call: c.id, Why: why, Say: sayStop(why, name)}
+		if say := sayNoHelp(why); c.help && c.to == nil && (first == nil || first.line == nil) && say != "" {
+			d.Say = say
+		}
 		if first != nil && c.to == nil && !c.help && first.person != "" && c.caller != "" {
 			if p, ok := s.world().People[first.person]; ok && s.takesMessages(p) && why != protocol.WhyRemoved {
 				s.allowMessage(c.from, s.world().People[c.caller], p.ID)
@@ -738,14 +738,30 @@ func (s *Server) end(c *call, by *phone, why string) {
 		s.settle(c)
 	}
 	s.logCall(c, first, why)
+	if kid, ok := s.world().People[c.caller]; ok && c.help && c.to == nil && (first == nil || first.line == nil) {
+		s.missedHelp(kid)
+	}
 	s.refreshSoon()
 }
 
+// counts says whether a call with this contact uses up friend minutes.
+func counts(w *store.World, c store.Contact) bool {
+	ask := w.Ask(c)
+	return !ask.Grown && !ask.Family
+}
+
 func (s *Server) logCall(c *call, to *callee, why string) {
-	e := store.Call{ID: c.id, FromID: c.caller, From: c.as, Started: c.started, Why: why, FromCounts: c.counts && !c.help}
+	e := store.Call{ID: c.id, FromID: c.caller, From: c.as, Started: c.started, Why: why}
+	var spend []string // whose friend minutes it uses up
+	if c.counts && !c.help {
+		spend = append(spend, c.caller)
+	}
 	if to != nil {
 		e.ToID, e.To = to.person, to.seen
-		e.ToCounts = to.counts && to.over == nil && !c.help
+		e.To.Help = c.help
+		if to.counts && to.over == nil && !c.help {
+			spend = append(spend, to.person)
+		}
 		if c.caller == "" || to.peer.Name != "" && !c.help {
 			e.From.Name, e.From.Number = cmp.Or(to.peer.Name, c.as.Name), to.peer.Number
 		}
@@ -753,7 +769,35 @@ func (s *Server) logCall(c *call, to *callee, why string) {
 	if !c.answered.IsZero() {
 		e.Seconds = int((time.Since(c.answered) + time.Second - 1) / time.Second)
 	}
-	s.save("log a call", func(tx *store.Tx) error { return tx.AddCall(e) })
+	w := s.world()
+	s.save("log a call", func(tx *store.Tx) error {
+		for _, id := range spend {
+			if p, ok := w.People[id]; ok && e.Seconds > 0 {
+				if err := tx.AddFriendTime(id, c.answered.In(w.Loc(p)).Format(time.DateOnly), time.Duration(e.Seconds)*time.Second); err != nil {
+					return err
+				}
+			}
+		}
+		return tx.AddCall(e)
+	})
+}
+
+// missedHelp leaves a card at the Helm that stays until a captain has seen it.
+func (s *Server) missedHelp(kid store.Person) {
+	s.save("remember a call for help", func(tx *store.Tx) error {
+		asks, err := tx.Asks(kid.ID)
+		if err != nil {
+			return err
+		}
+		for _, a := range asks {
+			if a.Kind == protocol.AskHelp {
+				if err := tx.DeleteAsk(a.ID); err != nil {
+					return err
+				}
+			}
+		}
+		return tx.AddAsk(store.Ask{ID: store.NewID(), PersonID: kid.ID, Kind: protocol.AskHelp, Created: time.Now()})
+	})
 }
 
 func (s *Server) logRefused(me store.Person, peer protocol.Peer, to, why string) {
@@ -817,7 +861,7 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 			})
 			continue
 		}
-		callees = append(callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}, limit: d.Limit, counts: !contact.Grown})
+		callees = append(callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}, limit: d.Limit, counts: counts(w, contact)})
 		if p.AlsoRing {
 			along = append(along, p)
 		}

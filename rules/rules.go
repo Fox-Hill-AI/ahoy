@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -64,31 +65,71 @@ type Rules struct {
 	End  []Block `json:"end"`
 	// SchoolDays says which weekdays use Week. Index 0 is Sunday.
 	SchoolDays [7]bool `json:"schoolDays"`
-	// DayOff, as 2006-01-02, makes that one date use End. For snow days.
-	DayOff string `json:"dayOff,omitempty"`
+	// Off are the days without school: vacations, holidays, a snow day.
+	Off []Days `json:"off,omitempty"`
 	// Who says which contacts each mode lets through.
 	Who map[Mode]Who `json:"who"`
-	// DailyMinutes caps the minutes with friends each day. 0 means no cap.
-	// Grown-ups never use it up.
-	DailyMinutes int `json:"dailyMinutes"`
-	// ExtraDay, as 2006-01-02, is a date with Extra more of them.
-	ExtraDay string `json:"extraDay,omitempty"`
-	Extra    int    `json:"extra,omitempty"`
+	// WeekMinutes caps the minutes with friends on a school day, EndMinutes on any
+	// other day. 0 means no cap. Grown-ups and family never use them up.
+	WeekMinutes int `json:"weekMinutes"`
+	EndMinutes  int `json:"endMinutes"`
+	// Longest is the longest call in minutes that a new friend starts with. 0 for
+	// no limit. After that, each friend has their own.
+	Longest int `json:"longest,omitempty"`
+	// OpenUntil lets the whole crew through until then, whatever the hour and
+	// however many minutes are used up.
+	OpenUntil time.Time `json:"openUntil,omitzero"`
 	// HushUntil silences the phone for a while. HushFriends silences friends only.
 	HushUntil   time.Time `json:"hushUntil,omitzero"`
 	HushFriends bool      `json:"hushFriends,omitempty"`
+	// RestUntil is the kid's own wish: nobody rings in until then, except the
+	// people who always get through.
+	RestUntil time.Time `json:"restUntil,omitzero"`
 }
 
-// Default is a sensible start for somebody between 8 and 15.
-func Default() Rules {
-	return Rules{
-		Week:         []Block{{0, Bed}, {7 * 60, Open}, {8*60 + 15, School}, {15 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {21 * 60, Bed}},
-		End:          []Block{{0, Bed}, {8 * 60, Open}, {17*60 + 30, Quiet}, {18*60 + 30, Open}, {22 * 60, Bed}},
-		SchoolDays:   [7]bool{false, true, true, true, true, true, false},
-		Who:          map[Mode]Who{Open: Everyone, School: GrownUps, Quiet: OnlyAlways, Bed: OnlyAlways},
-		DailyMinutes: 60,
-	}
+// Days is a stretch of days, both ends included, each as 2006-01-02.
+type Days struct {
+	From string `json:"from"`
+	To   string `json:"to"`
 }
+
+// Start is a set of rules a family can begin with.
+type Start string
+
+// Where to begin, by how used somebody is to having a phone.
+const (
+	First  Start = "first"  // the first phone, about 8 to 10
+	Bigger Start = "bigger" // getting bigger, about 11 or 12
+	Nearly Start = "nearly" // nearly grown, about 13 to 15
+)
+
+// Begin gives the rules of a starting point.
+func Begin(at Start) Rules {
+	const h = 60
+	r := Rules{
+		SchoolDays: [7]bool{false, true, true, true, true, true, false},
+		Who:        map[Mode]Who{Open: Everyone, School: GrownUps, Quiet: OnlyAlways, Bed: OnlyAlways},
+	}
+	day := func(wake, night int, school bool) []Block {
+		b := []Block{{0, Bed}, {wake, Open}}
+		if school {
+			b = append(b, Block{8*h + 15, School}, Block{15 * h, Open})
+		}
+		return append(b, Block{17*h + 30, Quiet}, Block{18*h + 30, Open}, Block{night, Bed})
+	}
+	switch at {
+	case First:
+		r.Week, r.End, r.WeekMinutes, r.EndMinutes, r.Longest = day(7*h, 20*h, true), day(8*h, 20*h+30, false), 30, 60, 20
+	case Nearly:
+		r.Week, r.End, r.WeekMinutes, r.EndMinutes, r.Longest = day(6*h+30, 22*h, true), day(8*h, 23*h, false), 120, 0, 0
+	default:
+		r.Week, r.End, r.WeekMinutes, r.EndMinutes, r.Longest = day(7*h, 21*h, true), day(8*h, 22*h, false), 60, 90, 30
+	}
+	return r
+}
+
+// Default is the middle one of the starting points.
+func Default() Rules { return Begin(Bigger) }
 
 // AlwaysOpen has no limits at all. Grown-ups' phones use it.
 func AlwaysOpen() Rules {
@@ -122,34 +163,110 @@ func (r Rules) Check() error {
 	if len(r.Who) != len(Modes) {
 		return fmt.Errorf("%w: unknown mode in who", ErrInvalid)
 	}
-	if r.DailyMinutes < 0 || r.DailyMinutes > 24*60 {
-		return fmt.Errorf("%w: daily minutes must be 0 to 1440", ErrInvalid)
+	if min(r.WeekMinutes, r.EndMinutes) < 0 || max(r.WeekMinutes, r.EndMinutes) > 24*60 {
+		return fmt.Errorf("%w: minutes with friends must be 0 to 1440", ErrInvalid)
 	}
-	if r.Extra < 0 || r.Extra > 24*60 {
-		return fmt.Errorf("%w: extra minutes must be 0 to 1440", ErrInvalid)
+	if r.Longest < 0 || r.Longest > 600 {
+		return fmt.Errorf("%w: the longest call must be 0 to 600 minutes", ErrInvalid)
 	}
-	for _, d := range []string{r.DayOff, r.ExtraDay} {
-		if _, err := time.Parse(time.DateOnly, d); d != "" && err != nil {
-			return fmt.Errorf("%w: a date must look like 2026-12-24", ErrInvalid)
+	return CheckOff(r.Off)
+}
+
+// CheckOff reports whether a list of days off can be used.
+func CheckOff(off []Days) error {
+	if len(off) > 40 {
+		return fmt.Errorf("%w: too many days off", ErrInvalid)
+	}
+	for _, d := range off {
+		_, err1 := time.Parse(time.DateOnly, d.From)
+		_, err2 := time.Parse(time.DateOnly, d.To)
+		if err1 != nil || err2 != nil || d.To < d.From {
+			return fmt.Errorf("%w: days off go from one date like 2026-12-24 to the same or a later one", ErrInvalid)
 		}
 	}
 	return nil
 }
 
-// MinutesOn is how many friend minutes the day of t has. 0 means no limit.
-func (r Rules) MinutesOn(t time.Time) int {
-	if r.DailyMinutes > 0 && r.ExtraDay == t.Format(time.DateOnly) {
-		return r.DailyMinutes + r.Extra
+// ChangeOff adds a stretch of days off to a list, or takes it out of it. Days
+// before today are forgotten, and stretches that touch become one.
+func ChangeOff(off []Days, d Days, add bool, today string) []Days {
+	next := func(date string, n int) string {
+		t, _ := time.Parse(time.DateOnly, date)
+		return t.AddDate(0, 0, n).Format(time.DateOnly)
 	}
-	return r.DailyMinutes
+	var list []Days
+	for _, o := range off {
+		if o.To < d.From || o.From > d.To {
+			list = append(list, o)
+			continue
+		}
+		if o.From < d.From {
+			list = append(list, Days{o.From, next(d.From, -1)})
+		}
+		if o.To > d.To {
+			list = append(list, Days{next(d.To, 1), o.To})
+		}
+	}
+	if add {
+		list = append(list, d)
+	}
+	slices.SortFunc(list, func(a, b Days) int { return strings.Compare(a.From, b.From) })
+	var out []Days
+	for _, o := range list {
+		if o.To < today {
+			continue
+		}
+		if n := len(out); n > 0 && o.From <= next(out[n-1].To, 1) {
+			out[n-1].To = max(out[n-1].To, o.To)
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
 }
 
-// Day is the plan for the day of t.
-func (r Rules) Day(t time.Time) []Block {
-	if !r.SchoolDays[t.Weekday()] || r.DayOff == t.Format(time.DateOnly) {
-		return r.End
+// SchoolDay says whether the day of t has school.
+func (r Rules) SchoolDay(t time.Time) bool {
+	date := t.Format(time.DateOnly)
+	return r.SchoolDays[t.Weekday()] && !slices.ContainsFunc(r.Off, func(d Days) bool { return d.From <= date && date <= d.To })
+}
+
+// MinutesOn is how many friend minutes the day of t has. 0 means no limit.
+func (r Rules) MinutesOn(t time.Time) int {
+	if r.SchoolDay(t) {
+		return r.WeekMinutes
 	}
-	return r.Week
+	return r.EndMinutes
+}
+
+// night is when the last night of a plan starts, if it ends with one.
+func night(day []Block) (start int, ok bool) {
+	last := day[len(day)-1]
+	return last.Start, last.Mode == Bed && last.Start >= 12*60
+}
+
+// Day is the plan for the day of t. When the night starts depends on the next
+// day: early if there is school in the morning, late on a Friday.
+func (r Rules) Day(t time.Time) []Block {
+	y, m, d := t.Date()
+	noon := time.Date(y, m, d, 12, 0, 0, 0, t.Location())
+	plan, evening := r.End, r.End
+	if r.SchoolDay(noon) {
+		plan = r.Week
+	}
+	if r.SchoolDay(noon.AddDate(0, 0, 1)) {
+		evening = r.Week
+	}
+	_, mine := night(plan)
+	start, theirs := night(evening)
+	if !mine || !theirs {
+		return plan
+	}
+	day := slices.Clone(plan[:len(plan)-1])
+	for len(day) > 1 && day[len(day)-1].Start >= start {
+		day = day[:len(day)-1]
+	}
+	return append(day, Block{start, Bed})
 }
 
 // ModeAt is the mode at t, read in t's own time zone.
@@ -192,9 +309,10 @@ func (r Rules) ModeUntil(t time.Time) time.Time {
 	return until
 }
 
-// Hushed says whether the phone is hushed at t for a contact.
-func (r Rules) Hushed(t time.Time, grown bool) bool {
-	return r.HushUntil.After(t) && !(r.HushFriends && grown)
+// Hushed says whether the phone is hushed at t for a contact. friend is false
+// for grown-ups and family.
+func (r Rules) Hushed(t time.Time, friend bool) bool {
+	return r.HushUntil.After(t) && (friend || !r.HushFriends)
 }
 
 // Contact is what the rules need to know about one person in the crew.
@@ -204,8 +322,12 @@ type Contact struct {
 	In, Out bool // may ring in, may be called
 	Always  bool // gets through at any hour
 	Grown   bool // never uses up friend minutes
+	Family  bool // lives here too; never uses up friend minutes
+	Break   bool // the kid is taking a break from them
 	Max     int  // longest call in minutes, 0 for no limit
 }
+
+func (c Contact) friend() bool { return !c.Grown && !c.Family }
 
 // Direction of a call, seen from the phone whose rules are asked.
 type Direction string
@@ -229,6 +351,8 @@ const (
 	Hushed     Reason = "hushed"
 	ClosedHour Reason = "hours"
 	NoMinutes  Reason = "minutes"
+	Break      Reason = "break" // the kid is taking a break from them
+	Resting    Reason = "rest"  // the kid does not want to be rung
 )
 
 // Decision is the answer to "may this call happen now?".
@@ -248,15 +372,17 @@ func (r Rules) admits(m Mode, c Contact) bool {
 // Decide asks the questions in order. The first "no" ends it.
 //
 //  1. Is this person in the crew, and has their family said yes?
-//  2. Is this direction switched on?
+//  2. Is this direction switched on, and is the kid not taking a break from them?
 //  3. Do they always get through? Then only the longest call still counts.
-//  4. Is the phone hushed, or is it an hour that does not let them in?
-//  5. Are there friend minutes left today?
+//  4. Does the kid want to be rung?
+//  5. Did a captain open the phone for now? Then only that counts.
+//  6. Is the phone hushed, or is it an hour that does not let them in?
+//  7. Are there friend minutes left today?
 //
 // used is the time already spent with friends today.
 func (r Rules) Decide(c Contact, dir Direction, t time.Time, used time.Duration) Decision {
 	d := Decision{Mode: r.ModeAt(t)}
-	no := func(why Reason, until time.Time) Decision { d.Reason, d.Until = why, until; return d }
+	no := func(why Reason, until time.Time) Decision { d.Reason, d.Until, d.Limit = why, until, 0; return d }
 	switch {
 	case !c.Known:
 		return no(NotInCrew, time.Time{})
@@ -266,6 +392,8 @@ func (r Rules) Decide(c Contact, dir Direction, t time.Time, used time.Duration)
 		return no(NoIn, time.Time{})
 	case dir == Out && !c.Out:
 		return no(NoOut, time.Time{})
+	case c.Break:
+		return no(Break, time.Time{})
 	}
 	limit := func(l time.Duration) {
 		if d.Limit == 0 || l < d.Limit {
@@ -279,26 +407,35 @@ func (r Rules) Decide(c Contact, dir Direction, t time.Time, used time.Duration)
 		d.OK = true
 		return d
 	}
-	if r.Hushed(t, c.Grown) {
+	if dir == In && r.RestUntil.After(t) {
+		return no(Resting, r.RestUntil)
+	}
+	// Until from, the phone is open for the whole crew. After it, the plan counts again.
+	from, now := t, r.OpenUntil.After(t)
+	if now {
+		from = r.OpenUntil
+	} else if r.Hushed(t, c.friend()) {
 		return no(Hushed, r.HushUntil)
 	}
 	// When does the door next open, or close, for this contact?
-	turn, open := time.Time{}, r.admits(d.Mode, c)
-	r.changes(t, func(at time.Time, m Mode) bool {
+	turn, open := time.Time{}, r.admits(r.ModeAt(from), c)
+	r.changes(from, func(at time.Time, m Mode) bool {
 		if r.admits(m, c) != open {
 			turn = at
 			return false
 		}
 		return true
 	})
-	if !open {
+	switch {
+	case !open && now:
+		limit(from.Sub(t))
+	case !open:
 		return no(ClosedHour, turn)
-	}
-	if !turn.IsZero() {
+	case !turn.IsZero():
 		limit(turn.Sub(t)) // a call that is still going at bedtime ends at bedtime
 	}
-	if all := r.MinutesOn(t); all > 0 && !c.Grown {
-		left := time.Duration(all)*time.Minute - used
+	if all := r.MinutesOn(t); all > 0 && c.friend() {
+		left := max(time.Duration(all)*time.Minute-used, from.Sub(t))
 		if left <= 0 {
 			y, m, day := t.Date()
 			return no(NoMinutes, time.Date(y, m, day+1, 0, 0, 0, 0, t.Location()))

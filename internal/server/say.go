@@ -2,8 +2,11 @@ package server
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/rules"
 )
@@ -47,8 +50,10 @@ func sayMine(d rules.Decision, name string, now time.Time) string {
 		return "This phone can’t call " + name + ". Ask a grown-up."
 	case rules.Hushed:
 		return "This phone is hushed. Try again at " + from + "."
+	case rules.Break:
+		return "You’re taking a break from " + name + "."
 	case rules.NoMinutes:
-		return "That’s all the friend time for today. You can ask a captain for more."
+		return "That’s all the friend time for today. You can ask for more."
 	case rules.ClosedHour:
 		what := map[rules.Mode]string{rules.School: "It’s school hours", rules.Quiet: "It’s quiet time", rules.Bed: "It’s night"}[d.Mode]
 		if what == "" {
@@ -73,7 +78,7 @@ func when(from string) string {
 // hours are their own business, so across homes it gives no details.
 func sayTheirs(d rules.Decision, name string, sameHome bool, now time.Time) string {
 	switch d.Reason {
-	case rules.Hushed, rules.ClosedHour, rules.NoMinutes:
+	case rules.Hushed, rules.ClosedHour, rules.NoMinutes, rules.Resting, rules.Break:
 		if sameHome && !d.Until.IsZero() {
 			return name + "’s phone is resting. Try again " + when(clock(d.Until.In(now.Location()), now)) + "."
 		}
@@ -109,4 +114,103 @@ func sayStop(why, name string) string {
 		return "This call can’t go on. Ask a grown-up."
 	}
 	return ""
+}
+
+// sayNoHelp is for a kid who pressed Help and reached nobody. It must not leave
+// them waiting for somebody who isn't coming.
+func sayNoHelp(why string) string {
+	switch why {
+	case protocol.WhyNoAnswer, protocol.WhyDeclined, protocol.WhyBusy, protocol.WhyFailed:
+		return "Nobody could answer. Go to a grown-up near you, or try again."
+	case protocol.WhyOffline:
+		return "No grown-up’s phone is on right now. Go to a grown-up near you."
+	}
+	return ""
+}
+
+// sayNotNow is what a kid hears when a captain said no, or has seen something.
+func sayNotNow(captain string, a store.Ask) string {
+	switch a.Kind {
+	case protocol.AskTime:
+		return captain + " says not now. Ask again later."
+	case protocol.AskOther:
+		return captain + " says not now: “" + a.Name + "”."
+	case protocol.AskHelp:
+		return captain + " saw that you pressed Help."
+	case protocol.AskMet:
+		return "" // the kid didn't know about it yet
+	}
+	return captain + " said not now to " + a.Name + "."
+}
+
+/* ---------- what a captain changed, for the other captains ---------- */
+
+func minuteWords(n int) string {
+	switch {
+	case n == 0:
+		return "no limit"
+	case n == 60:
+		return "1 hour"
+	case n%60 == 0:
+		return fmt.Sprintf("%d hours", n/60)
+	}
+	return fmt.Sprintf("%d minutes", n)
+}
+
+func ruleWords(name string, was, now rules.Rules) (say []string) {
+	if !slices.Equal(was.Week, now.Week) || !slices.Equal(was.End, now.End) || was.SchoolDays != now.SchoolDays || !maps.Equal(was.Who, now.Who) {
+		say = append(say, "changed "+name+"’s hours")
+	}
+	if was.WeekMinutes != now.WeekMinutes || was.EndMinutes != now.EndMinutes {
+		say = append(say, "set "+name+"’s time with friends: "+minuteWords(now.WeekMinutes)+" on school days, "+minuteWords(now.EndMinutes)+" on other days")
+	}
+	if !slices.Equal(was.Off, now.Off) {
+		say = append(say, "changed "+name+"’s days off")
+	}
+	return say
+}
+
+func onOff(on bool, yes, no string) string {
+	if on {
+		return yes
+	}
+	return no
+}
+
+func personWords(was, now store.Person) (say []string) {
+	if was.Name != now.Name {
+		say = append(say, "changed the name "+was.Name+" to "+now.Name)
+	}
+	if was.Captain != now.Captain {
+		say = append(say, onOff(now.Captain, "made "+now.Name+" a captain", "took "+now.Name+" off the Helm"))
+	}
+	if was.AlsoRing != now.AlsoRing {
+		say = append(say, onOff(now.AlsoRing, "let the captains’ phones ring along with "+now.Name+"’s", "stopped the captains’ phones from ringing along with "+now.Name+"’s"))
+	}
+	if was.TakesMessages != now.TakesMessages {
+		say = append(say, onOff(now.TakesMessages, "let "+now.Name+"’s phone take messages", "stopped messages on "+now.Name+"’s phone"))
+	}
+	if was.PrivateMessages != now.PrivateMessages {
+		say = append(say, onOff(now.PrivateMessages, "made "+now.Name+"’s messages private", "let captains play "+now.Name+"’s messages"))
+	}
+	if !maps.Equal(was.Look, now.Look) {
+		say = append(say, "changed how "+now.Name+"’s phone looks")
+	}
+	return say
+}
+
+func contactWords(owner, name string, was, now store.Contact) (say []string) {
+	if was.In != now.In {
+		say = append(say, onOff(now.In, "let "+name+" call "+owner, "stopped "+name+" from calling "+owner))
+	}
+	if was.Out != now.Out {
+		say = append(say, onOff(now.Out, "let "+owner+" call "+name, "stopped "+owner+" from calling "+name))
+	}
+	if was.Always != now.Always {
+		say = append(say, onOff(now.Always, "let "+name+" reach "+owner+" at any hour", "ended “any time” for "+name+" and "+owner))
+	}
+	if was.Max != now.Max {
+		say = append(say, "set the longest call of "+owner+" and "+name+": "+minuteWords(now.Max))
+	}
+	return say
 }

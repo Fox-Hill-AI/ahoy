@@ -93,7 +93,8 @@ type Server struct {
 	cached  *store.World
 	spent   map[string]time.Duration // friend time today, by person, while cached
 	stale   *time.Timer
-	helped  map[string]helped // the last emergency call, by line
+	helped  map[string]helped    // the last emergency call, by line
+	opened  map[string]time.Time // when a phone last used a Helm that has a code
 	closed  bool
 	wakes   sync.WaitGroup
 }
@@ -107,7 +108,7 @@ func New(cfg Config) *Server {
 		cfg.Emergency = []string{"911"}
 	}
 	s := &Server{db: cfg.DB, log: cfg.Log, cfg: cfg, trunk: cfg.Trunk, emergency: map[string]bool{},
-		phones: map[*phone]bool{}, calls: map[string]*call{}, tickets: map[string]ticket{}, pairs: map[string]*pairing{}, spent: map[string]time.Duration{}, helped: map[string]helped{}}
+		phones: map[*phone]bool{}, calls: map[string]*call{}, tickets: map[string]ticket{}, pairs: map[string]*pairing{}, spent: map[string]time.Duration{}, helped: map[string]helped{}, opened: map[string]time.Time{}}
 	for _, n := range cfg.Emergency {
 		s.emergency[n] = true
 	}
@@ -206,17 +207,13 @@ func (s *Server) friendTime(p store.Person) time.Duration {
 		return d
 	}
 	now := time.Now().In(s.world().Loc(p))
-	y, m, d := now.Date()
-	var spent time.Duration
-	if err := s.db.Do(func(tx *store.Tx) (err error) {
-		spent, err = tx.FriendTime(p.ID, time.Date(y, m, d, 0, 0, 0, 0, now.Location()))
-		return err
-	}); err != nil {
+	var days map[string]time.Duration
+	if err := s.db.Do(func(tx *store.Tx) (err error) { days, err = tx.FriendTime(p.ID); return err }); err != nil {
 		s.log.Error("cannot add up friend time", "error", err)
 		return 24 * time.Hour
 	}
-	s.spent[p.ID] = spent
-	return spent
+	s.spent[p.ID] = days[now.Format(time.DateOnly)]
+	return s.spent[p.ID]
 }
 
 // refreshSoon tells every phone what has changed, a moment from now, so that a
@@ -258,7 +255,7 @@ func (s *Server) tell(p *phone) {
 		p.sentPhone = j
 		p.send(protocol.Down{Type: protocol.PhoneIs, Phone: view})
 	}
-	if p.helm && me.Captain {
+	if p.helm && me.Captain && !s.locked(p.device, me) {
 		h := s.helmView(me, p.device.ID)
 		if j := toJSON(h); j != p.sentHelm {
 			p.sentHelm = j
@@ -460,7 +457,15 @@ func (s *Server) nowFor(p store.Person) protocol.Now {
 	}
 	if p.Rules.HushUntil.After(now) {
 		h := p.Rules.HushUntil.In(now.Location())
-		n.Hushed = &h
+		n.Hushed, n.Friends = &h, p.Rules.HushFriends
+	}
+	if p.Rules.OpenUntil.After(now) {
+		o := p.Rules.OpenUntil.In(now.Location())
+		n.Open = &o
+	}
+	if p.Rules.RestUntil.After(now) {
+		r := p.Rules.RestUntil.In(now.Location())
+		n.Rest = &r
 	}
 	if m := p.Rules.MinutesOn(now); m > 0 {
 		n.OfMinutes = m

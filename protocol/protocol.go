@@ -59,13 +59,15 @@ const (
 	Join = "join"
 	// Live says both phones hear each other and the clock runs. Call, Limit.
 	Live = "live"
-	// Warn says the call ends soon. Call, Limit is what is left.
+	// Warn says the call ends soon. Call, Limit is what is left, and Say when a
+	// captain asked them to say goodbye.
 	Warn = "warn"
 	// Stop ends the ringing or the call. Call, Why, Say, Message.
 	Stop = "stop"
 	// Bell is a word from the captains. Say, and Why: nothing for the supper bell,
 	// "alert" for something they must know now, "ask" when a kid asks them for
-	// something, "yes" or "no" for their answer.
+	// something, "yes" or "no" for their answer, "news" when a captain changed
+	// something for this phone.
 	Bell = "bell"
 	// Unpaired says this phone was removed. It must forget its key.
 	Unpaired = "unpaired"
@@ -205,9 +207,14 @@ type Phone struct {
 		Captain bool   `json:"captain,omitempty"`
 		// Chose is false until they have picked their flag themselves.
 		Chose bool `json:"chose,omitempty"`
+		// Locked says that the Helm wants its four digits from this phone.
+		Locked bool `json:"locked,omitempty"`
+		// Private says that no captain can play this phone's messages.
+		Private bool `json:"private,omitempty"`
 	} `json:"you"`
 	Device   string            `json:"device"`
 	Home     string            `json:"home"`
+	Captains []string          `json:"captains,omitempty"` // the grown-ups who steer this home, for a kid's phone
 	TZ       string            `json:"tz"`
 	Look     map[string]string `json:"look"` // how this phone looks and sounds; the app decides what it means
 	Now      Now               `json:"now"`
@@ -229,6 +236,12 @@ type Now struct {
 	Who    rules.Who  `json:"who"`
 	Until  *time.Time `json:"until,omitempty"` // when the mode changes
 	Hushed *time.Time `json:"hushed,omitempty"`
+	// Friends says that only friends are hushed.
+	Friends bool `json:"friends,omitempty"`
+	// Open is set while a captain has opened the phone for the whole crew.
+	Open *time.Time `json:"open,omitempty"`
+	// Rest is set while the kid does not want to be rung.
+	Rest *time.Time `json:"rest,omitempty"`
 	// FriendMinutes left today, or -1 for no limit.
 	FriendMinutes int `json:"friendMinutes"`
 	// OfMinutes is how many there were at the start of the day.
@@ -252,13 +265,27 @@ type Recent struct {
 	Why     string    `json:"why,omitempty"`
 }
 
-// Ask is something a kid would like a captain to say yes to.
+// Ask is something that waits for a captain.
 type Ask struct {
-	ID   string    `json:"id"`
-	Kind string    `json:"kind"`           // "friend", or "time" for more friend minutes today
-	Name string    `json:"name,omitempty"` // the friend's
-	At   time.Time `json:"at"`
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	Name string `json:"name,omitempty"`
+	// Home, Digits: for "met", the other family's name and the four digits that
+	// both families see.
+	Home   string    `json:"home,omitempty"`
+	Digits string    `json:"digits,omitempty"`
+	At     time.Time `json:"at"`
 }
+
+// Kinds of Ask.
+const (
+	AskFriend = "friend" // a kid would like to call a friend, Name
+	AskGrown  = "grown"  // or a grown-up, Name
+	AskTime   = "time"   // a kid would like to call now, maybe somebody: Name
+	AskOther  = "other"  // anything else, in the kid's own words: Name
+	AskHelp   = "help"   // the kid pressed Help and nobody could answer
+	AskMet    = "met"    // the family of a friend, Name, has said yes; the last yes is missing
+)
 
 // Mate is one person this phone may know.
 type Mate struct {
@@ -273,6 +300,9 @@ type Mate struct {
 	Why   string     `json:"why,omitempty"`
 	Say   string     `json:"say,omitempty"`
 	Until *time.Time `json:"until,omitempty"`
+	Break bool       `json:"break,omitempty"` // this phone is taking a break from them
+	// Boss is true for a captain of this home. Nobody takes a break from them.
+	Boss bool `json:"boss,omitempty"`
 	// Here is true when one of their phones is switched on.
 	Here bool `json:"here,omitempty"`
 }
@@ -286,4 +316,6 @@ type Message struct {
 	// Wave is how loud it is along the way: one digit, 0 to 9, for each piece.
 	Wave  string `json:"wave,omitempty"`
 	Heard bool   `json:"heard,omitempty"`
+	// Listened is the captain who played it at the Helm.
+	Listened string `json:"listened,omitempty"`
 }
