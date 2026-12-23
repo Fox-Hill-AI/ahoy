@@ -4,12 +4,17 @@
 package bridge
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"net"
+	"net/netip"
+	"slices"
 	"sync"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/line"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
 )
 
 // Config of a bridge.
@@ -17,12 +22,44 @@ type Config struct {
 	Server string // the address of the Ahoy server
 	Dir    string // where the keys of the telephones are kept
 	Name   string // what a new telephone is called in the Helm
-	App    string // this program and its version
-	Log    *slog.Logger
-	Media  media.Config
+	// Label tells telephones apart when there are several: something a person finds
+	// on the telephone or its adapter. May be nil.
+	Label func(id string) string
+	App   string // this program and its version
+	Log   *slog.Logger
+	Media media.Config
 	// Show is told how things are whenever that changes, for a light on the box.
 	// May be nil.
 	Show func(Sign)
+
+	// The rest is for a box that runs the server in the same program.
+
+	// Secret is what the server knows this box by. New telephones then wait in the
+	// Helm by themselves, and nobody has to type numbers.
+	Secret string
+	// Dial connects to the server, whatever its address says.
+	Dial func(context.Context) (net.Conn, error)
+	// ICE gives the ways to other phones, instead of what the server says, because
+	// those are for phones elsewhere.
+	ICE func(user string) []protocol.ICEServer
+	// Welcome says where a grown-up sets up the box. It is nil when that is done.
+	Welcome func() *Welcome
+}
+
+// Welcome is what a new box says into the first handset that is lifted.
+type Welcome struct {
+	Named bool       // http://ahoy.local works
+	Addr  netip.Addr // the same in numbers
+}
+
+// Telephone is how one telephone is doing, for the page that sets up a box.
+type Telephone struct {
+	ID   string
+	Sign Sign
+	Here bool // plugged in, as far as we can tell
+	Up   bool // the handset is up
+	Used bool // somebody has lifted it since the box was switched on
+	Ours bool // it belongs to somebody in the home
 }
 
 // Sign is what a box with one light can say.
@@ -44,9 +81,10 @@ type Bridge struct {
 	eng  *media.Engine
 	done chan struct{}
 
-	mu    sync.Mutex
-	signs map[string]Sign // by telephone
-	shown Sign
+	mu     sync.Mutex
+	phones map[string]Telephone
+	desks  map[string]*desk
+	shown  Sign
 }
 
 // New prepares a bridge.
@@ -54,9 +92,9 @@ func New(ctx context.Context, cfg Config) (*Bridge, error) {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
-	b := &Bridge{cfg: cfg, done: make(chan struct{}), signs: map[string]Sign{}}
+	b := &Bridge{cfg: cfg, done: make(chan struct{}), phones: map[string]Telephone{}, desks: map[string]*desk{}}
 	var err error
-	if b.api, err = newAPI(ctx, cfg.Server); err != nil {
+	if b.api, err = newAPI(ctx, cfg); err != nil {
 		return nil, err
 	}
 	if b.keys, err = openKeys(cfg.Dir); err != nil {
@@ -68,12 +106,15 @@ func New(ctx context.Context, cfg Config) (*Bridge, error) {
 
 // Run looks after every telephone that p finds, until ctx ends.
 func (b *Bridge) Run(ctx context.Context, p line.Provider) error {
-	b.sign("", 0)
+	b.show()
 	var desks sync.WaitGroup
 	ctx, cancel := context.WithCancel(ctx)
 	err := p.Run(ctx, func(l line.Line) {
 		d := &desk{b: b, line: l, log: b.cfg.Log.With("line", l.ID()), news: make(chan any, 256), played: map[string]bool{}}
-		desks.Go(func() { d.run(ctx); b.sign(l.ID(), 0) })
+		b.mu.Lock()
+		b.desks[l.ID()] = d
+		b.mu.Unlock()
+		desks.Go(func() { d.run(ctx); b.left(d) })
 	})
 	cancel()
 	close(b.done)
@@ -85,29 +126,73 @@ func (b *Bridge) Run(ctx context.Context, p line.Provider) error {
 	return err
 }
 
-// sign remembers how one telephone is doing, 0 for gone, and shows what matters
-// most of all of them.
-func (b *Bridge) sign(id string, s Sign) {
-	if b.cfg.Show == nil {
-		return
-	}
+// note remembers how one telephone is doing.
+func (b *Bridge) note(t Telephone) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.signs[id] == s && b.shown != 0 {
-		return
+	t.Used = t.Up || b.phones[t.ID].Used
+	if b.phones[t.ID] != t {
+		b.phones[t.ID] = t
+		b.show()
 	}
-	if delete(b.signs, id); s != 0 {
-		b.signs[id] = s
+}
+
+func (b *Bridge) left(d *desk) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if id := d.line.ID(); b.desks[id] == d {
+		delete(b.desks, id)
+		delete(b.phones, id)
+		b.show()
 	}
+}
+
+// show shows what matters most of all telephones. Hold b.mu once Run has begun.
+func (b *Bridge) show() {
 	most := Sign(0)
-	for _, s := range b.signs {
-		most = max(most, s)
+	for _, t := range b.phones {
+		most = max(most, t.Sign)
 	}
 	if most == 0 {
 		most = Starting
 	}
-	if most != b.shown {
+	if most != b.shown && b.cfg.Show != nil {
 		b.shown = most
 		b.cfg.Show(most)
+	}
+}
+
+// Telephones says how every telephone is doing.
+func (b *Bridge) Telephones() []Telephone {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	out := make([]Telephone, 0, len(b.phones))
+	for _, t := range b.phones {
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b Telephone) int { return cmp.Compare(a.ID, b.ID) })
+	return out
+}
+
+// name is what a telephone is called in the Helm.
+func (b *Bridge) name(id string) string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.cfg.Label == nil || len(b.desks) < 2 {
+		return b.cfg.Name
+	}
+	return b.cfg.Name + " " + b.cfg.Label(id)
+}
+
+// Hello rings every telephone that is new here, so that somebody lifts one and
+// hears where to go on.
+func (b *Bridge) Hello() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for _, d := range b.desks {
+		select {
+		case d.news <- sayHello{}:
+		default:
+		}
 	}
 }

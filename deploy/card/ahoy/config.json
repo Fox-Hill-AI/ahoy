@@ -1,0 +1,36 @@
+{
+    "Hostname": "ahoy",
+    "Update": {
+        "NoPassword": true
+    },
+    "Environment": [
+        "GOOS=linux",
+        "GOARCH=arm64",
+        "CGO_ENABLED=0"
+    ],
+    "Packages": [
+        "github.com/Fox-Hill-AI/ahoy/cmd/ahoy"
+    ],
+    "PackageConfig": {
+        "github.com/Fox-Hill-AI/ahoy/cmd/ahoy": {
+            "GoBuildFlags": [
+                "-trimpath",
+                "-ldflags=-s -w"
+            ],
+            "CommandLineFlags": [
+                "box",
+                "--data",
+                "/perm/ahoy"
+            ]
+        }
+    },
+    "SerialConsole": "disabled",
+    "GokrazyPackages": [
+        "github.com/gokrazy/gokrazy/cmd/dhcp",
+        "github.com/gokrazy/gokrazy/cmd/ntp",
+        "github.com/gokrazy/gokrazy/cmd/randomd"
+    ],
+    "KernelPackage": "github.com/gokrazy/kernel",
+    "FirmwarePackage": "github.com/gokrazy/firmware",
+    "EEPROMPackage": ""
+}

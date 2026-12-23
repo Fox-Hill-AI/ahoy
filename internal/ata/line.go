@@ -182,6 +182,17 @@ func (l *phone) Close() error {
 	return nil
 }
 
+// Release ends the call of a handset that is still up, and the next thing the line says is that it was hung up. It is
+// for when nobody is there any more: an answering machine that took the call stops recording, and a handset that lies
+// next to its phone goes quiet.
+func (l *phone) Release() {
+	l.box.wg.Go(func() {
+		ctx, stop := context.WithTimeout(l.box.ctx, 4*time.Second)
+		defer stop()
+		l.drop(ctx)
+	})
+}
+
 func (l *phone) ringing() bool { l.mu.Lock(); defer l.mu.Unlock(); return l.ring != nil }
 
 func (l *phone) with(f func(*stream)) {
@@ -483,7 +494,7 @@ func (l *phone) lifted(req *sip.Request, tx sip.ServerTransaction) {
 	}
 }
 
-// drop ends the call from our side, for a shutdown.
+// drop ends the call from our side.
 func (l *phone) drop(ctx context.Context) {
 	l.mu.Lock()
 	k := l.call

@@ -16,6 +16,15 @@ type Helm struct {
 	Invites []Invite     `json:"invites"`
 	Lines   []Line       `json:"lines"`
 	Server  ServerStatus `json:"server"`
+	// Waiting are old telephones at the box that nobody has given to somebody yet,
+	// for the home that owns the box only.
+	Waiting []NewPhone `json:"waiting,omitempty"`
+}
+
+// NewPhone is a telephone that is plugged in and waits for a captain.
+type NewPhone struct {
+	Code string `json:"code"` // what pair/decide wants
+	Name string `json:"name"`
 }
 
 // Home is one family.
@@ -144,6 +153,8 @@ type ServerStatus struct {
 	// Owner is true for the home that set up this server. Only that home can
 	// connect phone lines, because a line opens connections from its network.
 	Owner bool `json:"owner"`
+	// Box is true when the server runs on a box that old telephones plug into.
+	Box bool `json:"box,omitempty"`
 	// Others are the other families on this server, for the owner only.
 	Others []Neighbor `json:"others,omitempty"`
 }

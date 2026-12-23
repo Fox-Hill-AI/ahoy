@@ -281,7 +281,13 @@ type pairing struct {
 	expires                   time.Time
 	done                      chan struct{} // closed when a captain has said yes or no
 	key                       string        // the new phone's key, picked up once
+	box                       bool          // it hangs on the box this server runs on
 }
+
+// boxHeader carries Config.Box.
+const boxHeader = "Ahoy-Box"
+
+const waitFor = 24 * time.Hour // a telephone at the box has time
 
 func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 	var in struct{ Name, Kind, App string }
@@ -310,6 +316,9 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := &pairing{id: store.NewID(), ip: ip, kind: in.Kind, name: deviceName(cleanName(in.Name), r), app: clip(in.App, 40), secret: store.Hash(secret), expires: time.Now().Add(pairFor), done: make(chan struct{})}
+	if h := r.Header.Get(boxHeader); h != "" && s.cfg.Box != "" && subtle.ConstantTimeCompare([]byte(h), []byte(s.cfg.Box)) == 1 {
+		p.box, p.expires = true, time.Now().Add(waitFor)
+	}
 	for p.code == "" || s.byCode(p.code) != nil {
 		n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
 		if err != nil {
@@ -319,7 +328,25 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		p.code = fmt.Sprintf("%06d", n)
 	}
 	s.pairs[p.id] = p
+	if p.box {
+		s.refreshSoon()
+	}
 	reply(w, map[string]any{"id": p.id, "code": p.code, "secret": secret, "expires": p.expires})
+}
+
+func (p *pairing) decided() bool {
+	select {
+	case <-p.done:
+		return true
+	default:
+		return time.Now().After(p.expires)
+	}
+}
+
+// mayAdd says whether a captain may see this new phone. A telephone at the box
+// is only for the home that owns the box. Hold s.mu.
+func (s *Server) mayAdd(me store.Person, p *pairing) bool {
+	return p != nil && (!p.box || s.world().Owner == me.HomeID)
 }
 
 func (s *Server) byCode(code string) *pairing {
@@ -378,7 +405,7 @@ func (s *Server) pairLook(w http.ResponseWriter, r *http.Request, _ store.Device
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.byCode(onlyDigits(in.Code))
-	if p == nil {
+	if !s.mayAdd(me, p) {
 		fail(w, http.StatusNotFound, "code", "No phone is showing that code. Check the numbers, or ask the phone for a new code.")
 		return
 	}
@@ -398,18 +425,17 @@ func (s *Server) pairDecide(w http.ResponseWriter, r *http.Request, _ store.Devi
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.byCode(onlyDigits(in.Code))
-	if p == nil {
+	if !s.mayAdd(me, p) {
 		fail(w, http.StatusNotFound, "code", "That code has run out. Ask the phone for a new one.")
 		return
 	}
-	select {
-	case <-p.done:
+	if p.decided() {
 		fail(w, http.StatusConflict, "code", "That phone has been added already.")
 		return
-	default:
 	}
 	if in.No {
 		close(p.done)
+		s.refreshSoon()
 		reply(w, map[string]bool{"ok": true})
 		return
 	}

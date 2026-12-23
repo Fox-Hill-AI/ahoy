@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/emiago/sipgo/sip"
+	"github.com/icholy/digest"
 )
 
 // A new adapter asks the whole home network who will set it up, each time it starts. The question is a SIP SUBSCRIBE to
@@ -127,14 +128,34 @@ func (b *Box) answerHail(h *hails, m []byte, from netip.AddrPort) []string {
 	us := b.cfg.Listen.String()
 	ok200 := fmt.Sprintf("SIP/2.0 200 OK\r\n%sFrom: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\nContact: <sip:%s>\r\nExpires: 0\r\nContent-Length: 0\r\n\r\n",
 		&vias, req.From().Value(), req.To().Value(), req.CallID().Value(), req.CSeq().Value(), us)
-	to := "sip:" + from.String()
+	n := news{mac: who, to: from, uri: "sip:" + from.String(), us: us, from: req.To().Value(), about: req.From().Value(), call: req.CallID().Value(), kind: kind, body: b.cfg.Settings}
 	if c := req.Contact(); c != nil && c.Address.Host != "" {
-		to = c.Address.String()
+		n.uri = c.Address.String()
 	}
-	body := b.cfg.Settings
-	news := fmt.Sprintf("NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s;branch=%s;rport\r\nMax-Forwards: 70\r\nFrom: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %d NOTIFY\r\nContact: <sip:%s>\r\nEvent: ua-profile;effective-by=0\r\nSubscription-State: terminated;reason=timeout\r\nContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
-		to, us, sip.GenerateBranch(), req.To().Value(), req.From().Value(), req.CallID().Value(), h.times[key], us, kind, len(body), body)
-	return []string{ok200, news}
+	b.mu.Lock()
+	if len(b.told) >= maxHails {
+		clear(b.told)
+	}
+	b.told[n.call] = n
+	b.mu.Unlock()
+	return []string{ok200, n.text(2*h.times[key]-1, "")}
+}
+
+// news is what we tell an adapter about its settings.
+type news struct {
+	mac     string
+	to      netip.AddrPort
+	uri, us string
+	from    string // us, as the adapter knows us in this talk
+	about   string // the adapter
+	call    string
+	kind    string
+	body    string
+}
+
+func (n news) text(seq int, more string) string {
+	return fmt.Sprintf("NOTIFY %s SIP/2.0\r\nVia: SIP/2.0/UDP %s;branch=%s;rport\r\nMax-Forwards: 70\r\nFrom: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %d NOTIFY\r\nContact: <sip:%s>\r\nEvent: ua-profile;effective-by=0\r\nSubscription-State: terminated;reason=timeout\r\n%sContent-Type: %s\r\nContent-Length: %d\r\n\r\n%s",
+		n.uri, n.us, sip.GenerateBranch(), n.from, n.about, n.call, seq, n.us, more, n.kind, len(n.body), n.body)
 }
 
 // welcome tells whether an adapter that we have never seen may become ours. Somebody may already have one for another
@@ -148,10 +169,54 @@ func (b *Box) welcome(mac string) bool {
 
 // hailed looks at what an adapter says to its new settings address.
 func (b *Box) hailed(res *sip.Response) {
+	var n news
+	if id := res.CallID(); id != nil {
+		b.mu.Lock()
+		n = b.told[id.Value()]
+		b.mu.Unlock()
+	}
+	if n.call == "" {
+		return
+	}
+	forget := func() { b.mu.Lock(); delete(b.told, n.call); b.mu.Unlock() }
 	switch {
 	case res.IsSuccess():
-		b.log.Info("the adapter knows now where its settings are")
+		forget()
+		b.log.Info("the adapter knows now where its settings are", "mac", n.mac)
+	case res.StatusCode == sip.StatusUnauthorized && res.CSeq().SeqNo%2 == 1:
+		// It wants to know who we are. One that we have set up before knows its own name and password.
+		m, err := b.prove(n, res)
+		if err == nil {
+			_, err = b.conn.WriteToUDPAddrPort([]byte(m), n.to)
+		}
+		if err != nil {
+			b.log.Warn("the adapter wants a password for its settings address. It takes the one on its label", "mac", n.mac, "err", err)
+		}
 	case res.StatusCode >= 300:
-		b.log.Warn("the adapter won't take its settings address from us. It has to be typed on the phone's keys", "code", res.StatusCode, "why", res.Reason)
+		b.log.Warn("the adapter won't take its settings address from us. It takes the password on its label", "mac", n.mac, "code", res.StatusCode, "why", res.Reason)
 	}
+}
+
+// prove writes the news again, with the answer to the adapter's question.
+func (b *Box) prove(n news, res *sip.Response) (string, error) {
+	if !b.cfg.Store.has(n.mac) {
+		return "", errors.New("it is new")
+	}
+	a, err := b.cfg.Store.Adapter(n.mac, 1)
+	if err != nil {
+		return "", err
+	}
+	q := res.GetHeader("WWW-Authenticate")
+	if q == nil {
+		return "", errors.New("it doesn't say how")
+	}
+	c, err := digest.ParseChallenge(q.Value())
+	if err != nil {
+		return "", err
+	}
+	cred, err := digest.Digest(c, digest.Options{Method: "NOTIFY", URI: n.uri, Username: a.Ports[0].User, Password: a.Ports[0].Password})
+	if err != nil {
+		return "", err
+	}
+	return n.text(int(res.CSeq().SeqNo)+1, "Authorization: "+cred.String()+"\r\n"), nil
 }

@@ -74,6 +74,7 @@ type Box struct {
 	lines map[string]*phone // by SIP user name
 	found func(line.Line)
 	late  map[string]*sipgo.DialogClientSession // rings we gave up, by Call-ID
+	told  map[string]news                       // what we told new adapters, by Call-ID
 
 	closing bool
 	hail    netip.AddrPort // where new adapters ask around
@@ -92,7 +93,7 @@ func New(cfg Config) *Box {
 		cfg.Check = 10 * time.Second
 	}
 	return &Box{cfg: cfg, log: cfg.Log, ip: cfg.Listen.Addr(), lines: map[string]*phone{},
-		late: map[string]*sipgo.DialogClientSession{}, silence: 20 * time.Second, hail: hailAddr}
+		late: map[string]*sipgo.DialogClientSession{}, told: map[string]news{}, silence: 20 * time.Second, hail: hailAddr}
 }
 
 // Run serves the adapters until ctx ends. It calls found for every line whose adapter reports.

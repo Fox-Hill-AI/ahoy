@@ -99,6 +99,44 @@ func TestHailWho(t *testing.T) {
 	}
 }
 
+// An adapter we know may want to hear its own password before it takes our word.
+func TestHailProof(t *testing.T) {
+	const mac, at = "c074ad123456", "192.168.1.44:5060"
+	store, _ := OpenStore("")
+	a, _ := store.Adapter(mac, 1)
+	b := New(Config{Listen: netip.MustParseAddrPort("192.168.1.20:5060"), Store: store, Settings: "http://192.168.1.20/"})
+	h := &hails{times: map[string]int{}, told: map[string]bool{}}
+	first := b.answerHail(h, []byte(hail("C074AD123456", "HT801", at, "a", 1)), netip.MustParseAddrPort(at))[1]
+	no := fmt.Sprintf("SIP/2.0 401 Unauthorized\r\nVia: %s\r\nFrom: %s\r\nTo: %s\r\nCall-ID: a\r\nCSeq: %s\r\nWWW-Authenticate: Digest realm=\"grandstream\", nonce=\"abc\", algorithm=MD5\r\nContent-Length: 0\r\n\r\n",
+		head(first, "Via"), head(first, "From"), head(first, "To"), head(first, "CSeq"))
+	msg, err := sip.ParseMessage([]byte(no))
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := msg.(*sip.Response)
+	n := b.told["a"]
+	again, err := b.prove(n, res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ha1, ha2 := hash(a.Ports[0].User+":grandstream:"+a.Ports[0].Password), hash("NOTIFY:"+n.uri)
+	if p := head(again, "Authorization"); !strings.Contains(p, hash(ha1+":abc:"+ha2)) || !strings.Contains(p, a.Ports[0].User) {
+		t.Error(p)
+	}
+	if head(again, "CSeq") != "2 NOTIFY" || !strings.HasSuffix(again, "http://192.168.1.20/") {
+		t.Error(again)
+	}
+	n.mac = "c074ad999999"
+	if m, err := b.prove(n, res); err == nil {
+		t.Error("a new one gets", m)
+	}
+	res.RemoveHeader("WWW-Authenticate")
+	n.mac = mac
+	if m, err := b.prove(n, res); err == nil {
+		t.Error("without a question it gets", m)
+	}
+}
+
 func FuzzHail(f *testing.F) {
 	f.Add([]byte(hail("C074AD123456", "HT801", "192.168.1.44:5060", "a", 1)))
 	b := New(Config{Listen: netip.MustParseAddrPort("192.168.1.20:5060"), Settings: "http://192.168.1.20/", Welcome: func(string) bool { return true }})

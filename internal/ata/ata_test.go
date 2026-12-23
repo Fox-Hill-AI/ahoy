@@ -323,6 +323,24 @@ func TestBusy(t *testing.T) {
 }
 
 // The hand lifts the handset in the moment somebody calls.
+// Nobody is there any more: the adapter is told, and the line is free for the next call.
+func TestRelease(t *testing.T) {
+	r := setup(t)
+	f, l := r.phone()
+	f.lift()
+	expect(t, l, "lift")
+	l.(interface{ Release() }).Release()
+	expect(t, l, "hang")
+	until(t, "the end of the call", func() (over bool) { f.get(func() { over = f.call == nil }); return })
+	l.(interface{ Release() }).Release() // nothing to end
+	l.Ring(line.Caller{})
+	expect(t, l, "ringing")
+	f.lift()
+	expect(t, l, "answer")
+	l.(interface{ Release() }).Release()
+	expect(t, l, "hang")
+}
+
 func TestLiftWhileCallComesIn(t *testing.T) {
 	f, l := setup(t).phone()
 	f.get(func() { f.noRing = true })

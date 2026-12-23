@@ -16,8 +16,9 @@ import (
 
 // Adapter is one phone adapter we have set up.
 type Adapter struct {
-	MAC   string `json:"mac"`   // 12 small hex digits
-	Admin string `json:"admin"` // password of its own web page
+	MAC   string `json:"mac"`             // 12 small hex digits
+	Admin string `json:"admin"`           // password of its own web page
+	Taken bool   `json:"taken,omitempty"` // that password is in use: Install has put it there
 	Ports []Port `json:"ports"`
 }
 
@@ -155,6 +156,19 @@ func (s *Store) port(user string) *Port {
 				q := p
 				return &q
 			}
+		}
+	}
+	return nil
+}
+
+// take remembers whether the adapter's own web page has our password now.
+func (s *Store) take(mac string, taken bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, x := range s.list {
+		if x.MAC == mac && x.Taken != taken {
+			x.Taken = taken
+			return s.save()
 		}
 	}
 	return nil

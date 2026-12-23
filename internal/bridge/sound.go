@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/binary"
 	"math"
+	"net/netip"
 	"slices"
 	"strconv"
 	"time"
@@ -42,6 +43,19 @@ func codeWords(code string) []byte {
 		if i == 2 {
 			out = append(out, media.Hush(500)...)
 		}
+	}
+	return out
+}
+
+// addressWords reads an address such as 192.168.1.20 out, one digit at a time.
+func addressWords(a netip.Addr) []byte {
+	var out []byte
+	for _, c := range a.String() {
+		if c == '.' {
+			out = append(append(out, words("dot")...), media.Hush(250)...)
+			continue
+		}
+		out = append(append(out, words(string(c))...), media.Hush(200)...)
 	}
 	return out
 }

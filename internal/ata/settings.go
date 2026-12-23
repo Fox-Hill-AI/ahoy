@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Settings is the web server an adapter fetches its settings from each time it starts. It knows the Grandstream
@@ -30,7 +31,12 @@ type Settings struct {
 	// Online tells whether an adapter is there right now, by its 12 small hex digits. It is Box.Online.
 	Online func(mac string) bool
 	Phone  Phone
-	Log    *slog.Logger
+	// Zone is the family's time zone, or nil while nobody knows it. Phones set their clock by what the adapter says when
+	// it rings them, and the adapter starts afresh each night at four.
+	Zone func() *time.Location
+	Log  *slog.Logger
+
+	webPorts [2]int // of the adapter's own web page, for tests
 
 	mu    sync.Mutex
 	first map[string]netip.Addr
@@ -149,11 +155,13 @@ func (s *Settings) log() *slog.Logger {
 }
 
 // file writes the settings. The numbers are Grandstream's own names for them. Those marked * were only seen in lists
-// for the older model, so they still have to be confirmed on a V2. An adapter skips numbers it does not know.
+// for the older model, so they still have to be confirmed on a V2. The others are in Grandstream's notes for the V2, or
+// other projects use them on real ones. An adapter skips numbers it does not know.
 func (s *Settings) file(a Adapter, old bool) []byte {
 	p := a.Ports[0]
-	delay, ask := 0, 0
+	delay, ask, dhcp := 0, 0, 1
 	if s.Shared {
+		dhcp = 0
 		ask = 1 // the router may give us another address one day. Then the adapter finds us again when it restarts
 	}
 	if s.Phone.DialFirst {
@@ -168,12 +176,13 @@ func (s *Settings) file(a Adapter, old bool) []byte {
 		{2, a.Admin},  // password of the web page. A V2 forgets every change when it restarts until this is changed
 		{22665, 0},    // so nobody is asked for a new one
 		{1409, 0},     // no remote control by the maker's cloud
-		{1414, ask},   // * ask around who has its settings
+		{1414, ask},   // ask around who has its settings
 		{276, 1},      // * no SSH
 		{237, s.Host}, // settings come from us
 		{192, s.Host}, // and so would firmware, so it stays as it is
+		{212, 1},      // * over plain HTTP. There is nothing secret on a cable, and at home nobody has a certificate for us
 		{22296, 0},    // no updates by itself
-		{145, 1},      // * our DHCP answer says where the settings are
+		{145, dhcp},   // our DHCP answer says where the settings are. A home router's may say something else
 		// The phone line.
 		{271, 1},             // the line is in use
 		{4595, 1},            // the socket is on. It is off by default since V2 firmware 1.0.7.5
@@ -184,19 +193,31 @@ func (s *Settings) file(a Adapter, old bool) []byte {
 		{130, 0}, // UDP
 		{40, 5060}, {20501, 0},
 		{52, 0}, // no address translation in between
+		// The end of a call: a short break of the current in the line, as from a phone company. An answering machine
+		// stops recording then, and a V2 is said to lose its hearing for keys without it.
+		{892, 1}, {856, 500}, // * 856
 		// Lifting the handset calls the Box.
 		{71, liftNumber},  // *
 		{4045, delay},     // * seconds the adapter's own dial tone gets first
-		{20521, 1},        // * read rotary dials
-		{191, 0}, {91, 1}, // * no star codes and no call waiting of its own
-		{4424, 1}, {74, 1}, // * a tap on the hook is a message for us
+		{20521, 1},        // read rotary dials
+		{191, 0}, {91, 1}, // * 91: no star codes and no call waiting of its own
+		{4424, 1}, {74, 1}, // * 74: a tap on the hook is a message for us
 		// Sound and digits: digits as events of their own, sound in one simple format that every step understands.
-		{850, 101}, {851, 102}, {852, 100}, {79, 101}, // *
+		{850, 101}, {851, 102}, {852, 100}, {79, 101},
 		{57, 0}, {58, 0}, {59, 0}, {60, 0}, {61, 0}, {62, 0}, {46, 0}, // *
 		{37, 2}, {50, 0}, // * 20 ms at a time, also when it is quiet
 		// Ringing.
 		{4234, ringPower(s.Phone.RingVolts, old)},
 		{185, 120}, // we stop the ringing ourselves
+		{853, 0},   // * the caller's name the American way
+	}
+	if s.Zone != nil && s.Zone() != nil {
+		vs = append(vs, v{143, 0}, v{64, "customize"}, v{246, zoneRule(s.Zone(), time.Now())}) // *
+		if s.Shared && !old {
+			// A fresh start each night: other people's V2s sometimes froze after weeks, and this way it finds us again
+			// when the router has given us another address.
+			vs = append(vs, v{21929, 1}, v{21930, 4})
+		}
 	}
 	var b bytes.Buffer
 	b.WriteString("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gs_provision version=\"1\">\n")
@@ -221,4 +242,45 @@ func ringPower(volts int, old bool) int {
 		return 3
 	}
 	return 4
+}
+
+// zoneRule writes a time zone the way adapters want it, for example "STD+5DST+4,M3.2.0/02:00:00,M11.1.0/02:00:00".
+func zoneRule(z *time.Location, now time.Time) string {
+	offset := func(t time.Time) string { // counts to the west
+		_, s := t.In(z).Zone()
+		sign := "-"
+		if s <= 0 {
+			sign, s = "+", -s
+		}
+		if s%3600 == 0 {
+			return fmt.Sprintf("%s%d", sign, s/3600)
+		}
+		return fmt.Sprintf("%s%d:%02d", sign, s/3600, s/60%60)
+	}
+	var std, dst time.Time // the next change to each
+	for t := now; ; {
+		_, end := t.In(z).ZoneBounds()
+		if end.IsZero() || end.After(now.AddDate(1, 1, 0)) {
+			break
+		}
+		if end.In(z).IsDST() {
+			dst = end
+		} else {
+			std = end
+		}
+		t = end
+	}
+	if std.IsZero() || dst.IsZero() {
+		return "STD" + offset(now)
+	}
+	rule := func(change time.Time) string {
+		_, before := change.Add(-time.Second).In(z).Zone()
+		t := change.UTC().Add(time.Duration(before) * time.Second) // what the clock on the wall says just then
+		week := (t.Day() + 6) / 7
+		if t.AddDate(0, 0, 7).Month() != t.Month() {
+			week = 5 // the last one
+		}
+		return fmt.Sprintf("M%d.%d.%d/%s", t.Month(), week, t.Weekday(), t.Format("15:04:05"))
+	}
+	return "STD" + offset(std) + "DST" + offset(dst) + "," + rule(dst) + "," + rule(std)
 }

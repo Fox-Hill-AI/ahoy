@@ -28,6 +28,7 @@ type Cable struct {
 	Store     *Store
 	Phone     Phone
 	Online    func(mac string) bool // Box.Online
+	Zone      func() *time.Location // the family's time zone, see Settings
 	Log       *slog.Logger
 	// Trouble is told when another network is on the cable, and called with "" when that is over. It may be nil.
 	Trouble func(why string)
@@ -70,7 +71,7 @@ func (c *Cable) Serve(ctx context.Context) error {
 // server at our address, with Before. Then Serve isn't needed.
 func (c *Cable) Settings() *Settings {
 	return &Settings{Store: c.Store, SIP: c.SIP, Host: c.Net.Addr().String(), From: c.Net.Masked(), Shared: c.Interface == "",
-		Phone: c.Phone, Online: c.Online, Log: c.Log}
+		Phone: c.Phone, Online: c.Online, Zone: c.Zone, Log: c.Log}
 }
 
 // errGone is in every error that only means "not now".

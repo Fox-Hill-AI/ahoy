@@ -42,6 +42,10 @@ type Config struct {
 	Push Pusher
 	// Trunk connects to other calling platforms. May be nil.
 	Trunk Trunk
+	// Box is the secret of a box that runs this server and the family's old
+	// telephones in one program. A telephone that comes with it waits in the Helm
+	// of the home that owns the server, and nobody has to type its numbers.
+	Box string
 }
 
 // Pusher sends a web push message to a browser that is not open.
