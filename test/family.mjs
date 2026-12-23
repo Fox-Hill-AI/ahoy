@@ -1,7 +1,7 @@
 // A small neighborhood for tests: a server, and families who use it from real
 // browsers with a pretend microphone.
-import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -9,12 +9,30 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'); // also finds a global one
 
 
+// A proxy from the surroundings must not get between the phones and the server.
+const direct = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
+
 export const phone = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: 'America/New_York', permissions: ['microphone'] };
 
-export async function start({ port = 0, args = [], bin = process.env.AHOY || './ahoy' } = {}) {
+// certificate makes a certificate for ahoy.test and a home folder for a browser
+// that trusts it.
+function certificate(dir) {
+  const run = (c, ...a) => execFileSync(c, a, { cwd: dir, stdio: 'pipe' }), db = join(dir, 'home/.pki/nssdb');
+  mkdirSync(db, { recursive: true });
+  writeFileSync(join(dir, 'san'), 'subjectAltName=DNS:ahoy.test');
+  run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-subj', '/CN=Test', '-days', '2');
+  run('openssl', 'req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', 'key.pem', '-out', 'req.pem', '-subj', '/CN=ahoy.test');
+  run('openssl', 'x509', '-req', '-in', 'req.pem', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-out', 'cert.pem', '-days', '2', '-extfile', 'san');
+  run('certutil', '-d', 'sql:' + db, '-N', '--empty-password');
+  run('certutil', '-d', 'sql:' + db, '-A', '-t', 'C,,', '-n', 'test', '-i', 'ca.pem');
+  return ['--cert', join(dir, 'cert.pem'), '--key', join(dir, 'key.pem')];
+}
+
+export async function start({ tls = false, args = [], bin = process.env.AHOY || './ahoy' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ahoy-test-'));
-  const at = port || 20000 + Math.floor(Math.random() * 20000);
-  const p = spawn(bin, ['serve', '--data', dir, '--listen', `127.0.0.1:${at}`, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const at = 20000 + Math.floor(Math.random() * 20000), url = tls ? `https://ahoy.test:${at}/` : `http://localhost:${at}/`;
+  if (tls) args = [...args, ...certificate(dir)];
+  const p = spawn(bin, ['serve', '--data', dir, '--listen', `127.0.0.1:${at}`, '--url', url, '--relay-port', at, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   const link = await new Promise((ok, no) => {
     const hear = d => { out += d; const m = out.match(/#setup=(\w+)/); if (m) ok(m[1]); };
@@ -22,13 +40,23 @@ export async function start({ port = 0, args = [], bin = process.env.AHOY || './
     p.on('exit', c => no(new Error(`the server stopped (${c}): ${out}`)));
     setTimeout(() => no(new Error('no setup link: ' + out)), 10000).unref();
   });
-  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required'] });
-  const url = `http://localhost:${at}/`, problems = [];
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', '--host-resolver-rules=MAP ahoy.test 127.0.0.1', '--no-proxy-server'], env: { ...direct, HOME: tls ? join(dir, 'home') : process.env.HOME } });
+  const problems = [];
   return {
     url, dir, link, problems, server: p, log: () => out, browser,
-    async open(where = '', o = {}) {
+    // only: 'udp' or 'tls' leaves a phone nothing but that relay.
+    async open(where = '', { only, ...o } = {}) {
       const c = await browser.newContext({ ...phone, ...o }), page = await c.newPage();
-      await page.addInitScript(() => { const P = RTCPeerConnection; window.RTCPeerConnection = class extends P { constructor(...a) { super(...a); window.lastCall = this; } }; });
+      await page.addInitScript(only => {
+        const P = RTCPeerConnection;
+        window.RTCPeerConnection = class extends P {
+          constructor(c) {
+            if (only) c = { ...c, iceTransportPolicy: 'relay', iceServers: c.iceServers.map(s => ({ ...s, urls: s.urls.filter(u => u.startsWith(only === 'tls' ? 'turns:' : 'turn:')) })).filter(s => s.urls.length) };
+            super(c);
+            window.lastCall = this;
+          }
+        };
+      }, only);
       page.on('pageerror', e => problems.push(`${page.who || 'page'}: ${e.message}`));
       page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`${page.who || 'page'}: ${m.text()}`); });
       await page.goto(url + where);
@@ -41,8 +69,8 @@ export async function start({ port = 0, args = [], bin = process.env.AHOY || './
 export const press = (page, name) => page.getByRole('button', { name, exact: true }).click();
 
 // setUp makes the first home, with the page as its first captain.
-export async function setUp(v, name = 'Dad', home = 'Fox Hill') {
-  const page = await v.open('#setup=' + v.link);
+export async function setUp(v, name = 'Dad', home = 'Fox Hill', o) {
+  const page = await v.open('#setup=' + v.link, o);
   page.who = name;
   await page.getByLabel('Your first name').fill(name);
   await page.getByLabel('What do you call your home?').fill(home);

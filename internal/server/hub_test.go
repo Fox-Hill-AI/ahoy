@@ -1,6 +1,9 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -647,5 +650,66 @@ func TestLines(t *testing.T) {
 			t.Errorf("dialed %q", trunk.number)
 		}
 		d.last(protocol.Bell)
+	})
+}
+
+// pushes remembers what was sent to browsers that are closed.
+type pushes struct{ got chan string }
+
+func (p pushes) PublicKey() string { return "key" }
+func (p pushes) Send(_ context.Context, sub string, payload []byte, _ time.Duration, topic string) error {
+	var m struct{ Kind, Title, Call string }
+	_ = json.Unmarshal(payload, &m)
+	if m.Call != topic {
+		return errors.New("a call's pushes must share its topic")
+	}
+	p.got <- sub + ": " + m.Kind + ": " + m.Title
+	return nil
+}
+
+func TestAClosedPhoneIsWoken(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sent := pushes{make(chan string, 9)}
+		f := newFamily(t, Config{Push: sent})
+		f.do(func(tx *store.Tx) error {
+			d, err := tx.Device("Gran-1")
+			if err != nil {
+				return err
+			}
+			d.Push = "gran"
+			return tx.SaveDevice(d)
+		})
+		want := func(w string) {
+			t.Helper()
+			synctest.Wait()
+			select {
+			case got := <-sent.got:
+				if got != w {
+					t.Errorf("sent %q, want %q", got, w)
+				}
+			default:
+				t.Errorf("nothing sent, want %q", w)
+			}
+		}
+		j := f.phone(f.juniper, "Juniper-1")
+		j.dial(f.gran)
+		want("gran: ring: Juniper is calling")
+
+		// She taps the notification, the app opens, and the phone rings.
+		g := f.phone(f.gran, "Gran-1")
+		g.last(protocol.Ring)
+		g.say(protocol.Answer)
+		g.last(protocol.Join)
+		j.say(protocol.HangUp)
+		f.s.detach(g.p)
+
+		// Nobody comes.
+		j.dial(f.gran)
+		want("gran: ring: Juniper is calling")
+		time.Sleep(ringFor + time.Second)
+		want("gran: stop: Missed call from Juniper")
+		if len(sent.got) > 0 {
+			t.Errorf("one push too many: %q", <-sent.got)
+		}
 	})
 }

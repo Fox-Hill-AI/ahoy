@@ -26,12 +26,15 @@ type Config struct {
 	Log     *slog.Logger
 	// URL is how phones reach the server, such as https://ahoy.example.com.
 	URL string
+	// Secure says that every request comes in over https.
+	Secure bool
 	// BehindProxy trusts the X-Forwarded-For and X-Forwarded-Proto headers.
 	BehindProxy bool
 	// Emergency lists the numbers that are emergency calls here. Default 911.
 	Emergency []string
-	// ICE hands out ways for two phones to find each other. May be nil.
-	ICE func(call string) []protocol.ICEServer
+	// ICE hands out ways for two phones to find each other, with a login for
+	// this phone in this call. May be nil.
+	ICE func(user string) []protocol.ICEServer
 	// Relay is true when ICE includes a relay.
 	Relay bool
 	// Push wakes a sleeping phone. May be nil.
@@ -44,9 +47,10 @@ type Config struct {
 type Pusher interface {
 	// PublicKey is what a browser needs to subscribe.
 	PublicKey() string
-	// Send delivers payload. It returns ErrPushGone when the browser has
+	// Send delivers payload. A later one with the same topic replaces one that
+	// is still on its way. It returns ErrPushGone when the browser has
 	// unsubscribed for good.
-	Send(ctx context.Context, subscription string, payload []byte, ttl time.Duration, urgent bool) error
+	Send(ctx context.Context, subscription string, payload []byte, ttl time.Duration, topic string) error
 }
 
 // ErrPushGone means a push subscription no longer exists.
@@ -274,11 +278,11 @@ func (s *Server) shout(home, say string) {
 	}
 }
 
-func (s *Server) iceServers(call string) []protocol.ICEServer {
+func (s *Server) iceServers(user string) []protocol.ICEServer {
 	if s.cfg.ICE == nil {
 		return nil
 	}
-	return s.cfg.ICE(call)
+	return s.cfg.ICE(user)
 }
 
 func (s *Server) syncLines() {
@@ -322,6 +326,29 @@ func (s *Server) wake(c *call, to *callee) bool {
 	return s.pushTo(to.person, push{Kind: "ring", Call: c.id, Title: title, Flag: to.peer.Flag}, ringFor)
 }
 
+// settle tells the phones that were woken for a call how it went on. The news
+// takes the place of the notification that somebody is calling.
+func (s *Server) settle(c *call) {
+	for _, to := range c.callees {
+		if !to.woken {
+			continue
+		}
+		to.woken = false
+		title := "Missed call from " + to.peer.Name
+		switch {
+		case c.who == to:
+			title = "You answered " + to.peer.Name + " on another phone"
+		case c.who != nil:
+			title = c.who.seen.Name + " answered " + to.peer.Name
+		case c.help:
+			title = to.peer.Name + " asked for help"
+		case to.over != nil:
+			title = to.over.Name + " missed a call from " + to.peer.Name
+		}
+		s.pushTo(to.person, push{Kind: "stop", Call: c.id, Title: title, Flag: to.peer.Flag}, 12*time.Hour)
+	}
+}
+
 func (s *Server) pushTo(person string, m push, ttl time.Duration) bool {
 	if s.cfg.Push == nil || s.closed {
 		return false
@@ -344,7 +371,7 @@ func (s *Server) pushTo(person string, m push, ttl time.Duration) bool {
 		s.wakes.Go(func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			err := s.cfg.Push.Send(ctx, d.Push, payload, ttl, true)
+			err := s.cfg.Push.Send(ctx, d.Push, payload, ttl, m.Call)
 			if errors.Is(err, ErrPushGone) {
 				s.mu.Lock()
 				defer s.mu.Unlock()
@@ -409,7 +436,7 @@ func (s *Server) files() http.Handler {
 }
 
 func (s *Server) secureURL(r *http.Request) bool {
-	return r.TLS != nil || (s.cfg.BehindProxy && r.Header.Get("X-Forwarded-Proto") == "https")
+	return s.cfg.Secure || r.TLS != nil || (s.cfg.BehindProxy && r.Header.Get("X-Forwarded-Proto") == "https")
 }
 
 // nowFor describes the hour for one person's phone.

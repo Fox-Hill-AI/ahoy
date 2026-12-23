@@ -46,6 +46,7 @@ type callee struct {
 	limit  time.Duration
 	counts bool // uses up this person's friend minutes
 	line   *store.Line
+	woken  bool // a closed phone shows a notification about this call
 }
 
 type call struct {
@@ -481,9 +482,8 @@ func (s *Server) ringAll(c *call) {
 				s.ring(c, p, to)
 			}
 		}
-		if s.wake(c, to) {
-			sleeping = true
-		}
+		to.woken = s.wake(c, to)
+		sleeping = sleeping || to.woken
 	}
 	if len(c.rings) == 0 && !sleeping {
 		s.end(c, nil, protocol.WhyOffline)
@@ -531,6 +531,7 @@ func (s *Server) answer(c *call, p *phone, to *callee) {
 	}
 	clear(c.rings)
 	c.started = time.Now()
+	s.settle(c)
 	s.join(c, p, c.from)
 	s.plan(c)
 	s.refreshSoon()
@@ -549,7 +550,7 @@ func (s *Server) join(c *call, offer, other *phone) {
 		return &caller
 	}
 	for _, p := range []*phone{other, offer} {
-		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, Round: c.round, ICE: s.iceServers(c.id), Limit: s.left(c)})
+		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, Round: c.round, ICE: s.iceServers(c.id + "-" + p.device.ID), Limit: s.left(c)})
 	}
 }
 
@@ -692,6 +693,9 @@ func (s *Server) end(c *call, by *phone, why string) {
 	}
 	if c.to != nil && c.to != by {
 		c.to.send(protocol.Down{Type: protocol.Stop, Call: c.id, Why: why, Say: sayStop(why, c.as.Name)})
+	}
+	if c.to == nil {
+		s.settle(c)
 	}
 	s.logCall(c, first, why)
 	s.refreshSoon()

@@ -13,8 +13,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/caddyserver/certmagic"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/relay"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/web"
 )
 
@@ -28,6 +32,11 @@ func serve(ctx context.Context, args []string) error {
 	proxy := f.Bool("behind-proxy", false, "another web server on this computer handles https and passes requests on")
 	public := f.String("url", "", "the `address` phones use, when Ahoy can't work it out")
 	emergency := f.String("emergency", "911", "`numbers` that are emergency calls where you live, with commas. Ahoy refuses them and says to use another phone")
+	relayPort := f.Int("relay-port", 3478, "UDP `port` that helps calls find a way between two networks. Forward it on your router too. 0 switches it off")
+	turnURL := f.String("turn", "", "a relay of your own somewhere else, as a TURN `address` such as turn:relay.example.com:3478")
+	turnUser := f.String("turn-user", "", "the `name` to use there")
+	turnPass := f.String("turn-password", "", "the `password` to use there")
+	acme := f.String("acme", certmagic.LetsEncryptProductionCA, "`address` of the certificate authority for --domain")
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
 		return err
@@ -79,15 +88,33 @@ func serve(ctx context.Context, args []string) error {
 	if err := db.Do(func(tx *store.Tx) error { return tx.Set("url", []byte(at)) }); err != nil {
 		return err
 	}
-	tlsConfig, err := certificates(ctx, log, *dir, *domain, *cert, *key)
+	site := ln
+	var turns net.Listener // relay connections that come in over the https port
+	getCertificate := func(context.Context) {}
+	if secure {
+		var conf *tls.Config
+		if *domain != "" {
+			conf, getCertificate = ownCertificate(log, *dir, *domain, *acme)
+			go toHTTPS(ctx, log, at)
+		} else if conf, err = givenCertificate(*cert, *key); err != nil {
+			return err
+		}
+		site, turns = relay.Split(ln, conf)
+	}
+	way, err := findWays(log, at, *relayPort, turns)
 	if err != nil {
 		return err
 	}
-	if tlsConfig != nil {
-		ln = tls.NewListener(ln, tlsConfig)
+	defer way.close()
+	if *turnURL != "" {
+		way.more = []protocol.ICEServer{{URLs: []string{*turnURL}, Username: *turnUser, Credential: *turnPass}}
+	}
+	wake, err := pusher(db, at)
+	if err != nil {
+		return err
 	}
 
-	s := server.New(server.Config{DB: db, Web: web.App(), Version: version, Log: log, URL: at, BehindProxy: *proxy, Emergency: strings.FieldsFunc(*emergency, func(r rune) bool { return r == ',' || r == ' ' })})
+	s := server.New(server.Config{DB: db, Web: web.App(), Version: version, Log: log, URL: at, Secure: secure, BehindProxy: *proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Emergency: strings.FieldsFunc(*emergency, func(r rune) bool { return r == ',' || r == ' ' })})
 	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 16 << 10, ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug)}
 
 	token, err := server.SetupToken(db)
@@ -105,7 +132,8 @@ func serve(ctx context.Context, args []string) error {
 	done := make(chan struct{})
 	go func() { s.Run(ctx); close(done) }()
 	failed := make(chan error, 1)
-	go func() { failed <- h.Serve(ln) }()
+	go func() { failed <- h.Serve(site) }()
+	go getCertificate(ctx)
 	select {
 	case err := <-failed:
 		return err
@@ -137,11 +165,4 @@ func address(public, domain string, port int, secure bool) (string, error) {
 		host = net.JoinHostPort(host, fmt.Sprint(port))
 	}
 	return scheme + "://" + host, nil
-}
-
-func certificates(ctx context.Context, log *slog.Logger, dir, domain, cert, key string) (*tls.Config, error) {
-	if cert == "" {
-		return nil, nil
-	}
-	return nil, nil
 }
