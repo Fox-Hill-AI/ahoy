@@ -1,3 +1,5 @@
+# GitHub runs these for free on a public repository. On a private one they would cost money, so there they are skipped:
+# run test/all.sh on your own computer before you push.
 name: Test
 on:
   pull_request:
@@ -11,6 +13,7 @@ concurrency:
 
 jobs:
   program:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -29,6 +32,7 @@ jobs:
       - run: go test ./...
 
   browsers:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -52,6 +56,7 @@ jobs:
         run: AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
 
   install:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

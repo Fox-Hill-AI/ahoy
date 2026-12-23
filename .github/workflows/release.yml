@@ -1,4 +1,5 @@
 # A tag such as v0.1.0 builds every download and puts them into a draft. A person looks at it and publishes it.
+# Only on a public repository, where this is free. Until then: deploy/release.sh VERSION OUT
 name: Release
 on:
   push:
@@ -8,6 +9,7 @@ permissions:
 
 jobs:
   release:
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
