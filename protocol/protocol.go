@@ -105,6 +105,7 @@ type Up struct {
 	To     *Target     `json:"to,omitempty"`
 	Signal *SignalData `json:"signal,omitempty"`
 	State  string      `json:"state,omitempty"` // "ringing", "connected" or "failed", for Media
+	Round  int         `json:"round,omitempty"` // for Media "failed", from the Join it belongs to
 	Sound  string      `json:"sound,omitempty"`
 }
 
@@ -125,6 +126,9 @@ type SignalData struct {
 	SDP  string `json:"sdp,omitempty"`
 	// ICE is one candidate, as the browser made it. An empty object means no more come.
 	ICE json.RawMessage `json:"ice,omitempty"`
+	// Round is the number from the Join this belongs to. A phone that joins
+	// again starts a new round, and leftovers of the old one are dropped.
+	Round int `json:"round,omitempty"`
 }
 
 // Down is a message from the server.
@@ -146,6 +150,8 @@ type Down struct {
 	// Offer is true for the phone that must make the WebRTC offer.
 	Offer bool        `json:"offer,omitempty"`
 	ICE   []ICEServer `json:"ice,omitempty"`
+	// Round goes into every Signal that follows this Join.
+	Round int `json:"round,omitempty"`
 	// Limit is how many seconds the call may still last. 0 means no limit.
 	Limit int `json:"limit,omitempty"`
 

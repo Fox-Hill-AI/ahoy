@@ -185,7 +185,7 @@ func (s *Server) save(what string, f func(*store.Tx) error) error {
 	err := s.db.Do(f)
 	s.cached = nil
 	clear(s.spent)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
+	if err != nil && !errors.Is(err, store.ErrNotFound) && !errors.Is(err, errLocked) {
 		s.log.Error("cannot "+what, "error", err)
 	}
 	return err

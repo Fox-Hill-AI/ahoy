@@ -1,0 +1,16 @@
+{
+  "name": "Ahoy Phone",
+  "short_name": "Ahoy",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFB3A1",
+  "theme_color": "#FFB3A1",
+  "description": "A phone for kids that a family runs itself.",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

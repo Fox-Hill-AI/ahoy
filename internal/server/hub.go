@@ -20,6 +20,7 @@ const (
 	warnBefore  = 60 * time.Second // before a call reaches its limit
 	messageLong = 60               // seconds, the longest message
 	messageIn   = 5 * time.Minute  // to leave one after a call did not work
+	maxRounds   = 12               // times two phones may look for a path in one call
 )
 
 // phone is one open connection to a phone: an app, a bridge, or a line to
@@ -69,6 +70,7 @@ type call struct {
 	warned   bool
 	gone     map[*phone]time.Time // phones that dropped off, and when to give up
 	timer    *time.Timer
+	round    int // how often the phones were told to connect
 }
 
 // ticket lets a caller leave a message after a call did not work.
@@ -218,7 +220,7 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 			s.decline(c, p)
 		}
 	case protocol.Signal:
-		if o := c.other(p); o != nil && m.Signal != nil && len(m.Signal.SDP) <= 32<<10 && len(m.Signal.ICE) <= 4<<10 {
+		if o := c.other(p); o != nil && m.Signal != nil && m.Signal.Round == c.round && len(m.Signal.SDP) <= 32<<10 && len(m.Signal.ICE) <= 4<<10 {
 			o.send(protocol.Down{Type: protocol.Signal, Call: c.id, Signal: m.Signal})
 		}
 	case protocol.Sound:
@@ -240,7 +242,11 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 				}
 			}
 		case "failed":
-			if c.to != nil && (p == c.from || p == c.to) {
+			switch {
+			case c.to == nil || (p != c.from && p != c.to) || m.Round != c.round:
+			case !c.answered.IsZero() && c.round < maxRounds && len(c.gone) == 0:
+				s.join(c, p, c.other(p)) // it worked before, so look for a new path
+			default:
 				s.end(c, nil, protocol.WhyFailed)
 			}
 		}
@@ -534,6 +540,7 @@ func (s *Server) answer(c *call, p *phone, to *callee) {
 // so no phone reveals its network address before somebody has said hello.
 func (s *Server) join(c *call, offer, other *phone) {
 	c.heard = map[*phone]bool{}
+	c.round++
 	caller, callee := c.who.peer, c.who.seen
 	seenBy := func(p *phone) *protocol.Peer {
 		if p == c.from {
@@ -542,7 +549,7 @@ func (s *Server) join(c *call, offer, other *phone) {
 		return &caller
 	}
 	for _, p := range []*phone{other, offer} {
-		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, ICE: s.iceServers(c.id), Limit: s.left(c)})
+		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, Round: c.round, ICE: s.iceServers(c.id), Limit: s.left(c)})
 	}
 }
 

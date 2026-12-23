@@ -116,6 +116,10 @@ func (s *Server) oops(w http.ResponseWriter, err error) {
 		fail(w, http.StatusNotFound, "not-found", "That isn’t there any more.")
 		return
 	}
+	if errors.Is(err, errLocked) {
+		fail(w, http.StatusForbidden, "locked", "A grown-up has locked how this phone looks.")
+		return
+	}
 	s.log.Error("request failed", "error", err)
 	fail(w, http.StatusInternalServerError, "error", "Something went wrong on the server. Please try again.")
 }
@@ -199,10 +203,16 @@ func (s *Server) setLook(w http.ResponseWriter, r *http.Request, _ store.Device,
 		if err != nil {
 			return err
 		}
+		if p.Look["lock"] != "" { // a captain has locked it; only the Helm can change it
+			return errLocked
+		}
+		delete(in, "lock")
 		p.Look = in
 		return tx.SavePerson(p)
 	})
 }
+
+var errLocked = errors.New("this look is locked")
 
 func goodLook(m map[string]string) bool {
 	if len(m) > 60 {

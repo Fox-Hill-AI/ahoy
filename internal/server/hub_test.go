@@ -180,7 +180,7 @@ func TestACall(t *testing.T) {
 		if a.Offer || !b.Offer || len(a.ICE) != 1 {
 			t.Errorf("the phone that answers makes the offer: caller %+v callee %+v", a, b)
 		}
-		m.up(protocol.Up{Type: protocol.Signal, Call: m.call, Signal: &protocol.SignalData{Kind: "offer", SDP: "sdp"}})
+		m.up(protocol.Up{Type: protocol.Signal, Call: m.call, Signal: &protocol.SignalData{Kind: "offer", SDP: "sdp", Round: b.Round}})
 		if s := j.last(protocol.Signal); s.Signal.SDP != "sdp" {
 			t.Errorf("signal %+v", s.Signal)
 		}
@@ -501,6 +501,30 @@ func TestAPhoneDropsOff(t *testing.T) {
 		}
 		if l := f.log(); len(l) != 1 || l[0].Seconds < 70 {
 			t.Errorf("the time before the drop still counts: %+v", l)
+		}
+	})
+}
+
+func TestTheSoundBreaksMidCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		talk(j, m)
+		time.Sleep(time.Minute)
+		m.up(protocol.Up{Type: protocol.Media, Call: m.call, State: "failed", Round: 1})
+		again := m.last(protocol.Join)
+		if again.Round != 2 || !again.Offer {
+			t.Errorf("got %+v", again)
+		}
+		j.last(protocol.Join)
+		// What is left of the first round must not disturb the second.
+		j.up(protocol.Up{Type: protocol.Media, Call: j.call, State: "failed", Round: 1})
+		j.up(protocol.Up{Type: protocol.Signal, Call: j.call, Signal: &protocol.SignalData{Kind: "answer", SDP: "old", Round: 1}})
+		m.quiet()
+		j.up(protocol.Up{Type: protocol.Signal, Call: j.call, Signal: &protocol.SignalData{Kind: "answer", SDP: "new", Round: 2}})
+		if s := m.last(protocol.Signal); s.Signal.SDP != "new" {
+			t.Errorf("got %+v", s.Signal)
 		}
 	})
 }
