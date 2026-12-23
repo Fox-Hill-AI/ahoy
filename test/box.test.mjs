@@ -82,7 +82,8 @@ test('a box that is set up', async () => {
   await shows({ ...mine, copied: '2026-12-23T12:00:00Z' }, 'All is well', 'Last saved on December 23, 2026');
   await shows({ ...mine, down: true, moved: true, waited: 400, phones: [phone('gone', true)] }, 'Something needs a look', 'Wake up the adapter', 'Home phone: Unplugged');
   await shows({ ...mine, ends: days(100) }, 'All is well', /lasts until/);
-  await shows({ ...mine, ends: days(20) }, 'All is well', 'Sign in again soon');
+  await shows({ ...mine, wake: true, phones: [phone('gone', true)] }, 'Something needs a look', 'Wake up the adapter', /taken over from the old one/);
+  await shows({ ...mine, ends: days(20) }, 'All is well', 'Sign in again soon', /Disable key expiry/);
   await page.getByRole('button', { name: 'Sign in again' }).click();
   assert.equal(posts.at(-1)[0], '/renew');
   await shows({ ...mine, step: 'sign-in', url: 'https://login.tailscale.com/a/2' }, 'Something needs a look', 'Needs you to sign in');
@@ -95,6 +96,8 @@ test('a box that is set up', async () => {
   assert.equal(posts.at(-1)[0], '/lost');
   await shows({ ...mine, lost: 'sign-in', url: 'https://login.tailscale.com/a/3' }, 'Show that it’s you');
   await shows({ ...mine, lost: 'done', link }, 'Welcome back');
+  await shows({ ...mine, taken: true }, 'Something needs a look', 'Somebody has lost all their phones', /don’t sign in there/); // on another screen
+  await shows({ wrecked: true }, 'The box can’t read its card', /use the copy you saved/);
 });
 
 test('a box for a phone on somebody else’s Ahoy', async () => {
@@ -123,6 +126,15 @@ test('a copy from the old box', async () => {
   await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await shows({}, 'Plug the phone in');
+  // Somebody who went ahead with the adapter or the address still finds the way back to the copy.
+  const w = { where: 'here' };
+  for (const [state, title] of [[{ waited: 200, adapters: ['0A:0B:0C'] }, 'We found the adapter'], [{ waited: 200 }, 'No phone yet'], [{ ...w, step: 'starting' }, 'One moment'], [{ ...w, step: 'sign-in', url: 'https://login.tailscale.com/a/1' }, 'Sign in at Tailscale'], [{ ...w, step: 'ready', name, link }, 'Ready for its captain']]) {
+    await shows(state, title);
+    await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
+    await shows(state, 'Go on where the old box stopped');
+    await page.getByRole('button', { name: 'Back' }).click();
+    await shows(state, title);
+  }
 });
 
 test('nothing went wrong on the way', () => assert.deepEqual(errors, []));

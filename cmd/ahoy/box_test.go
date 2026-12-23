@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,6 +24,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
@@ -346,23 +349,24 @@ func TestAFamilySetsUpItsBox(t *testing.T) {
 	june.Hang()
 	theo.Hang()
 
-	// 6. Mom's only phone falls into the sea.
+	// 6. Mom's only phone falls into the sea. She doesn't know the four digits any more either.
+	mom.do("PUT", "helm/code", map[string]any{"code": "2580"}, nil)
 	if say := p.press("lost", nil); say != "" {
 		t.Error(say)
 	}
 	s = p.until("the page to show who she is", func(s gangway.State) bool { return s.Lost == "sign-in" && s.URL != "" })
 	other := *p
 	other.web = &http.Client{}
-	if s := other.state(); s.Lost != "" || s.URL != "" {
-		t.Errorf("another browser at home sees %q %q", s.Lost, s.URL)
+	if s := other.state(); s.Lost != "" || s.URL != "" || !s.Taken {
+		t.Errorf("another browser at home sees %q %q, taken %t", s.Lost, s.URL, s.Taken)
 	}
 	if say := other.press("lost", nil); say == "" {
 		t.Error("somebody else can take over while she signs in")
 	}
 	w.SignIn(s.URL)
 	s = p.until("the link for her new phone", func(s gangway.State) bool { return s.Lost == "done" })
-	if s := other.state(); s.Link != "" {
-		t.Errorf("another browser at home sees the link %q", s.Link)
+	if s := other.state(); s.Link != "" || s.Taken {
+		t.Errorf("another browser at home sees the link %q, taken %t", s.Link, s.Taken)
 	}
 	w.Allow()
 	link, err := url.Parse(s.Link)
@@ -371,8 +375,8 @@ func TestAFamilySetsUpItsBox(t *testing.T) {
 	}
 	again := newCell(t, w)
 	again.do("POST", "invite/use", map[string]any{"token": strings.TrimPrefix(link.Fragment, "join=")}, nil)
-	if n := len(again.helm().People); n != 3 {
-		t.Errorf("the new phone's Helm has %d people", n)
+	if h := again.helm(); len(h.People) != 3 || h.Home.Code { // it doesn't open while there are digits
+		t.Errorf("the new phone's Helm has %d people, digits %t", len(h.People), h.Home.Code)
 	}
 
 	// 7. The power goes, and comes back. Nobody has to do anything.
@@ -424,11 +428,172 @@ func TestAFamilySetsUpItsBox(t *testing.T) {
 		t.Errorf("after the copy the page shows %q %q", s.Link, s.URL)
 	}
 	mom.c.CloseIdleConnections()
-	if n := len(mom.helm().People); n != 3 {
-		t.Errorf("Mom's old phone sees %d people", n)
+	if h := mom.helm(); len(h.People) != 3 || h.Server.Restored == nil {
+		t.Errorf("Mom's old phone sees %d people, restored %v", len(h.People), h.Server.Restored)
 	}
+	p.until("the page to see that the phones are awake", func(s gangway.State) bool { return !s.Wake })
 	within(t, 20*time.Second, "the hall phone to stop its greeting", func() bool { return !bell(hall) })
 	hall.Lift()
 	hearsDialTone(t, hall)
 	hall.Hang()
+}
+
+// copyOf makes a copy of a box that never was, with a family called Rivers.
+func copyOf(t *testing.T, password string, files map[string]string) []byte {
+	t.Helper()
+	dir := t.TempDir()
+	db, err := open(dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	err = db.Do(func(tx *store.Tx) error {
+		return errors.Join(tx.AddHome(store.Home{ID: "rivers", Name: "Rivers", TZ: "UTC"}), tx.Set(store.OwnerKey, []byte("rivers")))
+	})
+	for name, text := range files {
+		err = errors.Join(err, os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600))
+	}
+	name, e := chest.Pack(t.Context(), db, dir, "test", password, 0)
+	b, e2 := os.ReadFile(name)
+	if err = errors.Join(err, e, e2); err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// A copy takes a while on its way to the box, and somebody else at home doesn't wait for it.
+func TestAFamilyMovesInWhileACopyArrives(t *testing.T) {
+	const password = "nine purple boats"
+	w := harbor.New(t)
+	p := plugIn(t, w, t.TempDir())
+	p.until("the box", func(s gangway.State) bool { return s.Here != "" })
+	p.press("address", nil)
+	s := p.until("the page at Tailscale", func(s gangway.State) bool { return s.URL != "" })
+	w.SignIn(s.URL)
+	p.until("the page to allow the address", func(s gangway.State) bool { return s.Step == "turn-on" && s.URL != "" })
+	w.Allow()
+	s = p.until("the link for the first captain", func(s gangway.State) bool { return s.Link != "" })
+
+	const mine = `{"where":"here","name":"` + harbor.Name + `"}`
+	for name, files := range map[string]map[string]string{
+		"nothing":                 {},
+		"half a memory":           {"box.json": `{"where":"he`},
+		"no address":              {"box.json": `{}`},
+		"half a list of adapters": {"box.json": mine, "adapters.json": `[{"mac":`},
+		"half a key":              {"box.json": mine, "bridge.json": `{"a`},
+	} {
+		if say := p.restore(password, copyOf(t, password, files)); !strings.Contains(say, "whole copy") {
+			t.Errorf("with %s it says %q", name, say)
+		}
+	}
+
+	copied := copyOf(t, password, map[string]string{"box.json": mine})
+	in, out := io.Pipe()
+	form := multipart.NewWriter(out)
+	said := make(chan string, 1)
+	go func() {
+		r, err := p.web.Post(p.at+"/restore", form.FormDataContentType(), in)
+		if err != nil {
+			said <- err.Error()
+			return
+		}
+		defer r.Body.Close()
+		b, _ := io.ReadAll(r.Body)
+		said <- string(b)
+	}()
+	_ = form.WriteField("password", password)
+	f, _ := form.CreateFormFile("copy", "ahoy-copy.ahoy")
+	_, _ = f.Write(copied[:len(copied)/2])
+	if say := p.restore(password, copied); !strings.Contains(say, "already") {
+		t.Errorf("a second copy at the same time: %q", say)
+	}
+	link, _ := url.Parse(s.Link)
+	mom := newCell(t, w)
+	mom.do("POST", "setup", map[string]any{"token": strings.TrimPrefix(link.Fragment, "setup="), "name": "Mom", "home": "Harbor Street", "tz": "UTC"}, nil)
+	_, _ = f.Write(copied[len(copied)/2:])
+	_ = form.Close()
+	_ = out.Close()
+	if say := <-said; !strings.Contains(say, "set up a family") {
+		t.Errorf("it says %q", say)
+	}
+	time.Sleep(time.Second) // when a copy is taken, the box starts again after half of that
+	if s := p.state(); !s.Home {
+		t.Errorf("the box is %+v", s)
+	}
+	if h := mom.helm(); h.Home.Name != "Harbor Street" {
+		t.Errorf("Mom's family is called %q", h.Home.Name)
+	}
+}
+
+// Nobody can use a parent who only wants to sign the box in again, or the other way round.
+func TestOneSignInAtATime(t *testing.T) {
+	b := &box{way: outside.New(outside.Config{Log: slog.New(slog.DiscardHandler)})}
+	lost := func() string { err := b.Lost(httptest.NewRecorder(), nil); return fmt.Sprint(err) }
+	if say := lost(); !strings.Contains(say, "on the internet") {
+		t.Errorf("without a connection it says %q", say)
+	}
+	b.asked = asked{at: time.Now().Add(-askedFor / 2)}
+	if say := lost(); !strings.Contains(say, "for the box right now") {
+		t.Errorf("while a grown-up signs in for the box it says %q", say)
+	}
+	b.asked = asked{at: time.Now().Add(-askedFor)}
+	if say := lost(); !strings.Contains(say, "on the internet") {
+		t.Errorf("when they have given up it says %q", say)
+	}
+	b.lost = lostTicket(time.Minute)
+	if say := fmt.Sprint(b.Renew()); !strings.Contains(say, "lost all their phones") {
+		t.Errorf("while a captain shows who they are it says %q", say)
+	}
+	b.lost = lostTicket(-time.Minute)
+	if say := fmt.Sprint(b.Renew()); !strings.Contains(say, "There is time") {
+		t.Errorf("after that it says %q", say)
+	}
+}
+
+func lostTicket(left time.Duration) lost { return lost{ticket: "x", until: time.Now().Add(left)} }
+
+// A box that connects the home phone to somebody else's Ahoy stays with it for as long as the phone is somebody's there.
+func TestABoxWithSomebodyElse(t *testing.T) {
+	db, err := open(t.TempDir(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	b := &box{given: given{dir: t.TempDir(), log: slog.New(slog.DiscardHandler)}, db: db, kept: kept{Where: there, Server: "https://ahoy.example"}}
+	hold := func(server string) {
+		if err := os.WriteFile(filepath.Join(b.dir, "bridge.json"), []byte(`{"hall-1":{"server":"`+server+`","key":"k"}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	hold("https://ahoy.example")
+	for what, err := range map[string]error{"address": b.Address(), "there": b.There(t.Context(), ""), "restore": b.Restore(t.Context(), "x", strings.NewReader(""))} {
+		if err == nil || !strings.Contains(err.Error(), "belongs to somebody") {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	hold("https://another.example")
+	if err := b.There(t.Context(), ""); err != nil || b.memory().Where != "" {
+		t.Errorf("with a phone that nobody has it says %v, and is %q", err, b.memory().Where)
+	}
+}
+
+// A memory card can wear out. Then the page says so, and nothing is thrown away.
+func TestAWornCard(t *testing.T) {
+	w := harbor.New(t)
+	for _, name := range []string{"ahoy.db", "box.json", "adapters.json"} {
+		dir := t.TempDir()
+		at := filepath.Join(dir, name)
+		if err := os.WriteFile(at, bytes.Repeat([]byte("junk"), 5000), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p := plugIn(t, w, dir)
+		p.until("the page to say so with a broken "+name, func(s gangway.State) bool { return s.Wrecked })
+		if say := p.press("address", nil); !strings.Contains(say, "read its card") {
+			t.Errorf("%s: it says %q", name, say)
+		}
+		p.stop()
+		if b, _ := os.ReadFile(at); !bytes.HasPrefix(b, []byte("junkjunk")) {
+			t.Errorf("%s is something else now", name)
+		}
+	}
 }

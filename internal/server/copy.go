@@ -32,10 +32,14 @@ type ready struct {
 	until                time.Time
 }
 
-// full is true when the disk has no room for more messages.
+// full is true when the disk has no room for more messages. Where people save copies, there is always room to make one.
 func (s *Server) full() bool {
 	free, ok := s.free()
-	return ok && free < littleRoom
+	least := int64(littleRoom)
+	if s.cfg.Copy != nil {
+		least += 2 * s.db.Size()
+	}
+	return ok && free < least
 }
 
 func (s *Server) makeCopy(w http.ResponseWriter, r *http.Request, d store.Device, me store.Person) {
@@ -139,11 +143,28 @@ func (s *Server) zone(p store.Person) *time.Location {
 }
 
 // Copied says when somebody last saved a copy, or nil.
-func Copied(tx *store.Tx) (*time.Time, error) {
-	b, ok, err := tx.Setting(copyKey)
+func Copied(tx *store.Tx) (*time.Time, error) { return moment(tx, copyKey) }
+
+func moment(tx *store.Tx, key string) (*time.Time, error) {
+	b, ok, err := tx.Setting(key)
 	if err != nil || !ok {
 		return nil, err
 	}
 	at, err := time.Parse(time.RFC3339, string(b))
 	return &at, err
+}
+
+// lookedOver is for a captain who has seen what came back with an old copy: phones and people that were gone since.
+func (s *Server) lookedOver(w http.ResponseWriter, _ *http.Request, _ store.Device, me store.Person) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.ownerOnly(w, me) {
+		return
+	}
+	if err := s.save("forget about the copy", func(tx *store.Tx) error { return tx.Unset(store.RestoredKey) }); err != nil {
+		s.oops(w, err)
+		return
+	}
+	s.refreshSoon()
+	reply(w, map[string]bool{"ok": true})
 }

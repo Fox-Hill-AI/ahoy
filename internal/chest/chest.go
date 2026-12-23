@@ -65,6 +65,9 @@ const (
 // Pack or Settle removes the file. spare is how many bytes have to stay free on the disk meanwhile.
 func Pack(ctx context.Context, db *store.DB, dir, version, password string, spare int64) (name string, err error) {
 	clean(dir)
+	if err := db.Shrink(ctx); err != nil {
+		return "", err
+	}
 	if free, ok := db.Disk(); ok && free-spare < 2*db.Size() { // what the database holds, plain and then locked
 		return "", ErrFull
 	}
@@ -165,9 +168,13 @@ func clean(dir string) {
 	}
 }
 
+// most is how many files a copy may hold. A box has a handful of certificates.
+const most = 100
+
 // Unpack opens a copy and puts everything in it next to what the box in dir has now. Nothing changes for the box until
-// Settle. room is how many bytes may be used.
-func Unpack(ctx context.Context, copied io.Reader, password, dir string, room int64) error {
+// Settle. room is how many bytes may be used. When all is well with the copy, last gets the folder where it is now, and
+// may still say no.
+func Unpack(ctx context.Context, copied io.Reader, password, dir string, room int64, last func(from string) error) error {
 	key, err := age.NewScryptIdentity(strings.TrimSpace(password)) // the keyboards of phones like to add a space
 	if err != nil {
 		return ErrPassword // an empty one
@@ -203,12 +210,15 @@ func Unpack(ctx context.Context, copied io.Reader, password, dir string, room in
 		return err
 	}
 	defer os.RemoveAll(to) //nolint:errcheck // gone already when all went well
-	for {
+	for n := 0; ; n++ {
 		h, err := t.Next()
 		if errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
 			return errors.Join(ErrBroken, err)
+		}
+		if n == most {
+			return fmt.Errorf("%w: it holds too many files", ErrBroken)
 		}
 		if h.Typeflag != tar.TypeReg || !known(h.Name) {
 			return fmt.Errorf("%w: it holds %q", ErrBroken, h.Name)
@@ -227,7 +237,13 @@ func Unpack(ctx context.Context, copied io.Reader, password, dir string, room in
 	if _, err := io.Copy(io.Discard, io.LimitReader(src, 1<<20)); err != nil {
 		return errors.Join(ErrBroken, err)
 	}
-	if err := look(filepath.Join(to, data)); err != nil {
+	if err := look(filepath.Join(to, data), l.Made); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := last(to); err != nil {
 		return err
 	}
 	if err := errors.Join(flush(filepath.Join(to, "outside", "certs")), flush(filepath.Join(to, "outside")), flush(to)); err != nil {
@@ -279,8 +295,9 @@ func (r *reader) Read(b []byte) (int, error) {
 	return n, err
 }
 
-// look makes sure that the family's data can be read, and brings them up to date.
-func look(name string) error {
+// look makes sure that the family's data can be read, and brings them up to date. It leaves a note for the captains: what
+// they have changed since the copy was made is gone.
+func look(name string, made time.Time) error {
 	if _, err := os.Stat(name); err != nil {
 		return errors.Join(ErrBroken, err)
 	}
@@ -291,7 +308,12 @@ func look(name string) error {
 		return errors.Join(ErrBroken, err)
 	}
 	family := false
-	err = errors.Join(db.Check(), db.Do(func(tx *store.Tx) (err error) { _, family, err = tx.Setting(store.OwnerKey); return err }), db.Close())
+	err = errors.Join(db.Check(), db.Do(func(tx *store.Tx) (err error) {
+		if _, family, err = tx.Setting(store.OwnerKey); err != nil {
+			return err
+		}
+		return tx.Set(store.RestoredKey, []byte(made.UTC().Format(time.RFC3339)))
+	}), db.Close())
 	if err == nil && !family {
 		err = errors.New("no family lives in it")
 	}

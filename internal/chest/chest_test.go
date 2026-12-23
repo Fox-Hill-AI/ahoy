@@ -6,12 +6,14 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"filippo.io/age"
 
@@ -67,13 +69,15 @@ func all(t *testing.T, dir string) map[string]string {
 	return x
 }
 
-func family(t *testing.T, dir string) string {
+func family(t *testing.T, dir string) string { t.Helper(); return setting(t, dir, store.OwnerKey) }
+
+func setting(t *testing.T, dir, key string) string {
 	t.Helper()
 	db, err := store.Open(filepath.Join(dir, data))
 	must(t, err)
 	defer db.Close()
 	who := ""
-	must(t, db.Do(func(tx *store.Tx) error { b, _, err := tx.Setting(store.OwnerKey); who = string(b); return err }))
+	must(t, db.Do(func(tx *store.Tx) error { b, _, err := tx.Setting(key); who = string(b); return err }))
 	return who
 }
 
@@ -89,8 +93,10 @@ func pack(t *testing.T, dir string, db *store.DB) []byte {
 	return b
 }
 
+func yes(string) error { return nil }
+
 func unpack(t *testing.T, dir string, b []byte, word string) error {
-	return Unpack(t.Context(), bytes.NewReader(b), word, dir, 1<<30)
+	return Unpack(t.Context(), bytes.NewReader(b), word, dir, 1<<30, yes)
 }
 
 func TestANewBoxTakesOver(t *testing.T) {
@@ -124,6 +130,9 @@ func TestANewBoxTakesOver(t *testing.T) {
 	must(t, err)
 	if !done || family(t, dir) != "rivers" {
 		t.Errorf("settled %t, and the family is %q", done, family(t, dir))
+	}
+	if at, err := time.Parse(time.RFC3339, setting(t, dir, store.RestoredKey)); err != nil || time.Since(at) > time.Minute {
+		t.Errorf("the captains see a copy from %v, %v", at, err)
 	}
 	if got := all(t, dir); len(got) != len(things) {
 		t.Errorf("the new box has %v", got)
@@ -175,6 +184,10 @@ func TestABrokenCopyChangesNothing(t *testing.T) {
 	flipped := slices.Clone(b)
 	flipped[len(flipped)-100] ^= 1
 	_, nobody := home(t, "")
+	many := make([]tar.Header, most+1)
+	for i := range many {
+		many[i].Name = fmt.Sprintf("outside/certs/%d.crt", i)
+	}
 	cases := map[string]struct {
 		copied []byte
 		want   error
@@ -192,6 +205,7 @@ func TestABrokenCopyChangesNothing(t *testing.T) {
 		"another way out":  {locked(t, `{"format":1}`, []tar.Header{{Name: "outside/certs/.."}}), ErrBroken},
 		"from the root":    {locked(t, `{"format":1}`, []tar.Header{{Name: "/etc/passwd"}}), ErrBroken},
 		"a link":           {locked(t, `{"format":1}`, []tar.Header{{Name: "box.json", Typeflag: tar.TypeSymlink, Linkname: "/etc/passwd"}}), ErrBroken},
+		"no end of files":  {locked(t, `{"format":1}`, many), ErrBroken},
 		"something else":   {locked(t, `{"format":1}`, []tar.Header{{Name: "start.sh"}}), ErrBroken},
 	}
 	for name, c := range cases {
@@ -204,8 +218,28 @@ func TestABrokenCopyChangesNothing(t *testing.T) {
 		}
 	}
 	dir, _ := home(t, "")
-	if err := Unpack(t.Context(), bytes.NewReader(b), password, dir, 100_000); !errors.Is(err, ErrFull) {
+	if err := Unpack(t.Context(), bytes.NewReader(b), password, dir, 100_000, yes); !errors.Is(err, ErrFull) {
 		t.Errorf("no room: %v", err)
+	}
+}
+
+// The box has the last word, when it has seen what is in the copy.
+func TestTheBoxSaysNo(t *testing.T) {
+	old, db := home(t, "rivers")
+	put(t, old, map[string]string{"box.json": "from the old box"})
+	b := pack(t, old, db)
+	dir, _ := home(t, "")
+	no := errors.New("no")
+	if err := Unpack(t.Context(), bytes.NewReader(b), password, dir, 1<<30, func(from string) error {
+		if x, err := os.ReadFile(filepath.Join(from, "box.json")); string(x) != "from the old box" {
+			t.Errorf("the box sees %q, %v", x, err)
+		}
+		return no
+	}); !errors.Is(err, no) {
+		t.Errorf("got %v", err)
+	}
+	if done, err := Settle(dir); done || err != nil {
+		t.Errorf("goes on with it: %t, %v", done, err)
 	}
 }
 

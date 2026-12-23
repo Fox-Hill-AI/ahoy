@@ -35,9 +35,9 @@ const here = () => s.phones.filter(p => p.state !== 'gone');
 function phone() {
   const on = here(), is = x => on.some(p => p.state === x);
   if (is('up') || is('used')) {
-    return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'Somebody picked up, and the box heard it. Your old phone is ready for its new life.'),
+    return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'Somebody picked up, and the box heard it.'),
       h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'),
-      why('An old phone only knows two wires. The white adapter turns what comes down those wires into data, many thousand numbers a second, and back into sound. To the phone, your box is now the phone company.'))];
+      why('A home phone only knows two wires. The white adapter turns what comes down those wires into data, many thousand numbers a second, and back into sound. To the phone, your box is now the phone company.'))];
   }
   if (is('ringing')) {
     return ['ringing', () => page(1, 'Your phone is ringing', bell('on'), who('A job for your kid'), h('p.sub', 'Pick it up and listen. It has something to say.'),
@@ -58,7 +58,7 @@ function phone() {
   if (s.adapters?.length) return ['adapter' + s.adapters + s.install + s.left, adapter];
   return ['none', () => page(1, 'No phone yet', h('p.sub', 'The box can’t see an adapter on your network. Check these three:'),
     h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
-    press('wide', 'Look again', () => post('look')), skip())];
+    press('wide', 'Look again', () => post('look')), skip(), copy())];
 }
 
 const skip = () => h('button.link', { onclick: () => go('address') }, 'No phone at hand? Go on without one');
@@ -66,7 +66,7 @@ const copy = () => h('button.link', { onclick: () => go('copy') }, 'I have a cop
 
 function restore() {
   const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true }), file = h('input', { type: 'file', required: true }), say = h('p.wrong', { role: 'alert' });
-  return page(0, 'Go on where the old box stopped', h('p.sub', 'This box gets your family, your phones and your address from the copy. Nobody has to set up anything again.'),
+  return page(0, 'Go on where the old box stopped', h('p.sub', 'This box gets your family, your phones and your address from the copy, as they were on the day you saved it. The phones of your family and friends go on working.'),
     h('form.card', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => {
       say.textContent = '';
       const body = new FormData();
@@ -76,7 +76,7 @@ function restore() {
       if (!say.textContent) go('');
     }); } },
       field('The copy', file, 'Its name starts with ahoy-copy'), field('Its password', word, 'The one you chose when you saved it'), say, h('button.btn.wide', { type: 'submit' }, 'Use this copy')),
-    h('p.fine', 'Unplug the old box first, if it still runs. Two boxes with one address get in each other’s way.'),
+    h('p.fine', 'Unplug the old box first, if it still runs. Two boxes with one address get in each other’s way. When the copy is old, Tailscale may ask you to sign in once more.'),
     h('button.link', { onclick: () => go('') }, icon('arrow-left'), 'Back'));
 }
 
@@ -92,8 +92,9 @@ function adapter() {
   return page(1, 'We found the adapter', h('p.sub', 'It wants to know that it belongs to you. Look at the label underneath.'),
     h('form.card', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => { say.textContent = await post('install', { adapter: one, password: input.value }); }); } },
       h('p', 'The MAC number on the label should end in'), h('p.name', one), field('Password on the label', input, 'Not the serial number. It’s often next to the word Password.'), say, h('button.btn.wide', { type: 'submit' }, 'Set it up')),
+    h('p.fine', 'Did this adapter work with another Ahoy box before? Then bring back the copy of that box first.'),
     s.install && h('details.why', h('summary', icon('question'), 'The password is right, and it still says no'), h('p', 'Then somebody has set it up before, or tried it on a computer, and it has another password now. Give it back the one on the label: pull its network cable, leave it in the wall, and press a paper clip into the small reset hole for 7 seconds. Then plug the cable back in and wait five minutes.')),
-    skip());
+    skip(), copy());
 }
 
 /* ---------- 2. the address ---------- */
@@ -102,18 +103,18 @@ function address() {
   switch (s.step) {
     case 'sign-in': return ['sign-in' + s.url, () => page(2, 'Sign in at Tailscale', who('A job for the grown-up'), h('p.sub', 'It opens on a new page. Choose how you sign in, say yes to the box called ahoy, and come back here.'),
       s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'),
-      h('p.fine', 'Whoever signs in owns the address, so use a grown-up’s account. This page goes on by itself when you’re done.'))];
-    case 'approve': return ['approve', () => page(2, 'Let the box in', h('p.sub', 'Your Tailscale account asks before a new computer joins. Find the one called ahoy and approve it.'), out(s.url, 'Open Tailscale'))];
+      h('p.fine', 'Whoever signs in owns the address, so use a grown-up’s account. This page goes on by itself when you’re done.'), copy())];
+    case 'approve': return ['approve', () => page(2, 'Let the box in', h('p.sub', 'Your Tailscale account asks before a new computer joins. Find the one called ahoy and approve it.'), out(s.url, 'Open Tailscale'), copy())];
     case 'turn-on': return ['turn-on' + s.url, () => page(2, 'One more yes', who('A job for the grown-up'), h('p.sub', 'Tailscale calls this Funnel, and asks whether people outside your home may reach the box. They have to, or your friends’ phones can’t.'),
       s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'),
-      why('Your home has a front door that only opens from the inside. That’s good: nobody on the internet can walk up to your computers. Funnel is a mail slot in that door, for this one box. Whoever uses it only gets as far as Ahoy, and Ahoy only lets in phones you have added.'))];
+      why('Your home has a front door that only opens from the inside. That’s good: nobody on the internet can walk up to your computers. Funnel is a mail slot in that door, for this one box. Whoever uses it only gets as far as Ahoy, and Ahoy only lets in phones you have added.'), copy())];
     case 'naming': return ['naming' + s.name + (s.since > 900), () => page(2, 'Your address is on its way', h('section.card', h('p.name', s.name)), wait('Ten minutes at most, usually'),
       h('p.sub', 'You can leave this page and come back. Good moment for a snack.'),
       s.since > 900 && h('p.fine', 'This is taking longer than usual. The box keeps trying. What it says: ' + (s.why || 'nothing')),
-      why('Computers find each other by numbers. A kind of phone book for the whole internet, called DNS, turns names into numbers, and right now your box’s name is being written into it. The box also gets a certificate, which proves to every phone that it really is the one with this name.'))];
+      why('Computers find each other by numbers. A kind of phone book for the whole internet, called DNS, turns names into numbers, and right now your box’s name is being written into it. The box also gets a certificate, which proves to every phone that it really is the one with this name.'), copy())];
     case 'ready': return ['ready' + s.link, ready];
   }
-  return ['starting', () => page(2, 'One moment', wait('The box is talking to Tailscale'), s.since > 40 && h('p.sub', 'This is taking a while. Is your internet working?'))];
+  return ['starting', () => page(2, 'One moment', wait('The box is talking to Tailscale'), s.since > 40 && h('p.sub', 'This is taking a while. Is your internet working?'), copy())];
 }
 
 function choose() {
@@ -133,7 +134,7 @@ function ready() {
   return page(3, 'Ready for its captain', who('A job for the grown-up'), h('p.sub', 'Open Ahoy on your own cell phone. You become the captain: the one who decides who can call, and when.'),
     s.link ? [h('a.btn.wide', { href: s.link }, 'Open it on this phone'), h('section.card', h('h3', 'On another phone?'), h('p', 'Point its camera here.'), qr(s.link, 'Code that opens Ahoy'))] : wait('Getting the link ready'),
     h('section.card', h('h3', 'What comes after that'), h('ol.todo', h('li', h('span', h('b', 'Add your kid'), 'And set the hours for friends.')), h('li', h('span', h('b', 'Say whose phone this is'), 'The home phone is waiting there already.')), h('li', h('span', h('b', 'Invite the first friend'), 'Their parent gets a link and has to say yes too.')))),
-    h('p.fine', 'Your address from now on: ' + s.name + '. It works everywhere, not only at home.'));
+    h('p.fine', 'Your address from now on: ' + s.name + '. It works everywhere, not only at home.'), copy());
 }
 
 /* ---------- a box that is set up ---------- */
@@ -141,13 +142,15 @@ function ready() {
 const PHONE = { gone: ['off', 'Unplugged', 'Check the adapter’s power and cable.'], quiet: ['', 'Ready'], used: ['', 'Ready'], up: ['', 'In use'], ringing: ['', 'Ringing'] };
 const row = (cls, title, small) => h('div.state', h('i', { class: cls }), h('span', h('b', title), small && h('small', small)));
 const phones = () => s.phones.map(p => { const [cls, say, more] = PHONE[p.state] || PHONE.quiet; return row(p.ours || cls ? cls : 'new', 'Home phone: ' + (p.ours || cls ? say : 'new'), more || (p.ours ? 'Adapter ' + p.name : s.where === 'there' ? 'Pick it up. It reads out six numbers for the Helm.' : 'Open the Helm in Ahoy and say whose it is.')); });
-const moved = () => s.moved && s.waited > 180 && h('section.card', h('h3', 'Wake up the adapter'), h('p', 'Your router has given this box a new number, and the white adapter is still looking in the old place. Unplug it for ten seconds, then plug it back in.'));
+const asleep = () => s.wake || s.moved && s.waited > 180;
+const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'Your router has given this box a new number, and the white adapter is still looking in the old place. Unplug it for ten seconds, then plug it back in.'));
 const when = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 function ship() {
   const says = { ready: s.down ? ['off', 'Can’t be reached from outside', 'Until that’s back, only home phones that are plugged in here can call each other. The box keeps trying. Often it’s the internet at home, sometimes Tailscale.'] : ['', 'Reachable from everywhere', s.name], naming: ['new', 'On its way', s.name], 'sign-in': ['off', 'Needs you to sign in', 'Until then no phone outside your home can reach it.'], 'turn-on': ['off', 'Needs a yes at Tailscale', s.name], approve: ['off', 'Needs a yes at Tailscale', s.name] }[s.step] || ['new', 'Starting', s.name];
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
-  return page(0, s.down || says[0] === 'off' ? 'Something needs a look' : 'All is well',
+  return page(0, s.down || s.taken || s.wake || says[0] === 'off' ? 'Something needs a look' : 'All is well',
+    s.taken && h('section.card', h('h3', 'Somebody has lost all their phones'), h('p', 'That’s what they said on another screen here at home, and now they have to sign in at Tailscale to show that they’re a captain. If you don’t know who it is, don’t sign in there for the next fifteen minutes.')),
     h('section.card', row(...says), phones(), !s.phones.length && row('new', 'No home phone', 'Plug an adapter into your router and press Add a phone.')),
     moved(),
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
@@ -155,7 +158,7 @@ function ship() {
     h('a.btn.wide', { href: 'https://' + s.name }, 'Open Ahoy'),
     h('section.card', h('h3', 'A copy of everything'), h('p', 'If this box ever breaks, a new one can go on with your copy: same phones, same friends, same address. To save one, open the Helm in Ahoy, then Settings.'), row(s.copied ? '' : 'new', s.copied ? `Last saved on ${when(s.copied)}` : 'Not saved yet')),
     h('div.also', press('wide.q', 'Add a phone', () => post('welcome'), () => go('more')),
-      s.ends && !soon && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. This page reminds you. To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
+      s.ends && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. ${soon ? '' : 'This page reminds you. '}To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
       s.step === 'ready' && press('wide.q', 'I’ve lost all my phones', () => post('lost'))));
 }
 
@@ -169,17 +172,22 @@ const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box conne
 
 const lost = () => s.lost === 'done'
   ? page(0, 'Welcome back', h('p.sub', 'Open this on your new phone within an hour. It works once, and makes that phone yours.'), h('a.btn.wide', { href: s.link }, 'Open it on this phone'), h('section.card', h('p', 'Or point the other phone’s camera here.'), qr(s.link, 'Code that signs you in')), h('p.fine', 'Lost phones can still get in until you take them out: in the Helm, open your own page and remove them there.'))
-  : page(0, 'Show that it’s you', h('p.sub', 'Sign in at Tailscale with the account this box belongs to. Then a link for your new phone comes up here.'), s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'), h('p.fine', 'That way nobody else at home can become the captain.'));
+  : page(0, 'Show that it’s you', h('p.sub', 'Sign in at Tailscale with the account this box belongs to. Then a link for your new phone comes up here. If you had four digits on the Helm, they go.'), s.url ? out(s.url, 'Open Tailscale') : wait('Getting the page ready'), h('p.fine', 'That way nobody else at home can become the captain. The phones that are still signed in as a captain hear about this.'));
 
 /* ---------- drawing ---------- */
 
+const wrecked = () => page(0, 'The box can’t read its card', h('p.sub', 'Unplug the box, wait ten seconds, plug it in again, and give it two minutes.'),
+  h('section.card', h('h3', 'Is this page still here after that?'), h('p', 'Then the memory card is probably worn out. Put a fresh one into the box, the way you did at the start, and use the copy you saved.')),
+  h('p.fine', 'No copy? Then the box starts from the beginning, and your family sets it up again.'));
+
 function view() {
-  const all = JSON.stringify([s.phones, s.moved && s.waited > 180, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied]);
+  if (s.wrecked) return ['wrecked', wrecked];
+  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied]);
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];
+  if (went === 'copy') return ['copy', restore];
   if (s.where === 'there') return ['there' + s.server + all, other];
   if (s.where === 'here') return address();
-  if (went === 'copy') return ['copy', restore];
   return went === 'address' ? ['choose', choose] : phone();
 }
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"os"
 	"path/filepath"
@@ -176,6 +177,28 @@ func TestDeletingMakesRoom(t *testing.T) {
 	db = open(t, db.path)
 	if db.unused.Load() < int64(len(big)) {
 		t.Error("forgot about the room at the next start")
+	}
+}
+
+// What was deleted leaves the disk too, also in a file from before Shrink.
+func TestShrink(t *testing.T) {
+	big := []byte(strings.Repeat("sound", 1_000_000))
+	size := func(path string) int64 { i, err := os.Stat(path); must(t, err); return i.Size() }
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	must(t, err)
+	_, err = old.Exec(migrations[0] + ";PRAGMA user_version = 1")
+	must(t, errors.Join(err, old.Close()))
+	for name, path := range map[string]string{"a new file": filepath.Join(t.TempDir(), "ahoy.db"), "an old file": path} {
+		db := open(t, path)
+		must(t, db.Do(func(tx *Tx) error { return tx.Set("big", big) }))
+		must(t, db.Do(func(tx *Tx) error { return tx.Set("big", []byte("small")) }))
+		must(t, db.Shrink(t.Context()))
+		if n := size(path); n > 1<<20 || db.unused.Load() > 1<<16 {
+			t.Errorf("%s has %d bytes, %d of them unused", name, n, db.unused.Load())
+		}
+		must(t, db.Check())
+		must(t, db.Shrink(t.Context()))
 	}
 }
 

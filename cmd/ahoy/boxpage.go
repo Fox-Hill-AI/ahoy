@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,6 +22,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/web"
 )
 
 // What the page that sets up the box shows and does. Everybody on the home network can open it, kids too, so it never
@@ -25,23 +30,44 @@ import (
 
 // lost is a captain who has no phone left. They show who they are by signing in at Tailscale again, with the account
 // the box belongs to. A kid can't do that.
+//
+// A kid could try to get a parent to do it for them, who thinks that the box itself needs it. So all captains hear at
+// once that somebody has begun, nobody else sees the page at Tailscale meanwhile, and it can't begin while somebody
+// signs in for the box.
 type lost struct {
 	ticket string // which browser this is about
 	before int    // Way.Renewed when it began
 	until  time.Time
+	busy   bool // the link is being made
 	link   string
 }
+
+// open is true until they have shown who they are, or have run out of time.
+func (l *lost) open() bool { return l.ticket != "" && l.link == "" && time.Now().Before(l.until) }
+
+// asked is the last time somebody wanted to sign in for the box, before its sign-in runs out.
+type asked struct {
+	at     time.Time
+	before int // Way.Renewed
+}
+
+const lostFor, askedFor = 15 * time.Minute, time.Hour
 
 const lostCookie = "ahoy-lost"
 
 func (b *box) State(r *http.Request) gangway.State {
 	way := b.way.Now()
-	_, home := b.owner()
+	_, home, err := b.owner()
 	var copied *time.Time
 	if home {
-		if err := b.db.Do(func(tx *store.Tx) (err error) { copied, err = server.Copied(tx); return err }); err != nil {
-			b.log.Error("can't tell when somebody saved a copy", "error", err)
-		}
+		err = b.db.Do(func(tx *store.Tx) (err error) { copied, err = server.Copied(tx); return err })
+	}
+	if err != nil {
+		return gangway.State{Version: version, Phones: []gangway.Phone{}, Wrecked: true}
+	}
+	theirs := b.isLost(r)
+	if theirs {
+		b.letBackIn()
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -61,13 +87,14 @@ func (b *box) State(r *http.Request) gangway.State {
 	if !b.without.IsZero() {
 		s.Waited = int(time.Since(b.without).Seconds())
 		s.Moved = b.cable == "" && b.kept.Home != "" && b.kept.Home != b.us.Addr().String()
+		s.Wake = time.Since(time.Unix(b.kept.Wake, 0)) < 7*24*time.Hour // after that they do without that phone
 	}
 	for _, f := range b.found {
 		if !f.Ours || s.Waited > 0 {
 			s.Adapters = append(s.Adapters, labelOf(f.MAC))
 		}
 	}
-	if way.Step == outside.Ready && !home {
+	if way.Step == outside.Ready && !home && !b.ending {
 		if b.token == "" {
 			t, err := server.SetupToken(b.db)
 			if err != nil {
@@ -79,52 +106,59 @@ func (b *box) State(r *http.Request) gangway.State {
 			s.Link = "https://" + way.Name + "/#setup=" + b.token
 		}
 	}
-	if c, err := r.Cookie(lostCookie); err == nil && b.lost.ticket != "" && time.Now().Before(b.lost.until) && subtle.ConstantTimeCompare([]byte(c.Value), []byte(b.lost.ticket)) == 1 {
+	switch {
+	case theirs && b.lost.link != "":
+		s.Lost, s.Link = "done", b.lost.link
+	case theirs:
 		s.Lost = "sign-in"
-		if b.lost.link == "" && b.way.Renewed() > b.lost.before {
-			b.lost.link = b.captainAgain()
-		}
-		if b.lost.link != "" {
-			s.Lost, s.Link = "done", b.lost.link
-		}
-	} else if home {
-		s.URL = "" // a page to sign in is only for who asked for it, unless the box itself needs it
-		if way.Step == outside.SignIn || way.Step == outside.TurnOn || way.Step == outside.Approve || !way.Ends.IsZero() && time.Until(way.Ends) < soonEnds {
-			s.URL = way.URL
+	case home:
+		// A page to sign in is only for who asked for it, unless the box itself needs it.
+		s.Taken = b.lost.open()
+		needs := way.Step == outside.SignIn || way.Step == outside.TurnOn || way.Step == outside.Approve || b.asking() && ending(way.Ends)
+		if s.Taken || !needs {
+			s.URL = ""
 		}
 	}
 	return s
 }
 
-const soonEnds = 45 * 24 * time.Hour
+// ending is true when it's time to sign in again at Tailscale.
+func ending(at time.Time) bool { return !at.IsZero() && time.Until(at) < 45*24*time.Hour }
 
-// captainAgain makes a link that signs in the first captain of the home that owns the box. Hold b.mu.
-func (b *box) captainAgain() string {
-	link := ""
-	err := b.db.Do(func(tx *store.Tx) error {
-		id, _, err := tx.Setting(store.OwnerKey)
-		if err != nil {
-			return err
-		}
-		people, err := tx.People(string(id))
-		if err != nil {
-			return err
-		}
-		for _, p := range people {
-			if p.Captain {
-				token := store.NewSecret()
-				link = "https://" + b.kept.Name + "/#join=" + token
-				return tx.AddInvite(store.Invite{ID: store.NewID(), HomeID: p.HomeID, PersonID: p.ID, Kind: "device", Name: p.Name, Grown: true, Expires: time.Now().Add(time.Hour)}, token)
-			}
-		}
-		return errors.New("this home has no captain")
-	})
-	if err != nil {
-		b.log.Error("can't make a link for a captain", "error", err)
-		return ""
+// asking is true while somebody signs in for the box. Hold b.mu.
+func (b *box) asking() bool {
+	return time.Since(b.asked.at) < askedFor && b.way.Renewed() == b.asked.before
+}
+
+// isLost says whether this is the browser of a captain without a phone.
+func (b *box) isLost(r *http.Request) bool {
+	c, err := r.Cookie(lostCookie)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return err == nil && b.lost.ticket != "" && time.Now().Before(b.lost.until) && subtle.ConstantTimeCompare([]byte(c.Value), []byte(b.lost.ticket)) == 1
+}
+
+// letBackIn makes the link for a captain without a phone, once they have shown who they are.
+func (b *box) letBackIn() {
+	b.mu.Lock()
+	was, at := b.lost, b.now
+	due := was.open() && !was.busy && b.way.Renewed() > was.before && at != nil
+	if due {
+		b.lost.busy = true
 	}
+	b.mu.Unlock()
+	if !due {
+		return
+	}
+	token, err := at.s.OwnerLink() // it may ask us something, so not while we hold b.mu
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err != nil || b.lost.ticket != was.ticket {
+		b.lost.busy = false
+		return
+	}
+	b.lost.link = "https://" + b.kept.Name + "/#join=" + token
 	b.log.Warn("a captain has shown who they are with the box's Tailscale account, and got a new sign-in link")
-	return link
 }
 
 // labelOf is how a person finds an adapter: the end of the number on its label.
@@ -186,7 +220,7 @@ func (b *box) Install(adapter, password string) error {
 	defer b.mu.Unlock()
 	i := slices.IndexFunc(b.found, func(f ata.Found) bool { return labelOf(f.MAC) == adapter })
 	switch {
-	case b.busy:
+	case b.busy || b.all == nil:
 		return gangway.Sorry("One moment, the last try is still going.")
 	case i < 0 || b.settings == nil:
 		return gangway.Sorry("That adapter isn’t there any more. Look again.")
@@ -195,8 +229,8 @@ func (b *box) Install(adapter, password string) error {
 	}
 	f, s := b.found[i], b.settings
 	b.busy, b.install, b.left = true, "busy", 0
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	b.all.Go(func() {
+		ctx, cancel := context.WithTimeout(b.life, 4*time.Minute)
 		defer cancel()
 		err := s.Install(ctx, f, password)
 		b.mu.Lock()
@@ -218,21 +252,47 @@ func (b *box) Install(adapter, password string) error {
 		if err != nil {
 			b.log.Warn("could not set up the adapter", "mac", f.MAC, "error", err)
 		}
-	}()
+	})
+	return nil
+}
+
+var (
+	errCard   = gangway.Sorry("The box can’t read its card right now. Unplug it, plug it in again, and try once more in two minutes.")
+	errFamily = gangway.Sorry("This box already has a family of its own.")
+)
+
+// free is nil when nobody at all relies on this box. Then it can become something else.
+func (b *box) free() error {
+	if _, ok, err := b.owner(); err != nil {
+		return errCard
+	} else if ok {
+		return errFamily
+	}
+	k := b.memory()
+	if k.Where != there {
+		return nil
+	}
+	if held, err := bridge.Held(b.dir, k.Server); err != nil {
+		return errCard
+	} else if held {
+		return gangway.Sorry("The home phone here belongs to somebody on the other Ahoy. A captain has to remove it there first, in the Helm, while it’s plugged in here. If that Ahoy is gone for good, start this box with a fresh card.")
+	}
 	return nil
 }
 
 func (b *box) Address() error {
-	if _, ok := b.owner(); ok {
+	if err := b.free(); errors.Is(err, errFamily) {
 		return nil // it has one
+	} else if err != nil {
+		return err
 	}
 	return b.keep(func(k *kept) { k.Where, k.Server = here, "" })
 }
 
 // There makes this box only the place where the telephones plug in: the family is on another Ahoy already.
 func (b *box) There(ctx context.Context, at string) error {
-	if _, ok := b.owner(); ok {
-		return gangway.Sorry("This box already has a family of its own.")
+	if err := b.free(); err != nil {
+		return err
 	}
 	if at = strings.TrimSpace(at); at == "" { // back to the choice
 		return b.keep(func(k *kept) { k.Where, k.Server = "", "" })
@@ -265,8 +325,8 @@ func (b *box) There(ctx context.Context, at string) error {
 	return b.keep(func(k *kept) { k.Where, k.Server = there, at })
 }
 
-// spare is the room on the card that a copy may not use.
-const spare = 100_000_000
+// spare is the room on the card that a copy may not use. The server keeps more than that free, see littleRoom there.
+const spare = 50_000_000
 
 func (b *box) pack(ctx context.Context, password string) (string, error) {
 	return chest.Pack(ctx, b.db, b.dir, version, password, spare)
@@ -274,9 +334,9 @@ func (b *box) pack(ctx context.Context, password string) (string, error) {
 
 // Restore starts this box over with a copy of another one. Only a box without a family takes one, so nobody at home can
 // put an old or a strange family in the place of theirs.
-func (b *box) Restore(ctx context.Context, password string, copied io.Reader) error {
-	if _, ok := b.owner(); ok {
-		return gangway.Sorry("This box already has a family of its own.")
+func (b *box) Restore(ctx context.Context, password string, copied io.Reader) (err error) {
+	if err := b.free(); err != nil {
+		return err
 	}
 	b.mu.Lock()
 	busy := b.filling
@@ -285,12 +345,18 @@ func (b *box) Restore(ctx context.Context, password string, copied io.Reader) er
 	if busy {
 		return gangway.Sorry("One moment, somebody is sending a copy already.")
 	}
-	defer func() { b.mu.Lock(); b.filling = false; b.mu.Unlock() }()
+	defer func() {
+		if err != nil { // or nothing else happens here any more
+			b.mu.Lock()
+			b.filling, b.ending, b.token = false, false, ""
+			b.mu.Unlock()
+		}
+	}()
 	room, ok := b.db.Disk()
 	if !ok {
 		room = 1 << 40
 	}
-	err := chest.Unpack(ctx, copied, password, b.dir, room-spare)
+	err = chest.Unpack(ctx, copied, password, b.dir, room-spare, b.takeOver)
 	switch {
 	case errors.Is(err, chest.ErrPassword):
 		return gangway.Sorry("That isn’t the password of this copy. Capital and small letters matter.")
@@ -308,25 +374,70 @@ func (b *box) Restore(ctx context.Context, password string, copied io.Reader) er
 	return nil
 }
 
+// takeOver has the last word on an unpacked copy. When it says yes, nobody can set up a family here any more: the copy
+// was on its way for a while, and what somebody sets up meanwhile must not disappear.
+func (b *box) takeOver(from string) error {
+	var k kept
+	raw, err := os.ReadFile(filepath.Join(from, "box.json"))
+	if err == nil {
+		err = json.Unmarshal(raw, &k)
+	}
+	if err == nil && (k.Where != here || k.Name == "") {
+		err = errors.New("the box it comes from had no address")
+	}
+	if err == nil {
+		_, err = ata.OpenStore(filepath.Join(from, "adapters.json"))
+	}
+	if err == nil {
+		_, err = bridge.Held(from, "")
+	}
+	if err != nil {
+		return errors.Join(chest.ErrBroken, err)
+	}
+	b.mu.Lock()
+	b.ending = true
+	b.mu.Unlock()
+	if free, err := server.CloseSetup(b.db); err != nil {
+		return err
+	} else if !free {
+		return gangway.Sorry("Somebody has set up a family on this box while the copy was on its way. So it stays as it is.")
+	}
+	return b.free()
+}
+
 func (b *box) Renew() error {
-	if s := b.way.Now(); s.Ends.IsZero() || time.Until(s.Ends) > soonEnds {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.lost.open() {
+		return gangway.Sorry("Not now: on another screen, somebody says they have lost all their phones, and is signing in. Try again in fifteen minutes.")
+	}
+	if !ending(b.way.Now().Ends) {
 		return gangway.Sorry("There is time. This page offers it when it’s needed.")
 	}
+	b.asked = asked{at: time.Now(), before: b.way.Renewed()}
 	b.way.Renew()
 	return nil
 }
 
 func (b *box) Lost(w http.ResponseWriter, _ *http.Request) error {
-	if s := b.way.Now(); s.Step != outside.Ready {
-		return gangway.Sorry("The box has to be on the internet for this. Try again when it is.")
-	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.lost.ticket != "" && b.lost.link == "" && time.Now().Before(b.lost.until) {
-		return gangway.Sorry("Somebody is doing this on another screen right now. Try again in fifteen minutes.")
+	at, not := b.now, ""
+	switch {
+	case b.lost.open():
+		not = "Somebody is doing this on another screen right now. Try again in fifteen minutes."
+	case b.asking():
+		not = "Somebody is signing in at Tailscale for the box right now. Finish that first, or try again in an hour."
+	case at == nil || b.way.Now().Step != outside.Ready:
+		not = "The box has to be on the internet for this. Try again when it is."
 	}
-	b.lost = lost{ticket: store.NewSecret(), before: b.way.Renewed(), until: time.Now().Add(15 * time.Minute)}
-	http.SetCookie(w, &http.Cookie{Name: lostCookie, Value: b.lost.ticket, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: 900})
+	if not != "" {
+		b.mu.Unlock()
+		return gangway.Sorry(not)
+	}
+	b.lost = lost{ticket: store.NewSecret(), before: b.way.Renewed(), until: time.Now().Add(lostFor)}
+	http.SetCookie(w, &http.Cookie{Name: lostCookie, Value: b.lost.ticket, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, MaxAge: int(lostFor.Seconds())})
+	b.mu.Unlock()
+	at.s.AllLost()
 	b.way.Renew()
 	return nil
 }
@@ -335,5 +446,46 @@ func (b *box) Welcome() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.welcome = time.Now().Add(15 * time.Minute)
+	return nil
+}
+
+/* ---------- a box that can't read its card ---------- */
+
+// wrecked is the page of a box that can't do anything any more except say so.
+type wrecked struct{}
+
+func (wrecked) State(*http.Request) gangway.State {
+	return gangway.State{Version: version, Phones: []gangway.Phone{}, Wrecked: true}
+}
+func (wrecked) Ring()                                            {}
+func (wrecked) Look(context.Context) error                       { return errCard }
+func (wrecked) Install(string, string) error                     { return errCard }
+func (wrecked) Address() error                                   { return errCard }
+func (wrecked) There(context.Context, string) error              { return errCard }
+func (wrecked) Renew() error                                     { return errCard }
+func (wrecked) Lost(http.ResponseWriter, *http.Request) error    { return errCard }
+func (wrecked) Welcome() error                                   { return errCard }
+func (wrecked) Restore(context.Context, string, io.Reader) error { return errCard }
+
+// wreck shows it for a while. Without the page, a family would only see that nothing works.
+func (b *box) wreck(ctx context.Context, d time.Duration) error {
+	ln, err := net.Listen("tcp", b.listen)
+	if err != nil {
+		return err
+	}
+	defer ln.Close()
+	ctx, stop := context.WithTimeout(ctx, d)
+	defer stop()
+	if us, err := home(); err == nil {
+		b.mu.Lock()
+		b.us = us
+		b.mu.Unlock()
+		if !b.loopback {
+			go func() { _ = gangway.Announce(ctx, us.Addr(), func() {}) }()
+		}
+	}
+	if err := serveHTTP(ctx, b.log, ln, gangway.HomeOnly(gangway.Handler(wrecked{}, web.App(), b.isUs))); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
 	return nil
 }

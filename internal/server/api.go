@@ -120,6 +120,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	captain("DELETE /api/v1/homes/{id}", s.deleteHome)
 	captain("POST /api/v1/copy", s.makeCopy)
 	captain("GET /api/v1/copy/{ticket}", s.takeCopy)
+	captain("DELETE /api/v1/restored", s.lookedOver)
 	captain("POST /api/v1/lines", s.addLine)
 	captain("PATCH /api/v1/lines/{id}", s.editLine)
 	captain("DELETE /api/v1/lines/{id}", s.deleteLine)

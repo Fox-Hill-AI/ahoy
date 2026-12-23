@@ -57,7 +57,8 @@ func Open(path string) (*DB, error) {
 		_ = f.Close()
 	}
 	// Synchronous FULL: what a parent has just decided must still be there when somebody pulls the plug a second later.
-	q := url.Values{"_pragma": {"foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
+	// Auto_vacuum INCREMENTAL lets Shrink work, and comes first, because it only counts for a file without anything in it.
+	q := url.Values{"_pragma": {"auto_vacuum(2)", "foreign_keys(1)", "journal_mode(WAL)", "busy_timeout(5000)", "synchronous(FULL)", "secure_delete(1)"}, "_txlock": {"immediate"}}
 	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
 	if err != nil {
 		return nil, err
@@ -69,7 +70,45 @@ func Open(path string) (*DB, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("open %s: %w", path, err)
 	}
-	return d, d.Do(func(*Tx) error { return nil }) // looks at the size
+	if err := d.measure(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("open %s: %w", path, err)
+	}
+	d.modern()
+	return d, nil
+}
+
+func (d *DB) measure() error { return d.Do(func(*Tx) error { return nil }) }
+
+// modern lets Shrink work for a file from before there was one, if there is room to write it anew once.
+func (d *DB) modern() {
+	mode := 0
+	if err := d.sql.QueryRow("PRAGMA auto_vacuum").Scan(&mode); err != nil || mode == 2 {
+		return
+	}
+	if free, ok := d.Disk(); ok && free > 3*d.Size() {
+		_, _ = d.sql.Exec("VACUUM") // when it fails the file is as it was, only bigger than needed
+	}
+}
+
+// Shrink gives the room that deleted things leave in the file back to the disk. It works in small steps, so that
+// nobody has to wait for it.
+func (d *DB) Shrink(ctx context.Context) error {
+	for left := d.unused.Load(); left > 0; {
+		if _, err := d.sql.ExecContext(ctx, "PRAGMA incremental_vacuum(500)"); err != nil {
+			return err
+		}
+		if err := d.measure(); err != nil {
+			return err
+		}
+		if now := d.unused.Load(); now < left {
+			left = now
+			continue
+		}
+		break // this file can't
+	}
+	_, err := d.sql.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)")
+	return err
 }
 
 func (d *DB) migrate() error {
@@ -102,7 +141,7 @@ func (d *DB) Disk() (free int64, ok bool) {
 	return room(filepath.Dir(d.path))
 }
 
-// Room is how much more fits into the file. The file never gets smaller: what was deleted leaves room inside it.
+// Room is how much more fits into the file. What was deleted leaves room inside it until Shrink gives that back.
 func (d *DB) Room() (free int64, ok bool) {
 	free, ok = d.Disk()
 	return free + d.unused.Load(), ok

@@ -23,6 +23,10 @@ type World struct {
 // OwnerKey is the setting that holds World.Owner.
 const OwnerKey = "owner"
 
+// RestoredKey is the setting that says, after a copy has been brought back, when that copy was made. It goes once a
+// captain has looked at what may have come back with it.
+const RestoredKey = "restored"
+
 // World reads everything.
 func (t *Tx) World() (*World, error) {
 	w := &World{Homes: map[string]Home{}, People: map[string]Person{}, Crew: map[string][]Contact{}, Lines: map[string]Line{}}

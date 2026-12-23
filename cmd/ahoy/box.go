@@ -63,31 +63,67 @@ func runBox(ctx context.Context, args []string) error {
 
 // lives runs one box after the other, because a box that gets a copy of an older one starts over with it.
 func lives(ctx context.Context, g given) error {
-	for {
+	for ctx.Err() == nil {
 		b := &box{given: g, began: time.Now(), secret: store.NewSecret(), front: &front{}}
-		if err := b.live(ctx); !errors.Is(err, errCopied) {
+		err := b.live(ctx)
+		switch {
+		case errors.Is(err, errWrecked):
+			b.log.Error("trying again in a minute", "error", err)
+			if err := b.wreck(ctx, time.Minute); err != nil {
+				return err
+			}
+		case !errors.Is(err, errCopied):
 			return err
 		}
 	}
+	return nil
 }
 
 // errCopied ends a life when there is a copy to go on with.
 var errCopied = errors.New("starting again with the copy")
 
+// errWrecked means that the box can't read what it remembers. Memory cards wear out.
+var errWrecked = errors.New("the box can't read its card")
+
 func (b *box) live(ctx context.Context) error {
-	if got, err := chest.Settle(b.dir); err != nil {
+	copied, err := chest.Settle(b.dir)
+	if err != nil {
 		return fmt.Errorf("can't put the copy in place: %w", err)
-	} else if got {
-		b.log.Info("this box goes on with what is in the copy")
 	}
+	for _, p := range []string{".box-*", ".adapters-*", "bridge-*"} { // half a file, from when the power went
+		half, _ := filepath.Glob(filepath.Join(b.dir, p))
+		for _, f := range half {
+			_ = os.Remove(f)
+		}
+	}
+	_, missing := os.Stat(filepath.Join(b.dir, "ahoy.db"))
 	db, err := open(b.dir, true)
 	if err != nil {
+		if missing == nil && !errors.Is(err, store.ErrNewer) {
+			err = errors.Join(errWrecked, err)
+		}
 		return err
 	}
 	defer db.Close()
 	b.db = db
 	if b.store, err = ata.OpenStore(filepath.Join(b.dir, "adapters.json")); err != nil {
-		return err
+		return errors.Join(errWrecked, err)
+	}
+	if err := b.recall(); err != nil {
+		return errors.Join(errWrecked, err)
+	}
+	if copied {
+		b.log.Info("this box goes on with what is in the copy")
+		// The adapter still has the passwords of the other box, or of this one before the copy came. And it may be
+		// younger than the copy.
+		if err := b.keep(func(k *kept) {
+			if k.Home != "" {
+				k.Wake = b.began.Unix()
+			}
+		}); err != nil {
+			return err
+		}
+		b.welcome = b.began.Add(time.Hour)
 	}
 	return b.run(ctx)
 }
@@ -123,8 +159,13 @@ type box struct {
 	busy     bool
 	welcome  time.Time // until then, one more adapter may come
 	lost     lost
-	filling  bool                    // somebody is sending us a copy
-	end      context.CancelCauseFunc // of this life
+	asked    asked
+	filling  bool // somebody is sending us a copy
+	ending   bool // the copy is here, and nobody can become the first captain any more
+
+	life context.Context //nolint:containedctx // as long as run runs
+	end  context.CancelCauseFunc
+	all  *sync.WaitGroup // what run waits for, nil when it does already
 }
 
 // given is what a box is told when it starts.
@@ -147,6 +188,7 @@ type kept struct {
 	Server string `json:"server,omitempty"` // there
 	Name   string `json:"name,omitempty"`   // our own address
 	Home   string `json:"home,omitempty"`   // where telephones last found us
+	Wake   int64  `json:"wake,omitempty"`   // when this box took over from another one, until a telephone is here: the adapter has to start again
 }
 
 const (
@@ -201,14 +243,12 @@ func (b *box) memory() kept { b.mu.Lock(); defer b.mu.Unlock(); return b.kept }
 func (b *box) home() netip.Prefix { b.mu.Lock(); defer b.mu.Unlock(); return b.us }
 
 func (b *box) run(ctx context.Context) error {
-	if err := b.recall(); err != nil {
-		return err
-	}
 	var all sync.WaitGroup
 	defer all.Wait()
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	b.end = stop
+	defer func() { b.mu.Lock(); b.all = nil; b.mu.Unlock() }()
+	b.life, b.end, b.all = ctx, stop, &all
 	b.without, b.since = b.began, b.began
 	c := outside.Config{Dir: filepath.Join(b.dir, "outside"), Host: "ahoy", Log: b.log, Changed: b.stepped, Open: b.opened}
 	if b.tune != nil {
@@ -359,7 +399,7 @@ func (b *box) watchPhones() {
 	at := b.us.Addr().String()
 	b.mu.Unlock()
 	if is {
-		if err := b.keep(func(k *kept) { k.Home = at }); err != nil {
+		if err := b.keep(func(k *kept) { k.Home, k.Wake = at, 0 }); err != nil {
 			b.log.Error("can't remember where the telephones are", "error", err)
 		}
 	}
@@ -485,9 +525,10 @@ func (d *door) Accept() (net.Conn, error) {
 func (d *door) Close() error   { d.once.Do(func() { close(d.closed) }); return nil }
 func (d *door) Addr() net.Addr { return &net.TCPAddr{} }
 
-// owner is the home this box belongs to. ok is false while there is none.
-func (b *box) owner() (h store.Home, ok bool) {
-	err := b.db.Do(func(tx *store.Tx) error {
+// owner is the home this box belongs to. ok is false while there is none. When the family's data can't be read, that is
+// an error: there may well be a family.
+func (b *box) owner() (h store.Home, ok bool, err error) {
+	err = b.db.Do(func(tx *store.Tx) error {
 		id, _, err := tx.Setting(store.OwnerKey)
 		if err != nil {
 			return err
@@ -503,7 +544,7 @@ func (b *box) owner() (h store.Home, ok bool) {
 	if err != nil {
 		b.log.Error("can't read the family's data", "error", err)
 	}
-	return h, ok
+	return h, ok && err == nil, err
 }
 
 /* ---------- the telephones ---------- */
@@ -594,7 +635,7 @@ func (b *box) ways(user string) []protocol.ICEServer {
 }
 
 func (b *box) zone() *time.Location {
-	if h, ok := b.owner(); ok {
+	if h, ok, _ := b.owner(); ok {
 		return h.Loc()
 	}
 	return nil
@@ -615,7 +656,7 @@ func (b *box) dialInside(ctx context.Context) (net.Conn, error) {
 
 // greeting is what a new box says into the handset, until a family lives in it.
 func (b *box) greeting() *bridge.Welcome {
-	if _, ok := b.owner(); ok {
+	if _, ok, err := b.owner(); ok || err != nil {
 		return nil
 	}
 	b.mu.Lock()

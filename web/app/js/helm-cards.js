@@ -91,6 +91,14 @@ export function deaf() {
     r.why ? h('p', h('b', r.why)) : h('button.btn.wide', { onclick: e => busy(e.currentTarget, async () => { const t = await turnOnRinging(true); if (t.say) toast(t.say, { bad: !t.ok }); }) }, icon('bell'), 'Turn on notifications here'));
 }
 
+// restored is for after a copy has been brought back: what has changed since then is as it was before.
+export function restored() {
+  const at = state.helm.server.restored;
+  return at && h('section.card.ask', h('h3', `Your Ahoy is back on ${new Date(at).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}`),
+    h('p', 'That’s when the copy was made. What you changed after that day is gone. And if you took out a phone or a person since then, they are in again. Open everybody’s page once, look at their phones and their crew, and take out who doesn’t belong.'),
+    h('button.btn.wide', { onclick: e => busy(e.currentTarget, () => act(api('DELETE', 'restored'))) }, icon('check'), 'I’ve looked at everybody'));
+}
+
 export const warn911 = () => state.helm.lines.some(l => l.emergency)
   ? h('p.note', icon('info'), h('span', 'These phones call 911 over your own phone line. That fails when the power or the internet is out.'))
   : h('p.note', icon('warning-circle'), h('span', 'Ahoy can’t call 911. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.'));
