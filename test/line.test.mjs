@@ -15,7 +15,7 @@ test('the Helm says what is wrong with a line, and when it is ready', o, async (
   await addKid(dad, 'June');
   june = await pair(v, dad, 'June', { only: 'tls' }); // she is far away: only the relay on the website’s own port reaches her
   await dad.goto(v.url + '#helm/home');
-  await press(dad, 'Connect a line');
+  await press(dad, 'Connect a phone line');
   await dad.getByLabel('Name', { exact: true }).last().fill('Home number');
   await dad.getByLabel('Server').fill(pbx.sip);
   await dad.getByLabel('User name').fill('101');
@@ -25,13 +25,13 @@ test('the Helm says what is wrong with a line, and when it is ready', o, async (
   await dad.getByRole('button', { name: /Home number/ }).click();
   await dad.getByLabel('Password').fill('secret101');
   await dad.locator('dialog button[type=submit]').click();
-  await dad.getByRole('button', { name: /Home number.*Ready/ }).waitFor();
+  await dad.getByRole('button', { name: /Home number.*Works/ }).waitFor();
 });
 
 async function add(name, number) {
   await dad.goto(v.url + '#helm');
   await dad.getByRole('button', { name: /June/ }).first().click();
-  await press(dad, 'Add to the crew');
+  await press(dad, 'Add somebody');
   await dad.getByRole('button', { name: /A phone number/ }).click();
   const box = dad.locator('dialog');
   await box.locator('input').nth(0).fill(name);

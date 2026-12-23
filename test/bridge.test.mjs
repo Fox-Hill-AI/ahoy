@@ -14,14 +14,15 @@ test('a captain adds the old telephone with the numbers it reads out', async () 
   kitchen = oldPhone(v);
   kitchen.type('lift');
   const [, a, b] = await kitchen.says(/numbers="(\d+) (\d+)"/);
-  await dad.getByRole('button', { name: /^(Add a phone|Set up a phone)$/ }).first().click();
+  await dad.getByRole('button', { name: /^(Add another phone|Set up a phone)$/ }).first().click();
+  await dad.getByRole('radio', { name: 'Six numbers' }).click();
   await dad.getByLabel('The six numbers on the new phone').fill(a + b);
   await press(dad, 'Next');
-  await dad.getByText('Is this the Ahoy Bridge in front of you?').waitFor();
+  await dad.getByText('Is this the home phone in front of you?').waitFor();
   await press(dad, 'Yes, add it');
   await kitchen.says(/this is Juniper’s telephone/);
   kitchen.type('hang');
-  await dad.getByText('Home phone').waitFor();
+  await dad.getByText('Home phone', { exact: true }).waitFor();
 });
 
 test('the browser calls the old telephone', async () => {

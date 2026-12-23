@@ -407,7 +407,7 @@ on('bell', m => word(m));
 function word(m) {
   if (m.why === 'alert' && calls.current()) { setTimeout(() => word(m), 2000); return; } // never in front of a call
   if (m.why === 'alert') { sound.chime(); sheet('Look here', close => [h('p.say', m.say), h('button.btn.wide', { onclick: close }, 'Got it'), state.phone?.you.captain && h('button.link', { onclick: () => { close(); go('helm'); } }, 'Open the Helm')]); return; }
-  if (m.why) { if (!calls.current()) sound.chime(); if (m.why === 'ask' && location.hash === '#helm' && scrollY < 200) return; toast(m.say, m.why === 'ask' ? { onclick: () => go('helm') } : {}); return; }
+  if (m.why) { if (!calls.current()) sound.chime(); if (m.why === 'ask' && location.hash === '#helm' && scrollY < 200) return; toast(m.say, m.why === 'ask' ? { onclick: () => go('helm') } : { slow: true }); return; }
   sound.supper();
   navigator.vibrate?.([200, 100, 200]);
   const c = sheet('Ahoy!', close => [h('div.bellview', h('span.swing', icon('bell-fill')), h('p.say', m.say)), h('button.btn.wide', { onclick: close }, 'Coming!')]);

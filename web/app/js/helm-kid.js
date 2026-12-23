@@ -25,7 +25,9 @@ export function openFor(p, sib) {
     h('p.fine', 'Then the usual hours count again. You can close it earlier.'),
   ]);
 }
-const closeAgain = p => act(async () => { const c = talking(p), how = c && await goodbye(p, c); return !c || how ? api('POST', `people/${p.id}/open`, { minutes: 0, call: how }) : {}; });
+// usual says whether the crew could call anyway, by the hours of the day.
+const usual = p => p.now.who === 'crew' && p.now.friendMinutes !== 0;
+const closeAgain = p => act(async () => { const c = !usual(p) && talking(p), how = c && await goodbye(p, c); return !c || how ? api('POST', `people/${p.id}/open`, { minutes: 0, call: how || undefined }) : {}; });
 
 export function hush(p) {
   const a = always(p), all = a.length ? `Everybody but ${names(a.slice(0, 2))}${a.length > 2 ? ' …' : ''}` : 'Everybody';
@@ -46,7 +48,7 @@ export function hush(p) {
 
 // nowButton is the one thing a parent most likely wants from this phone right now.
 export function nowButton(p) {
-  if (p.now.open) return h('button.btn', { onclick: () => closeAgain(p) }, icon('moon-stars'), 'Close again');
+  if (p.now.open) return h('button.btn', { onclick: () => closeAgain(p) }, icon(usual(p) ? 'clock' : 'moon-stars'), usual(p) ? 'Usual hours' : 'Close again');
   if (p.now.hushed) return h('button.btn', { onclick: () => act(api('POST', `people/${p.id}/hush`, { minutes: 0 }), `${p.name}’s phone rings again`) }, icon('bell'), 'Let it ring');
   if (closed(p)) return h('button.btn.q', { onclick: () => openFor(p) }, icon('sun'), 'Open for now');
   return h('button.btn.q', { onclick: () => hush(p) }, icon('bell-slash'), 'Hush');

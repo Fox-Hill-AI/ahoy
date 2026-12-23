@@ -115,7 +115,7 @@ export const ask = (title, body, yes, { danger } = {}) => new Promise(done => {
 });
 
 let toasts;
-export function toast(text, { bad, onclick } = {}) {
+export function toast(text, { bad, onclick, slow } = {}) {
   if (!text) return;
   if (!toasts) toasts = h('div.toasts', { role: 'status', 'aria-live': 'polite', popover: 'manual' });
   document.body.append(toasts);
@@ -125,7 +125,7 @@ export function toast(text, { bad, onclick } = {}) {
   const t = h(onclick ? 'button.toast' : 'div.toast', { class: bad ? 'bad' : '', onclick: onclick && (() => { t.remove(); onclick(); }) }, icon(bad ? 'warning-circle-fill' : onclick ? 'hand-waving' : 'check'), h('span', text));
   toasts.append(t);
   try { toasts.hidePopover(); toasts.showPopover(); } catch { /* an old browser shows it in the page */ }
-  const stay = bad || onclick ? 6000 : 3200;
+  const stay = slow ? 9000 : bad || onclick ? 6000 : 3200;
   setTimeout(() => t.classList.add('gone'), stay);
   setTimeout(() => t.remove(), stay + 400);
 }

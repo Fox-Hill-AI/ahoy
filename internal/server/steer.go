@@ -170,7 +170,7 @@ func (s *Server) openNow(w http.ResponseWriter, r *http.Request, _ store.Device,
 	id, until := r.PathValue("id"), time.Time{}
 	s.mine(w, r, me, "open a phone", func(tx *store.Tx, p store.Person) error {
 		p.Rules.OpenUntil = time.Time{}
-		say := "closed %s’s phone again"
+		say := "set %s’s phone back to the usual hours"
 		if in.Minutes > 0 {
 			until = time.Now().Add(time.Duration(in.Minutes) * time.Minute).Truncate(time.Second)
 			p.Rules.OpenUntil, p.Rules.HushUntil, p.Rules.HushFriends = until, time.Time{}, false
@@ -180,7 +180,7 @@ func (s *Server) openNow(w http.ResponseWriter, r *http.Request, _ store.Device,
 	}, func() {
 		s.recheck(id, cmp.Or(in.Call, goodbye))
 		if until.IsZero() {
-			s.news(id, me.Name+" closed your phone again.")
+			s.news(id, me.Name+" set your phone back to the usual hours.")
 			return
 		}
 		now := time.Now().In(s.world().Loc(me))
