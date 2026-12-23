@@ -325,6 +325,9 @@ func (f *fake) listen() {
 		}
 		if strings.HasPrefix(m, "SIP/2.0 ") {
 			r := regexp.MustCompile(`branch=([^;\s]+)`).FindStringSubmatch(head(m, "Via"))
+			if r == nil {
+				continue // the answer to a message that was broken itself
+			}
 			f.mu.Lock()
 			ch := f.wait[r[1]]
 			f.mu.Unlock()

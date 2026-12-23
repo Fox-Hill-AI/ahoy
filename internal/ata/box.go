@@ -127,17 +127,34 @@ func (b *Box) open() error {
 	}
 	b.dialogs = &sipgo.DialogUA{Client: b.client, RewriteContact: true, ContactHDR: sip.ContactHeader{
 		Address: sip.Uri{Scheme: "sip", User: "ahoy", Host: b.ip.String(), Port: at.Port}}}
-	b.server.OnRegister(b.onRegister)
-	b.server.OnInvite(b.onInvite)
-	b.server.OnAck(b.onAck)
-	b.server.OnBye(b.onBye)
-	b.server.OnInfo(b.onInfo)
-	b.server.OnUpdate(b.onUpdate)
-	b.server.OnOptions(func(req *sip.Request, tx sip.ServerTransaction) { b.reply(req, tx, 200, "OK") })
-	b.server.OnNotify(func(req *sip.Request, tx sip.ServerTransaction) { b.reply(req, tx, 200, "OK") })
+	ok := func(req *sip.Request, tx sip.ServerTransaction) { b.reply(req, tx, 200, "OK") }
+	b.server.OnRegister(whole(b.onRegister))
+	b.server.OnInvite(whole(b.onInvite))
+	b.server.OnAck(whole(b.onAck))
+	b.server.OnBye(whole(b.onBye))
+	b.server.OnInfo(whole(b.onInfo))
+	b.server.OnUpdate(whole(b.onUpdate))
+	b.server.OnOptions(whole(ok))
+	b.server.OnNotify(whole(ok))
+	b.server.OnCancel(whole(func(req *sip.Request, tx sip.ServerTransaction) { // the library handles those that fit a call
+		b.reply(req, tx, sip.StatusCallTransactionDoesNotExists, "Call/Transaction Does Not Exist")
+	}))
+	b.server.OnNoRoute(whole(func(req *sip.Request, tx sip.ServerTransaction) {
+		b.reply(req, tx, sip.StatusMethodNotAllowed, "Method Not Allowed", sip.NewHeader("Allow", allow))
+	}))
 	b.wg.Go(func() { b.server.ServeUDP(conn) })
 	b.wg.Go(b.watch)
 	return nil
+}
+
+// whole drops requests without the headers that every request has to have. The library lets them through, and reading a
+// header that isn't there would end the program.
+func whole(f sipgo.RequestHandler) sipgo.RequestHandler {
+	return func(req *sip.Request, tx sip.ServerTransaction) {
+		if req.Via() != nil && req.From() != nil && req.To() != nil && req.CallID() != nil && req.CSeq() != nil {
+			f(req, tx)
+		}
+	}
 }
 
 func (b *Box) close() {
