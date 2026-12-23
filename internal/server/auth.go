@@ -726,9 +726,11 @@ func (s *Server) inviteUse(w http.ResponseWriter, r *http.Request) {
 	case inviteCaptain:
 		s.shout(i.HomeID, cmp.Or(cleanName(in.Name), i.Name)+" can use the Helm now and change everything.")
 	case inviteFriend:
-		for _, a := range s.asksFor(i.PersonID) {
+		for _, a := range slices.Backward(s.asksFor(i.PersonID)) { // the newest is this one
 			if a.Kind == protocol.AskMet {
-				s.shout(i.HomeID, a.Name+"’s family said yes. The last yes is yours, at the Helm.")
+				for _, c := range s.world().Captains(i.HomeID) {
+					s.word(c.ID, "ask", a.Name+"’s family said yes. The last yes is yours, at the Helm.")
+				}
 				break
 			}
 		}
