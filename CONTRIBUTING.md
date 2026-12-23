@@ -42,8 +42,7 @@ repository is public, because that is free there.
 - **It must stay simple enough for one parent to run.** One program, one file, no other services. New dependencies need a very good reason.
 - **The rules decide on the server.** An app can be changed by whoever holds it.
 - **Phones ring, people call.** No feeds, no streaks, no counters that make kids come back.
-- **Plain words.** An 8-year-old should understand the app, and a 15-year-old shouldn't find it childish. Tell people what happened and what
-  they can do.
+- **Plain words.** Every kid should understand the app, and nobody should find it childish. Tell people what happened and what they can do.
 - Say what you tested, and what you didn't.
 - Code from elsewhere must allow Apache-2.0. We can't take code under the GPL or AGPL.
 
