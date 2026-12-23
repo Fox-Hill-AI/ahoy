@@ -1,7 +1,7 @@
 #!/bin/sh
 # Collects what a person needs, in OUT:
-#   ahoy-card.zip      goes onto the memory card of the box
-#   linetest.exe       tries out an old phone with the adapter and a Windows PC
+#   ahoy-phone-check.exe  tries out a home phone with the adapter and a Windows PC
+#   ahoy-card.zip         goes onto the memory card of a box that uses Wi-Fi
 # Usage: deploy/bridge/bundle.sh OUT
 set -eu
 cd "$(dirname "$0")/../.."
@@ -17,5 +17,5 @@ cp internal/ata/phone.txt "$card/ahoy/files/"
 cp deploy/bridge/vendor-data "$card/"
 rm -f "$out/ahoy-card.zip"
 (cd "$card" && zip -q -r -X "$out/ahoy-card.zip" ahoy vendor-data)
-GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$out/linetest.exe" ./deploy/bridge/linetest
+GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o "$out/ahoy-phone-check.exe" ./deploy/bridge/linetest
 ls -l "$out"

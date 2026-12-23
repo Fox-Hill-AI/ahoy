@@ -84,9 +84,20 @@ func TestSettings(t *testing.T) {
 			t.Errorf("shared network, step %d: %d", from, c)
 		}
 	}
-	// The adapter has a new address: as long as it still answers at the old one, this is somebody else.
+	// The adapter has a new address: as long as it still answers at the old one, this is somebody else. We know that also
+	// after a restart.
 	online := true
-	s.Online = func(mac string) bool { return online && mac == "c074ad123456" }
+	was := netip.MustParseAddr("10.77.0.10")
+	s = &Settings{Store: store, SIP: s.SIP, Host: s.Host, From: s.From, Shared: true}
+	if c, _ := get("/cfgc074ad123456.xml", "10.77.0.11:4000", v2); c != 403 {
+		t.Errorf("a stranger after a restart: %d", c)
+	}
+	s.Where = func(mac string) netip.Addr {
+		if !online || mac != "c074ad123456" {
+			return netip.Addr{}
+		}
+		return was
+	}
 	for step, want := range [...]int{403, 200, 403} {
 		if step == 1 {
 			online = false
@@ -94,7 +105,10 @@ func TestSettings(t *testing.T) {
 		if c, _ := get("/cfgc074ad123456.xml", [...]string{"10.77.0.11:4000", "10.77.0.11:4000", "10.77.0.10:4000"}[step], v2); c != want {
 			t.Errorf("new address, step %d: %d", step, c)
 		}
-		online = true
+		online, was = true, netip.MustParseAddr([...]string{"10.77.0.10", "10.77.0.11", "10.77.0.11"}[step])
+	}
+	if c, _ := get("/cfg001122334455.xml", "10.77.0.12:4000", v2); c != 403 || store.has("001122334455") {
+		t.Errorf("something that isn't an adapter: %d", c)
 	}
 	// In front of another web server: only what belongs to an adapter stays here.
 	page := s.Before(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(299) }))
@@ -112,7 +126,7 @@ func TestSettings(t *testing.T) {
 		}
 	}
 	for i := range 20 {
-		get(fmt.Sprintf("/cfg0000000000%02x.xml", i), "10.77.0.66:4000", v2)
+		get(fmt.Sprintf("/cfgc074ad0000%02x.xml", i), "10.77.0.66:4000", v2)
 	}
 	s.Shared = false
 	for i := range 20 {

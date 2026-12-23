@@ -53,8 +53,13 @@ type fakeCall struct {
 
 func newFake(t *testing.T, box netip.AddrPort, p Port) *fake {
 	t.Helper()
+	return newFakeAt(t, netip.MustParseAddr("127.0.0.1"), box, p)
+}
+
+func newFakeAt(t *testing.T, at netip.Addr, box netip.AddrPort, p Port) *fake {
+	t.Helper()
 	open := func() *net.UDPConn {
-		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		c, err := net.ListenUDP("udp", &net.UDPAddr{IP: at.AsSlice()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -85,7 +90,7 @@ func tagOf(h string) string {
 func (f *fake) me() string { return f.sip.LocalAddr().String() }
 func (f *fake) sdp() string {
 	a := f.rtp.LocalAddr().(*net.UDPAddr)
-	return fmt.Sprintf("v=0\r\no=%s 8000 8000 IN IP4 127.0.0.1\r\ns=SIP Call\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio %d RTP/AVP 0 101\r\na=sendrecv\r\na=rtpmap:0 PCMU/8000\r\na=ptime:20\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\n", f.user, a.Port)
+	return fmt.Sprintf("v=0\r\no=%[1]s 8000 8000 IN IP4 %[3]s\r\ns=SIP Call\r\nc=IN IP4 %[3]s\r\nt=0 0\r\nm=audio %[2]d RTP/AVP 0 101\r\na=sendrecv\r\na=rtpmap:0 PCMU/8000\r\na=ptime:20\r\na=rtpmap:101 telephone-event/8000\r\na=fmtp:101 0-15\r\n", f.user, a.Port, a.IP)
 }
 
 func (f *fake) write(s string) { f.sip.WriteToUDPAddrPort([]byte(s), f.box) }

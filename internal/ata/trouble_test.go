@@ -1,13 +1,17 @@
 package ata
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -332,5 +336,101 @@ func TestStoreThatCantSave(t *testing.T) {
 	s, _ = OpenStore(p)
 	if b, _ := s.Adapter(mac, 1); b.Ports[0] != a.Ports[0] {
 		t.Error("another password after a restart")
+	}
+	at := netip.MustParseAddr("192.168.1.44")
+	os.Rename(dir, dir+"-away")
+	if s.give("000b82123456", at) == nil {
+		t.Error("nobody notices that it isn't saved")
+	}
+	os.Rename(dir+"-away", dir)
+	if err := s.give("000b82123456", at); err != nil {
+		t.Error(err)
+	}
+	s, _ = OpenStore(p)
+	if b, _ := s.get("000b82123456"); !b.Taken || b.At != at {
+		t.Error("forgotten after a restart:", b)
+	}
+}
+
+// The call ends in the very moment the handset goes up.
+func TestReleaseAtLift(t *testing.T) {
+	r := setup(t)
+	f, l := r.phone()
+	for range 5 {
+		f.lift()
+		expect(t, l, "lift")
+		l.(interface{ Release() }).Release()
+		expect(t, l, "hang")
+	}
+}
+
+// Our goodbye gets lost. The adapter must hear it later, or the phone would stay busy.
+func TestLostGoodbye(t *testing.T) {
+	r := setup(t)
+	f, l := r.phone()
+	f.lift()
+	expect(t, l, "lift")
+	var mu sync.Mutex
+	deaf, heard := true, make(chan bool, 9)
+	f.set(func(m string) bool {
+		mu.Lock()
+		defer mu.Unlock()
+		if strings.HasPrefix(m, "BYE ") && !deaf {
+			heard <- true
+		}
+		return strings.HasPrefix(m, "BYE ") && deaf
+	})
+	l.(interface{ Release() }).Release()
+	expect(t, l, "hang")
+	mu.Lock()
+	deaf = false
+	mu.Unlock()
+	f.register(60)
+	select {
+	case <-heard:
+	case <-time.After(3 * time.Second):
+		t.Error("the adapter never hears that the call is over")
+	}
+}
+
+// When the box can't hear the adapters any more, whoever started it has to know.
+func TestBoxEnds(t *testing.T) {
+	store, _ := OpenStore("")
+	b := New(Config{Listen: netip.MustParseAddrPort("127.0.0.1:0"), Store: store})
+	if err := b.open(); err != nil {
+		t.Fatal(err)
+	}
+	defer b.close()
+	soon := func() error {
+		select {
+		case err := <-b.broken:
+			return err
+		case <-time.After(3 * time.Second):
+			return nil
+		}
+	}
+	b.conn.SetReadDeadline(time.Now())
+	if err := soon(); err == nil {
+		t.Error("deaf, and nobody notices")
+	}
+	is := func(as ...string) (l []net.Addr) {
+		for _, a := range as {
+			ip, n, _ := net.ParseCIDR(a)
+			l = append(l, &net.IPNet{IP: ip, Mask: n.Mask})
+		}
+		return l
+	}
+	here, elsewhere := is("127.0.0.1/8", "192.168.1.20/24"), is("127.0.0.1/8", "192.168.1.21/24")
+	b.ip = netip.MustParseAddr("192.168.1.20")
+	steps := [][]net.Addr{here, is("127.0.0.1/8"), is("127.0.0.1/8"), is("127.0.0.1/8", "169.254.1.1/16"), elsewhere, elsewhere, here, elsewhere, elsewhere, elsewhere}
+	n := 0
+	go b.stay(5*time.Millisecond, func() ([]net.Addr, error) { n++; return steps[min(n, len(steps))-1], nil })
+	if err := soon(); !errors.Is(err, ErrMoved) || n != len(steps) {
+		t.Error("it has moved:", err, n)
+	}
+	b = New(Config{Listen: netip.MustParseAddrPort("127.0.0.1:0"), Store: store})
+	b.fail(ErrMoved)
+	if err := b.Run(t.Context(), nil); !errors.Is(err, ErrMoved) {
+		t.Error(err)
 	}
 }

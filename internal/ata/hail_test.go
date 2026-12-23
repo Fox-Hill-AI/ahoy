@@ -2,7 +2,6 @@ package ata
 
 import (
 	"context"
-	"encoding/xml"
 	"fmt"
 	"io"
 	"net"
@@ -25,12 +24,21 @@ func hail(mac, model, at, call string, n int) string {
 		mac, at, n, call, mac, mac, call, n, at, model, model)
 }
 
+// askHail gives the answer and the news, or nil.
+func askHail(b *Box, h *hails, m, from string) []string {
+	answer, n := b.answerHail(h, []byte(m), netip.MustParseAddrPort(from))
+	if answer == "" {
+		return nil
+	}
+	return []string{answer, n.text()}
+}
+
 func TestHailWho(t *testing.T) {
 	store, _ := OpenStore("")
 	b := New(Config{Listen: netip.MustParseAddrPort("192.168.1.20:5060"), Store: store, Settings: "http://192.168.1.20/"})
 	h := &hails{times: map[string]int{}, told: map[string]bool{}}
 	const at = "192.168.1.44:5060"
-	ask := func(m, from string) []string { return b.answerHail(h, []byte(m), netip.MustParseAddrPort(from)) }
+	ask := func(m, from string) []string { return askHail(b, h, m, from) }
 
 	got := ask(hail("C074AD123456", "HT801", at, "a", 1), at)
 	if len(got) != 2 || !strings.HasPrefix(got[0], "SIP/2.0 200 OK\r\n") || !strings.HasPrefix(got[1], "NOTIFY sip:"+at+" SIP/2.0\r\n") {
@@ -70,6 +78,9 @@ func TestHailWho(t *testing.T) {
 	other := hail("C074AD999999", "HT801", at, "b", 1)
 	for what, m := range map[string]string{
 		"an office phone":             hail("C074AD123457", "GXP2140", at, "c", 1),
+		"one with Wi-Fi":              hail("C074AD123457", "GRP2612W", at, "c", 1),
+		"a cheap one":                 hail("C074AD123457", "GXP1628B", at, "c", 1),
+		"the second adapter":          hail("C074AD123457", "HT801", at, "c", 1), // the first is still on its way
 		"another maker":               strings.ReplaceAll(hail("000413123456", "snom370", at, "c", 1), "Grandstream", "snom"),
 		"another question":            strings.Replace(hail("C074AD123457", "HT801", at, "c", 1), "Event: ua-profile", "Event: message-summary", 1),
 		"another kind of message":     strings.ReplaceAll(hail("C074AD123457", "HT801", at, "c", 1), "SUBSCRIBE", "OPTIONS"),
@@ -83,8 +94,15 @@ func TestHailWho(t *testing.T) {
 	if m := ask(other, "8.8.8.8:5060"); m != nil {
 		t.Error("somebody on the internet gets", m)
 	}
-	if ask(hail("c074ad123456", "HT801", at, "d", 1), at) == nil {
+	if m := ask(hail("c074ad123456", "HT801V2", at, "d", 1), at); m == nil || !strings.HasPrefix(m[1], "NOTIFY sip:"+at+" ") {
 		t.Error("while there is none, a second try is fine")
+	}
+	if m := ask(hail("c074ad123456", "HT801", "192.168.1.1:5060", "f", 1), at); m == nil || !strings.HasPrefix(m[1], "NOTIFY sip:"+at+" ") {
+		t.Error("it sends us to somebody else:", m)
+	}
+	h.since = time.Time{}
+	if ask(hail("c074ad123458", "HT801", at, "g", 1), at) == nil {
+		t.Error("the first one never came back, so another one may be the first")
 	}
 	store.Adapter("c074ad123456", 1)
 	if ask(other, at) != nil {
@@ -106,7 +124,7 @@ func TestHailProof(t *testing.T) {
 	a, _ := store.Adapter(mac, 1)
 	b := New(Config{Listen: netip.MustParseAddrPort("192.168.1.20:5060"), Store: store, Settings: "http://192.168.1.20/"})
 	h := &hails{times: map[string]int{}, told: map[string]bool{}}
-	first := b.answerHail(h, []byte(hail("C074AD123456", "HT801", at, "a", 1)), netip.MustParseAddrPort(at))[1]
+	first := askHail(b, h, hail("C074AD123456", "HT801", at, "a", 1), at)[1]
 	no := fmt.Sprintf("SIP/2.0 401 Unauthorized\r\nVia: %s\r\nFrom: %s\r\nTo: %s\r\nCall-ID: a\r\nCSeq: %s\r\nWWW-Authenticate: Digest realm=\"grandstream\", nonce=\"abc\", algorithm=MD5\r\nContent-Length: 0\r\n\r\n",
 		head(first, "Via"), head(first, "From"), head(first, "To"), head(first, "CSeq"))
 	msg, err := sip.ParseMessage([]byte(no))
@@ -115,16 +133,17 @@ func TestHailProof(t *testing.T) {
 	}
 	res := msg.(*sip.Response)
 	n := b.told["a"]
-	again, err := b.prove(n, res)
+	if m, err := b.prove(n, res); err == nil { // a stranger could take it to the real one
+		t.Error("where the adapter never was, somebody gets", m)
+	}
+	store.give(mac, netip.MustParseAddr("192.168.1.44"))
+	proof, err := b.prove(n, res)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ha1, ha2 := hash(a.Ports[0].User+":grandstream:"+a.Ports[0].Password), hash("NOTIFY:"+n.uri)
-	if p := head(again, "Authorization"); !strings.Contains(p, hash(ha1+":abc:"+ha2)) || !strings.Contains(p, a.Ports[0].User) {
-		t.Error(p)
-	}
-	if head(again, "CSeq") != "2 NOTIFY" || !strings.HasSuffix(again, "http://192.168.1.20/") {
-		t.Error(again)
+	if !strings.HasPrefix(proof, "Authorization: Digest ") || !strings.Contains(proof, hash(ha1+":abc:"+ha2)) || !strings.Contains(proof, a.Ports[0].User) {
+		t.Error(proof)
 	}
 	n.mac = "c074ad999999"
 	if m, err := b.prove(n, res); err == nil {
@@ -134,6 +153,63 @@ func TestHailProof(t *testing.T) {
 	n.mac = mac
 	if m, err := b.prove(n, res); err == nil {
 		t.Error("without a question it gets", m)
+	}
+}
+
+// News get lost, and an adapter may have its own mind about their form.
+func TestNews(t *testing.T) {
+	r := setup(t)
+	const mac = "c074ad123456"
+	r.store.Adapter(mac, 1)
+	r.store.give(mac, r.addr.Addr())
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r.stop()
+	r.hail, r.settings = netip.AddrPortFrom(hailAddr.Addr(), freePort(t)), "http://127.0.0.1/"
+	r.start()
+	time.Sleep(100 * time.Millisecond)
+	r.box.Online(mac) // the box has looked after its lines once, so it is ready for what we do to its insides
+	h := &hails{times: map[string]int{}, told: map[string]bool{}}
+	me := c.LocalAddr().String()
+	buf := make([]byte, 4096)
+	next := func(wait time.Duration) string {
+		c.SetReadDeadline(time.Now().Add(wait))
+		n, _, err := c.ReadFromUDPAddrPort(buf)
+		if err != nil {
+			return ""
+		}
+		return string(buf[:n])
+	}
+	say := func(m, code, more string) {
+		c.WriteToUDPAddrPort([]byte(fmt.Sprintf("SIP/2.0 %s\r\nVia: %s\r\nFrom: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\n%sContent-Length: 0\r\n\r\n",
+			code, head(m, "Via"), head(m, "From"), head(m, "To"), head(m, "Call-ID"), head(m, "CSeq"), more)), r.addr)
+	}
+	_, n := r.box.answerHail(h, []byte(hail(mac, "HT801", me, "x", 1)), netip.MustParseAddrPort(me))
+	go r.box.tell(t.Context(), n, 0)
+	first := next(time.Second)
+	if again := next(time.Second); again == "" || again != first {
+		t.Fatalf("lost news stay lost: %q", again)
+	}
+	say(first, "401 Unauthorized", "WWW-Authenticate: Digest realm=\"grandstream\", nonce=\"abc\", algorithm=MD5\r\n")
+	second := next(time.Second)
+	if !strings.HasPrefix(head(second, "Authorization"), "Digest ") || head(second, "CSeq") != "2 NOTIFY" {
+		t.Fatalf("no proof: %q", second)
+	}
+	say(first, "200 OK", "") // too late to matter
+	say(second, "415 Unsupported Media Type", "")
+	third := next(time.Second)
+	for third == second {
+		third = next(time.Second)
+	}
+	if head(third, "Content-Type") != newerKind || head(third, "CSeq") != "3 NOTIFY" {
+		t.Fatalf("not the newer form: %q", third)
+	}
+	say(third, "200 OK", "")
+	if m := next(1200 * time.Millisecond); m != "" {
+		t.Errorf("it has understood, but we go on: %q", m)
 	}
 }
 
@@ -162,7 +238,7 @@ func TestNewAdapter(t *testing.T) {
 			r.hail = netip.AddrPortFrom(hailAddr.Addr(), freePort(t))
 			r.settings = page.URL + "/"
 			r.start()
-			c := &Cable{Net: netip.MustParsePrefix("127.0.0.1/8"), SIP: r.addr, Store: r.store, Online: r.box.Online}
+			c := &Cable{Net: netip.MustParsePrefix("127.0.0.1/8"), SIP: r.addr, Store: r.store, Where: r.box.Where}
 			web = c.Settings().Before(http.NotFoundHandler())
 
 			const mac = "c074ad5e6f70"
@@ -204,14 +280,30 @@ func askAround(t *testing.T, group netip.AddrPort, mac string, picky bool) strin
 	if err := throughLoopback(c); err != nil {
 		t.Skip("no group messages on this computer:", err)
 	}
+	return askWith(t, c, group, mac, picky, 500*time.Millisecond)
+}
+
+// askFrom asks a real network.
+func askFrom(t *testing.T, at netip.Addr, mac string) string {
+	t.Helper()
+	c, err := net.ListenUDP("udp4", &net.UDPAddr{IP: at.AsSlice(), Port: 5060})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	return askWith(t, c, hailAddr, mac, false, 3*time.Second)
+}
+
+func askWith(t *testing.T, c *net.UDPConn, group netip.AddrPort, mac string, picky bool, wait time.Duration) string {
+	t.Helper()
 	me := c.LocalAddr().String()
 	buf := make([]byte, 4096)
+	answered := false
 	for n := 1; n <= 5; n++ {
 		if _, err := c.WriteToUDPAddrPort([]byte(hail(strings.ToUpper(mac), "HT801", me, "new-"+mac, n)), group); err != nil {
 			t.Fatal(err)
 		}
-		c.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
-		answered := false
+		c.SetReadDeadline(time.Now().Add(wait))
 		for {
 			k, from, err := c.ReadFromUDPAddrPort(buf)
 			if err != nil {
@@ -235,7 +327,6 @@ func askAround(t *testing.T, group netip.AddrPort, mac string, picky bool) strin
 				_, body, _ := strings.Cut(m, "\r\n\r\n")
 				return body
 			}
-			break
 		}
 	}
 	t.Fatal("nobody answers")
@@ -243,6 +334,11 @@ func askAround(t *testing.T, group netip.AddrPort, mac string, picky bool) strin
 }
 
 func fetch(t *testing.T, url string) map[string]string {
+	t.Helper()
+	return readSettings(t, fetchText(t, url))
+}
+
+func fetchText(t *testing.T, url string) string {
 	t.Helper()
 	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
 	defer stop()
@@ -257,20 +353,5 @@ func fetch(t *testing.T, url string) map[string]string {
 	if res.StatusCode != 200 {
 		t.Fatal(url, res.Status)
 	}
-	var x struct {
-		Config struct {
-			Items []struct {
-				XMLName xml.Name
-				Text    string `xml:",chardata"`
-			} `xml:",any"`
-		} `xml:"config"`
-	}
-	if err := xml.Unmarshal(b, &x); err != nil {
-		t.Fatal(err)
-	}
-	p := map[string]string{}
-	for _, i := range x.Config.Items {
-		p[i.XMLName.Local] = i.Text
-	}
-	return p
+	return string(b)
 }

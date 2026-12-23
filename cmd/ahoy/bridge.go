@@ -94,16 +94,22 @@ func runBridge(ctx context.Context, args []string) error {
 		log.Warn("left out a line about the phone", "error", err)
 	}
 	sip := netip.AddrPortFrom(us.Addr(), 5060)
-	link := &ata.Cable{Interface: *cable, Net: us, SIP: sip, Store: adapters, Phone: phone, Log: log, Trouble: front.cable}
+	conf := ata.Config{Listen: sip, Store: adapters, Log: log}
+	if *cable == "" { // a new adapter asks around at home for its settings
+		conf.Settings = "http://" + us.Addr().String() + "/"
+	}
+	lines := ata.New(conf)
+	link := &ata.Cable{Interface: *cable, Net: us, SIP: sip, Store: adapters, Phone: phone, Log: log, Trouble: front.cable,
+		Where: lines.Where, Zone: func() *time.Location { return time.Local }}
 	if *cable == "" {
-		log.Info("open the adapter's own settings page and give it this address as its Config Server Path", "address", us.Addr())
+		log.Info("a new adapter comes by itself in a few minutes. If it doesn't, open its own settings page and give it this address as its Config Server Path", "address", us.Addr())
 	}
 	served := make(chan error, 1)
 	go func() {
 		defer stop()
 		served <- link.Serve(ctx)
 	}()
-	err = b.Run(ctx, ata.New(ata.Config{Listen: sip, Store: adapters, Log: log}))
+	err = b.Run(ctx, lines) // it also ends when this computer has got another address. Then somebody has to start us again
 	stop()
 	if e := <-served; err == nil && !errors.Is(e, context.Canceled) {
 		err = e
