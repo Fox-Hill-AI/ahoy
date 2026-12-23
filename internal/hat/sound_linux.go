@@ -319,6 +319,6 @@ func setMixer(path string, s settings, log *slog.Logger) {
 		}
 	}
 	if missing != nil {
-		log.Debug("the sound chip has no such settings", "names", missing)
+		log.Info("the sound chip has no such settings", "names", missing)
 	}
 }
