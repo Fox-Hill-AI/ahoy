@@ -1,0 +1,5 @@
+
+# Ahoy: the sound (ReSpeaker 2-Mics Pi HAT V2.0) and the lights of the board on top
+[all]
+dtparam=spi=on
+dtoverlay=respeaker-2mic-v2_0

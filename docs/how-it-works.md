@@ -82,6 +82,13 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
 - **A copy of everything** can be saved in the Helm and is always locked with a password. A box brings one back only while it has no family.
   Then it is as it was on that day, with phones and people that have been removed since. So the Helm asks a captain to look them over.
 
+A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
+one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. A speaker and microphones in
+the open need what a handset doesn't: `internal/hat` takes the speaker's sound out of what the microphones hear, so nobody
+hears their own echo. The microphones are on only while it rings, while somebody has pressed the button to call or to listen,
+and for a check of the sound, which somebody starts by holding the button while calls don't work yet. When nobody answers,
+such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
+
 ## The parts
 
 | | |
@@ -97,5 +104,6 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
 | `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
 | `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
 | `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
+| `internal/hat`, `deploy/hat` | the Raspberry Pi with a sound board on top |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

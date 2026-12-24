@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"fmt"
 	"log/slog"
+	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -49,6 +52,41 @@ func TestWell(t *testing.T) {
 	}
 	if all.Well() || (wrecked{}).Well() {
 		t.Error("the family's data can't be read")
+	}
+}
+
+// TestWellWithABoard: a sound board on top is a telephone without an adapter. And one that doesn't work is no reason to
+// take a new version back: the page still says what is wrong.
+func TestWellWithABoard(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := ln.Addr().String()
+	ln.Close()
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() {
+		done <- lives(ctx, given{dir: t.TempDir(), listen: at, loopback: true, board: true, sound: "no-such-card", log: slog.New(slog.DiscardHandler)})
+	}()
+	well := func() bool {
+		r, err := http.Get("http://" + at + "/healthz") //nolint:noctx // our own box
+		if err != nil {
+			return false // still starting
+		}
+		r.Body.Close()
+		return r.StatusCode == http.StatusOK
+	}
+	within(t, 20*time.Second, "the box to be well", well)
+	for range 20 {
+		time.Sleep(100 * time.Millisecond)
+		if !well() {
+			t.Fatal("it isn't well any more")
+		}
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
 	}
 }
 

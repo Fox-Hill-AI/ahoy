@@ -39,6 +39,8 @@ add("Grenze Gotisch, a typeface", "", [root / "web/app/fonts/GrenzeGotisch-OFL.t
 add("Phosphor Icons", "", [root / "web/app/img/icons-LICENSE.txt"])
 add("TweetNaCl.js", "1.0.3", [root / "internal/gangway/page/nacl-LICENSE.txt"])
 
+add("The description of the ReSpeaker 2-Mics Pi HAT V2.0, by Seeed Studio", "", [root / "deploy/hat/files/respeaker-LICENSE.txt"])
+
 out = ["# What others made", "", "Ahoy contains the work of many people. Thank you. This list is made by `tools/third-party.py`.", "",
        "The voice of the old telephones was made with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) 0.19 (Apache-2.0). The model itself is not in Ahoy, only the sentences it spoke.", "",
        "| | Version | License |", "|---|---|---|"]

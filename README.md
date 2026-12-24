@@ -60,21 +60,24 @@ For other devices the server needs a secure address (https), because browsers do
 | Grandma, or a neighbor | **Add somebody**, then **A grandparent or grown-up**. They get a link and call from their own phone |
 | Somebody with an ordinary phone | **Add somebody**, then **A phone number**. Needs a [phone line](docs/lines.md) |
 | A home phone on the box | It shows up in the Helm by itself. You say whose it is |
+| No home phone, but a Raspberry Pi and a sound board | [A 2-Mics Pi HAT](deploy/hat/README.md) with a button to call, answer and hang up |
 
 On a home phone the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
 any hour, and the star key plays messages.
 
 ## What has been tested
 
-This page and the guides describe the finished Ahoy. No family has used it yet. If you try something from the right side, please
+This page and the guides describe the finished Ahoy. It has made its first real call, but no family uses it every
+day yet. If you try something from the right side, please
 [tell us how it went](CONTRIBUTING.md).
 
 | Tried | Not tried |
 |---|---|
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
-| Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
+| Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real home phone, and a move with the real Tailscale |
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
+| A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, and a first call. All other calls on an emulated one | Long calls and many calls on the real one, and its echo with a loud speaker |
 | The Linux package, in a container | The Docker image, and home routers |
 
 ## More
