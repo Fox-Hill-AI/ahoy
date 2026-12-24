@@ -3,7 +3,7 @@
 A Raspberry Pi 3B with a ReSpeaker 2-Mics Pi HAT **V2.0** on top, and headphones or a speaker in its round socket. It is
 the family's own phone system (`ahoy box`) and a telephone at the same time: no adapter, no home phone.
 
-On a real one it installs itself, starts, and finds the board. **Nobody has heard it there yet.** Calls were only tried on
+It runs on a real one and finds the board there. **Nobody has heard it there yet.** Calls were only tried on
 emulated computers, see `test/hat`.
 
 | | |
