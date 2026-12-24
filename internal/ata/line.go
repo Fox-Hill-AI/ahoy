@@ -37,6 +37,7 @@ type phone struct {
 	expires time.Time
 	ready   bool
 	misses  int
+	heard   time.Time // the last sign of life
 	call    *call
 	ring    *ring
 	left    *call // is over for us, but the adapter may not know yet
@@ -518,7 +519,7 @@ func (l *phone) setReady(ok bool) {
 	was, k, left := l.ready, l.call, l.left
 	l.ready = ok
 	if ok {
-		l.misses, l.left = 0, nil
+		l.misses, l.left, l.heard = 0, nil, time.Now()
 		if left != nil { // end it there too, or the phone stays busy
 			l.box.wg.Go(func() {
 				ctx, stop := context.WithTimeout(l.box.ctx, 4*time.Second)
@@ -553,7 +554,8 @@ func (l *phone) setReady(ok bool) {
 // check asks the adapter for a sign of life. It is lost after two missing answers in a row.
 func (l *phone) check(ctx context.Context) {
 	l.mu.Lock()
-	k, over := l.call, time.Now().After(l.expires)
+	began, k := time.Now(), l.call
+	over := began.After(l.expires)
 	if l.contact.Host == "" {
 		l.mu.Unlock()
 		return
@@ -593,6 +595,10 @@ func (l *phone) check(ctx context.Context) {
 		return
 	}
 	l.mu.Lock()
+	if l.heard.After(began) { // it has come back while we waited
+		l.mu.Unlock()
+		return
+	}
 	l.misses++
 	lost := l.misses >= 2
 	l.mu.Unlock()

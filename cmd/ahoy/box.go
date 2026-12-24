@@ -20,6 +20,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/mooring"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/relay"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
@@ -38,6 +39,7 @@ func runBox(ctx context.Context, args []string) error {
 	dir := f.data()
 	f.StringVar(&b.listen, "listen", ":80", "`address` of the page that sets the box up. Phone adapters find it on port 80 only")
 	f.StringVar(&b.cable, "cable", "", "the network `port` of this computer that the phone adapter is plugged into, such as eth1. Leave it out when the adapter is plugged into your router")
+	moor := f.String("mooring", "", "`path` to the program that looks after this computer's networks, when there is one, as on the memory card: "+mooring.Socket)
 	card := f.String("card", "", "a `folder` with phone.txt, settings that a person can change with any computer")
 	f.StringVar(&b.emergency, "emergency", "911", "`numbers` that are emergency calls where you live, with commas")
 	f.IntVar(&b.relayPort, "relay-port", 3478, "UDP `port` that helps phones at home")
@@ -58,6 +60,9 @@ func runBox(ctx context.Context, args []string) error {
 	b.dir, b.card, b.board, b.sound, b.keeper = *dir, *card, *board, *sound, os.Getenv("AHOY_KEEPER")
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
+	}
+	if *moor != "" {
+		b.harbor = mooring.Dial(*moor)
 	}
 	return lives(ctx, b)
 }
@@ -167,6 +172,12 @@ type box struct {
 	filling  bool // somebody is sending us a copy
 	ending   bool // the copy is here, and nobody can become the first captain any more
 
+	moored    mooring.State   // what b.harbor said last
+	seen      bool            // it has said something
+	last      mooring.Cable   // what was on the cable when something was: "adapter", "router" or nothing yet
+	adrift    time.Time       // since when the box is on no home network at all
+	announced map[string]bool // what the telephones have rung for, about the Wi-Fi
+
 	life context.Context //nolint:containedctx // as long as run runs
 	end  context.CancelCauseFunc
 	all  *sync.WaitGroup // what run waits for, nil when it does already
@@ -182,6 +193,7 @@ type given struct {
 	sound     string // another sound card for it
 	listen    string
 	cable     string
+	harbor    mooring.Harbor // looks after our networks, nil when somebody else does
 	emergency string
 	relayPort int
 	keeper    string                // the folder of whoever starts us and tries out new versions, see package update
@@ -264,30 +276,33 @@ func (b *box) run(ctx context.Context) error {
 	}
 	b.way = outside.New(c)
 
-	page := gangway.HomeOnly(b.adaptersFirst(gangway.Handler(b, web.App(), b.isUs)))
-	if b.cable == "" { // on a port of its own the adapter needs port 80 there, and we take only our address at home
-		ln, err := net.Listen("tcp", b.listen)
-		if err != nil {
-			return fmt.Errorf("the page that sets the box up can't use its port. Another program may have it: choose another with --listen (%w)", err)
-		}
-		defer ln.Close()
-		all.Go(func() { _ = serveHTTP(ctx, b.log, ln, page) })
+	page := b.byAddress(gangway.HomeOnly(b.adaptersFirst(gangway.Handler(b, web.App(), b.isUs))))
+	ln, err := net.Listen(b.dialect(), b.listen)
+	if err != nil {
+		return fmt.Errorf("the page that sets the box up can't use its port. Another program may have it: choose another with --listen (%w)", err)
 	}
+	defer ln.Close()
+	all.Go(func() { _ = serveHTTP(ctx, b.log, ln, page) })
 
 	all.Go(func() { b.watchHome(ctx) })
+	if b.harbor != nil {
+		all.Go(func() { b.watchHarbor(ctx) })
+	}
 	type place struct {
-		us     netip.Prefix
+		berth
 		server string
 	}
 	all.Go(func() {
 		follow(ctx, b.log, "telephones", func() (place, bool) {
-			k := b.memory()
-			p := place{b.home(), localServer}
-			if k.Where == there {
-				p.server = k.Server
+			b.mu.Lock()
+			defer b.mu.Unlock()
+			at, ok := b.berth()
+			p := place{at, localServer}
+			if b.kept.Where == there {
+				p.server = b.kept.Server
 			}
-			return p, p.us.IsValid()
-		}, func(ctx context.Context, p place) error { return b.telephones(ctx, p.us, p.server) })
+			return p, ok
+		}, func(ctx context.Context, p place) error { return b.telephones(ctx, p.berth, p.server) })
 	})
 	if b.front.other != nil {
 		all.Go(func() {
@@ -297,21 +312,6 @@ func (b *box) run(ctx context.Context) error {
 	all.Go(func() {
 		follow(ctx, b.log, "name", func() (netip.Addr, bool) { a := b.home().Addr(); return a, a.IsValid() && !b.loopback }, b.announce)
 	})
-	if b.cable != "" {
-		all.Go(func() {
-			follow(ctx, b.log, "page", func() (netip.Addr, bool) { a := b.home().Addr(); return a, a.IsValid() }, func(ctx context.Context, us netip.Addr) error {
-				_, port, err := net.SplitHostPort(b.listen)
-				if err != nil {
-					return err
-				}
-				ln, err := net.Listen("tcp", net.JoinHostPort(us.String(), port))
-				if err != nil {
-					return err
-				}
-				return serveHTTP(ctx, b.log, ln, page)
-			})
-		})
-	}
 	all.Go(func() {
 		follow(ctx, b.log, "address", func() (string, bool) { w := b.memory().Where; return w, w == here }, func(ctx context.Context, _ string) error { return b.way.Run(ctx) })
 	})
@@ -409,9 +409,10 @@ func (b *box) watchPhones() {
 	case b.without.IsZero():
 		b.without = time.Now()
 	}
-	at := b.us.Addr().String()
+	berth, _ := b.berth()
+	at := berth.net.Addr().String()
 	b.mu.Unlock()
-	if is {
+	if is && berth.net.IsValid() {
 		if err := b.keep(func(k *kept) { k.Home, k.Wake = at, 0 }); err != nil {
 			b.log.Error("can't remember where the telephones are", "error", err)
 		}
@@ -565,30 +566,55 @@ func (b *box) owner() (h store.Home, ok bool, err error) {
 
 /* ---------- the telephones ---------- */
 
-// telephones looks after the family's old phones at one address and for one server.
-func (b *box) telephones(ctx context.Context, us netip.Prefix, at string) error {
+// berth is where the phone adapters are.
+type berth struct {
+	net   netip.Prefix // our address there
+	port  string       // the network port of the cable that ends in the adapter, or empty when the adapter is in the home network
+	guard bool         // we have to look ourselves that nobody else is on that cable
+}
+
+// berth is nowhere, and ok is false, as long as nobody knows what is on the cable. Hold b.mu.
+func (b *box) berth() (at berth, ok bool) {
+	switch {
+	case b.cable != "":
+		return berth{mooring.Phone, b.cable, true}, b.us.IsValid() // the telephones read out where our page is
+	case b.harbor == nil || b.last == mooring.Router:
+		return berth{net: b.us}, b.us.IsValid()
+	case b.loopback:
+		return berth{net: netip.MustParsePrefix("127.0.0.1/8")}, b.last == mooring.Adapter
+	}
+	return berth{mooring.Phone, adapterPort, false}, b.last == mooring.Adapter
+}
+
+// adapterPort is the only network socket of a Raspberry Pi.
+const adapterPort = "eth0"
+
+// telephones looks after the family's old phones at one place and for one server.
+func (b *box) telephones(ctx context.Context, where berth, at string) error {
 	own := at == localServer
 	conf := bridge.Config{Server: at, Dir: b.dir, Name: "Home phone", Label: nameOf, App: "Ahoy Box " + version, Log: b.log, Show: b.front.sign, Media: media.Config{Loopback: b.loopback}}
 	if own {
 		conf.Secret, conf.Dial, conf.Welcome = b.secret, b.dialInside, b.greeting
 		conf.ICE = b.ways
 	}
+	if b.harbor != nil {
+		conf.Wifi, conf.MayOpen, conf.OpenWifi, conf.Ashore = b.wifi, b.mayOpen, b.openWifi, mooring.Own.Addr()
+	}
 	br, err := bridge.New(ctx, conf)
 	if err != nil {
 		return err
 	}
-	net4 := us
-	if b.cable != "" {
-		net4 = netip.MustParsePrefix("10.77.0.1/24")
+	sip := netip.AddrPortFrom(where.net.Addr(), 5060)
+	web := everywhere(b.listen) // then we answer there already
+	settings := ""
+	if web || where.port == "" {
+		settings = "http://" + where.net.Addr().String() + "/"
 	}
-	sip := netip.AddrPortFrom(net4.Addr(), 5060)
-	adapters := ata.New(ata.Config{Listen: sip, Store: b.store, Settings: b.adapterPage(net4), Welcome: b.mayCome, Log: b.log})
-	link := &ata.Cable{Interface: b.cable, Net: net4, SIP: sip, Store: b.store, Phone: b.phone, Where: adapters.Where, Zone: b.zone, Log: b.log, Trouble: b.front.cable}
+	adapters := ata.New(ata.Config{Listen: sip, Store: b.store, Settings: settings, Welcome: b.mayCome, Log: b.log})
+	link := &ata.Cable{Interface: where.port, Net: where.net, SIP: sip, Store: b.store, Phone: b.phone, Where: adapters.Where, Zone: b.zone, Log: b.log, Trouble: b.front.cable, Guarded: !where.guard, Web: web}
 	b.mu.Lock()
 	b.bridge, b.without = br, time.Now()
-	if b.cable == "" {
-		b.settings = link.Settings()
-	}
+	b.settings = link.Settings()
 	b.mu.Unlock()
 	defer func() {
 		b.mu.Lock()
@@ -598,7 +624,7 @@ func (b *box) telephones(ctx context.Context, us netip.Prefix, at string) error 
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	served := make(chan error, 1)
-	if b.cable != "" {
+	if where.port != "" {
 		go func() { defer stop(); served <- link.Serve(ctx) }()
 	} else {
 		served <- nil
@@ -611,11 +637,11 @@ func (b *box) telephones(ctx context.Context, us netip.Prefix, at string) error 
 	return err
 }
 
-func (b *box) adapterPage(us netip.Prefix) string {
-	if b.cable != "" {
-		return ""
-	}
-	return "http://" + us.Addr().String() + "/"
+// everywhere says whether our page listens at port 80 of every address of this computer.
+func everywhere(listen string) bool {
+	host, port, err := net.SplitHostPort(listen)
+	at, bad := netip.ParseAddr(host)
+	return err == nil && port == "80" && (host == "" || bad == nil && at.IsUnspecified())
 }
 
 // adaptersFirst gives phone adapters their settings, and everybody else the page.

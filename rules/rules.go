@@ -96,11 +96,11 @@ type Days struct {
 // Start is a set of rules a family can begin with.
 type Start string
 
-// Where to begin, by how used somebody is to having a phone.
+// Where to begin, by how much time and freedom somebody gets.
 const (
-	First  Start = "first"  // the first phone, about 8 to 10
-	Bigger Start = "bigger" // getting bigger, about 11 or 12
-	Nearly Start = "nearly" // nearly grown, about 13 to 15
+	First  Start = "first"  // a first phone: short calls and an early night
+	Bigger Start = "bigger" // more time
+	Nearly Start = "nearly" // a lot of freedom
 )
 
 // Begin gives the rules of a starting point.

@@ -3,49 +3,34 @@
   <img src="brand/logo/lockup.svg" alt="Ahoy" height="72">
 </picture>
 
-**A phone for your kid that rings only for people you trust.** Ahoy is a free, open-source calling platform for families with
-kids between 8 and 15. You decide who can call, when, and for how long. You run it in your own home, so the list of who calls
-whom stays there, and there is nothing to pay each month.
+**An ordinary home phone, with controls for you.**
+
+Ahoy is an alternative to handing your kid a smartphone with a screen. They pick up, press a key, and call their friends and the
+people you trust. You decide who, when and for how long. It's free and open source, and it runs on a small box in your own home.
 
 ![The phone app, a call and the parents' controls](docs/img/ahoy.png)
 
-**If you're a parent, start with [Ahoy for parents](docs/parents.md).** It has what you need, what it costs, and eleven steps that you
-and your kid do together. The rest of this page is for people who like to look inside.
+**If you're a parent, start with [Ahoy for parents](docs/parents.md).** This page is for people who like to look inside.
 
-- **Use the phones you have.** An ordinary home phone on an [Ahoy box](deploy/bridge/README.md), or an old cell phone, tablet or
-  laptop with the page open. No app store, no phone number, no account for the kid.
-- **You have the Helm, your controls.** Who is in the crew, school hours, quiet time, night, minutes with friends, days off, and a
-  button that hushes everything.
-- **Your kid has a real phone.** Their own flag, messages when nobody answers, and a way to ask you for more time or a new friend.
-- **Friends' families keep their own rules.** Both families say yes, and both families' hours count.
-- **It talks to other phone systems.** Connect a SIP line or your own PBX, and ordinary numbers can join a crew. See [Phone lines](docs/lines.md).
-- **One program, one file of data.** No trackers, and nothing is sent to us.
+- **Use the phone you have.** Plug it into an adapter, and the adapter into a Raspberry Pi. The Pi joins your Wi-Fi. An old tablet or
+  cell phone works too, right in the browser.
+- **You have the controls.** We call them the Helm. Pick the crew, set school hours and bedtime, limit the time with friends, or hush
+  everything with one button.
+- **Your kid has a real phone.** They get their own flag, messages when nobody answers, and a way to ask you for more time or a new friend.
+- **Friends' parents keep their own rules.** Both families say yes first, and both families' hours count.
+- **It can have a real phone number.** Connect a [phone line](docs/lines.md), and Grandma can call from any phone.
+- **It stays at home.** Ahoy is one program with one file of data. It has no trackers, and nothing is sent to us.
 
 > [!WARNING]
 > **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kids which one it is.
 > A phone line that you connect may be able to, once you have set the address with your phone company and made their test call.
-
-## Is it ready?
-
-Not for a family to rely on yet. This is what has been tried so far:
-
-| Tried | Not tried |
-|---|---|
-| Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
-| Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
-| The memory card for the box, in an emulator | The memory card in a real box |
-| Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
-| A Raspberry Pi with a 2-Mics Pi HAT, emulated, with a pretend sound card | The real board, its sound and its echo |
-| The Linux package, in a container | The Docker image, and home routers |
-
-If you try something from the right side, please [tell us how it went](CONTRIBUTING.md).
 
 ## Three ways to start
 
 | | Good for | Where |
 |---|---|---|
 | **Join somebody's Ahoy** | Most families. There is nothing to install | They send you a link from their Helm |
-| **An Ahoy box** | A family that wants its own, with a home phone | [Ahoy for parents](docs/parents.md), and [the memory card](deploy/card/README.md) |
+| **An Ahoy box** | A family that wants its own, with a home phone | [Ahoy for parents](docs/parents.md), and the [build guide](docs/build.md) |
 | **A server** | People who run one already, or want a name of their own | [Install Ahoy](docs/install.md) |
 
 ## Try it on your computer
@@ -75,14 +60,29 @@ For other devices the server needs a secure address (https), because browsers do
 | Grandma, or a neighbor | **Add somebody**, then **A grandparent or grown-up**. They get a link and call from their own phone |
 | Somebody with an ordinary phone | **Add somebody**, then **A phone number**. Needs a [phone line](docs/lines.md) |
 | A home phone on the box | It shows up in the Helm by itself. You say whose it is |
-| No old phone, but a Raspberry Pi and a sound board | [A 2-Mics Pi HAT](deploy/hat/README.md) with a button to call, answer and hang up |
+| No home phone, but a Raspberry Pi and a sound board | [A 2-Mics Pi HAT](deploy/hat/README.md) with a button to call, answer and hang up |
 
 On a home phone the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
 any hour, and the star key plays messages.
 
+## What has been tested
+
+This page and the guides describe the finished Ahoy. No family has used it yet. If you try something from the right side, please
+[tell us how it went](CONTRIBUTING.md).
+
+| Tried | Not tried |
+|---|---|
+| Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
+| Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
+| The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
+| Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
+| A Raspberry Pi with a 2-Mics Pi HAT, emulated, with a pretend sound card | The real board, its sound and its echo |
+| The Linux package, in a container | The Docker image, and home routers |
+
 ## More
 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
+- [Build guide](docs/build.md): the parts, the memory card, and plugging it together
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
 - [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know

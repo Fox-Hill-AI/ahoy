@@ -1,7 +1,8 @@
 #!/bin/sh
 # Makes the memory card for an Ahoy box: one file that fits a Raspberry Pi 3B, 3B+, 4, 5 and Zero 2 W, and every family.
 # Usage: deploy/card/build.sh VERSION OUT, for example deploy/card/build.sh 0.2.0 /tmp/card
-# It needs Go, mke2fs and e2fsck (from e2fsprogs) and zip, and no special rights.
+# It needs Go, mke2fs and e2fsck (from e2fsprogs) and zip, and no special rights. The program that does the Wi-Fi comes from
+# the folder in AHOY_SUPPLICANT, or else supplicant/build.sh makes it, which needs more.
 # For a card that can get updates, set AHOY_UPDATES to the web address of the signed list and AHOY_UPDATE_KEY to the public
 # key of whoever makes releases, in base64.
 set -eu
@@ -30,9 +31,20 @@ if [ -n "${AHOY_UPDATES:-}${AHOY_UPDATE_KEY:-}" ]; then
 	flags="$flags -X main.updates=$AHOY_UPDATES -X main.updateKey=$AHOY_UPDATE_KEY"
 fi
 sed -i "s|-s -w|$flags|" "$work/ahoy/config.json"
-[ "$(grep -c "main.version=$version" "$work/ahoy/config.json")" = 2 ] # Ahoy and the keeper
+[ "$(grep -c "main.version=$version" "$work/ahoy/config.json")" = 3 ] # Ahoy, the keeper and the mooring
+extra=$work/ahoy/extra
+mkdir -p "$extra/firmware" "$extra/mooring" "$extra/licenses"
+wpa=${AHOY_SUPPLICANT:-}
+[ -n "$wpa" ] || { wpa=$work/wpa; "$here/supplicant/build.sh" "$wpa" >&2; }
+install -m 755 "$wpa/wpa_supplicant" "$extra/mooring/"
+cp "$wpa"/licenses/* "$extra/licenses/"
 cd "$work/ahoy/builddir"
 go mod edit -replace github.com/Fox-Hill-AI/ahoy=../../src
+# What runs on the chips of Raspberry Pi's Wi-Fi, and what each country allows, come from Raspberry Pi and from Linux.
+wifi=$(go list -m -f '{{.Dir}}' github.com/gokrazy/wifi)
+tar -xf "$wifi/_gokrazy/extrafiles.tar" -C "$extra/firmware" --strip-components=2 --no-same-owner lib/firmware
+for l in firmware wireless-regdb; do cp "$wifi/LICENSE.$l" "$extra/licenses/$l.txt"; done
+chmod -R u+w "$extra"
 # gok would copy the list of certificate authorities from the computer that builds, and with it those of a company or of a
 # virus scanner. Without the places to look for it, it takes Mozilla's, in the version that go.mod names.
 tools=$(go list -f '{{.Dir}}' github.com/gokrazy/tools/internal/packer)

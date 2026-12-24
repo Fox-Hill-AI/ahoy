@@ -275,7 +275,7 @@ export const leaveHours = () => { draft = null; };
 
 /* ---------- who they are ---------- */
 
-const STARTS = [['first', 'A first phone', 'About 8 to 10. Night from 8 pm, half an hour with friends on school days.'], ['bigger', 'Getting bigger', 'About 11 or 12. Night from 9 pm, an hour with friends on school days.'], ['nearly', 'Nearly grown', '13 to 15. Night from 10 pm, two hours with friends on school days.']];
+const STARTS = [['first', 'A first phone', 'Night from 8 pm. Half an hour with friends on school days.'], ['bigger', 'More time', 'Night from 9 pm. An hour with friends on school days.'], ['nearly', 'A lot of freedom', 'Night from 10 pm. Two hours with friends on school days. Their messages stay private, and your phone doesn’t ring along.']];
 
 // startPicker chooses the hours a kid begins with.
 export function startPicker(change) {

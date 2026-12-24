@@ -1,6 +1,6 @@
 // A family sets up its box, from the carton to the first call, the way they do it: in the browser of a parent's cell
-// phone, with a home phone in the hall. The box, the server and the sound are real; Tailscale and the telephone are
-// pretend ones, see cmd/ahoy/stage_test.go.
+// phone, with a home phone in the hall. The box, the server and the sound are real; Tailscale, the Wi-Fi and the telephone
+// are pretend ones, see cmd/ahoy/stage_test.go.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -48,7 +48,7 @@ before(async () => {
     p.stdout.on('data', hear); p.stderr.on('data', hear);
     p.on('exit', c => no(new Error(`no box (${c}): ${log}`)));
   });
-  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}, MAP ${stage.name} 127.0.0.1`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=document-user-activation-required', `--host-resolver-rules=MAP ${stage.name}:443 ${stage.door}, MAP ${stage.name} 127.0.0.1, MAP 4.3.2.1:80 ${stage.own}, MAP captive.apple.com:80 ${stage.own}`, '--ignore-certificate-errors', '--no-proxy-server'], env: direct });
   mom = await open('Mom', { acceptDownloads: true });
   // Mom's screen at Tailscale. We press yes for her.
   await mom.route(u => u.href === stage.allow || u.pathname.startsWith('/auth/'), async r => {
@@ -68,15 +68,47 @@ after(async () => {
 
 const tailscale = async () => { const [t] = await Promise.all([mom.waitForEvent('page'), page.getByRole('link', { name: 'Open Tailscale' }).click()]); await t.getByRole('heading', { name: 'Done' }).waitFor(); await t.close(); };
 
-test('1. the phone rings, and the kid picks it up', async () => {
+const says = async words => { await until('the phone in the hall to ring', async () => (await does('bell')).on, 30000); await does('lift'); await until('the words ' + words, () => does('says', { words }), 30000); };
+
+test('0. the box gets onto the Wi-Fi, from Mom’s cell phone', async () => {
+  await says('wifi-join');
+  await does('hang');
+  const shore = await browser.newContext(phone), sheet = await shore.newPage(); // what a cell phone opens by itself on a Wi-Fi
+  const sent = [];
+  sheet.on('pageerror', e => problems.push(`the sheet: ${e.message}`));
+  sheet.on('request', r => r.method() === 'POST' && sent.push(r.postData()));
+  await sheet.goto('http://captive.apple.com/hotspot-detect.html');
+  assert.equal(sheet.url(), 'http://4.3.2.1/');
+  await title(sheet, 'Which Wi-Fi is yours?');
+  assert.ok(await sheet.getByRole('button', { name: /^Harbor Master/ }).isDisabled(), 'it offers a Wi-Fi that the box can’t use');
+  const connect = async word => {
+    await sheet.getByLabel('Its password').fill(word);
+    await press(sheet, 'Connect');
+  };
+  await sheet.getByRole('button', { name: /^Harbor Street/ }).click();
+  await title(sheet, 'Harbor Street');
+  await connect('short');
+  await sheet.getByText(/at least 8 letters/).waitFor();
+  await connect('wrong horse');
+  await title(sheet, 'Now listen for your home phone');
+  await says('wifi-password');
+  await does('hang');
+  await title(sheet, 'Harbor Street'); // it's back, and so is the page
+  await sheet.getByText(/typo in the password/).waitFor();
+  await connect('correct horse');
+  await title(sheet, 'Now listen for your home phone');
+  assert.equal(sent.length, 3);
+  assert.ok(!sent.some(x => /horse|short|Harbor/.test(x)), 'everybody near can read the password');
+  await says('wifi-on');
+  await shore.close();
+});
+
+test('1. the phone works, and says where to go on', async () => {
   page = await mom.newPage();
   await up(stage.box);
   await page.goto(stage.box);
-  await title(page, 'Your phone is ringing');
-  assert.ok((await does('bell')).on);
-  await does('lift');
-  await title(page, 'It works!');
   await does('hang');
+  await title(page, 'It works!');
   await press(page, 'Next: an address');
 });
 

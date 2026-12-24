@@ -753,7 +753,7 @@ func (s *Server) addChild(w http.ResponseWriter, r *http.Request, _ store.Device
 	reply(w, map[string]string{"id": p.ID})
 }
 
-// kid is a new child who starts with the rules for about their age.
+// kid is a new child who starts with the rules that a grown-up has picked. With a lot of freedom, their messages are their own.
 func kid(home, name string, at rules.Start) store.Person {
 	return store.Person{ID: store.NewID(), HomeID: home, Name: name, Rules: rules.Begin(at), AlsoRing: at != rules.Nearly, TakesMessages: true, PrivateMessages: at == rules.Nearly}
 }

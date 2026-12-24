@@ -1,6 +1,6 @@
 #!/bin/sh
 # Turns a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT V2.0 and Raspberry Pi OS Lite (64-bit) into a telephone and a small
-# phone company of its own. Run it with sudo, or let the first start do it (see README.md). It can be run again at any
+# phone system of its own. Run it with sudo, or let the first start do it (see README.md). It can be run again at any
 # time, for example with a newer program next to it: nothing the family has set up is lost.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

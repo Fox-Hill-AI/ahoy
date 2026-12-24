@@ -44,7 +44,31 @@ type Config struct {
 	ICE func(user string) []protocol.ICEServer
 	// Welcome says where a grown-up sets up the box. It is nil when that is done.
 	Welcome func() *Welcome
+	// Wifi says how the box is doing with the home Wi-Fi. It is nil when somebody
+	// else looks after that.
+	Wifi func() Wifi
+	// OpenWifi opens the box's own Wi-Fi, where a grown-up tells it another one.
+	// Somebody at a telephone can ask for it as long as MayOpen says so. online is
+	// whether that telephone reaches its server.
+	OpenWifi func()
+	MayOpen  func(online bool) bool
+	// Ashore is the box's address on its own Wi-Fi.
+	Ashore netip.Addr
 }
+
+// Wifi is how a box is doing with the home Wi-Fi, as far as people need to know.
+type Wifi string
+
+// What there is to say. When all is well, or a cable does the work, it's nothing.
+const (
+	WifiWait     Wifi = "wait"     // the box is busy with it
+	WifiJoin     Wifi = "join"     // its own Wi-Fi is open, for a grown-up to go on
+	WifiPassword Wifi = "password" // and this time the password was wrong
+	WifiAway     Wifi = "away"     // and that Wi-Fi isn't here
+	WifiNo       Wifi = "no"       // and something else was the matter
+	WifiOn       Wifi = "on"       // it has just worked
+	WifiLost     Wifi = "lost"     // the Wi-Fi that the box knows is out of reach
+)
 
 // Welcome is what a new box says into the first handset that is lifted.
 type Welcome struct {
@@ -185,7 +209,8 @@ func (b *Bridge) name(id string) string {
 }
 
 // Hello rings every telephone that is new here, so that somebody lifts one and
-// hears where to go on.
+// hears where to go on. Whoever is listening already hears it at once. When there
+// is something to say about the Wi-Fi, all telephones ring.
 func (b *Bridge) Hello() {
 	b.mu.Lock()
 	defer b.mu.Unlock()

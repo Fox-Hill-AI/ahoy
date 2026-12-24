@@ -4,8 +4,10 @@
 import { h, icon, mark, field, busy } from '/js/ui.js';
 import { qr } from '/js/qr.js';
 
-let s, drawn, went = sessionStorage.getItem('went') || '';
-const go = where => { went = where; sessionStorage.setItem('went', where); draw(); };
+// Some cell phones have no memory for the page that opens by itself on a Wi-Fi.
+const memory = (() => { try { return window.sessionStorage; } catch { return null; } })();
+let s, drawn, went = memory?.getItem('went') || '';
+const go = where => { went = where; memory?.setItem('went', where); draw(); };
 
 async function post(what, body = {}) {
   let r;
@@ -28,7 +30,83 @@ const out = (url, label) => h('a.btn.wide', { href: url, target: '_blank', rel: 
 const wait = text => h('p.wait', { role: 'status' }, text);
 const bell = (cls, name = 'phone-fill') => h('div.bell', { class: cls, 'aria-hidden': 'true' }, icon(name));
 
+/* ---------- the box's own Wi-Fi ---------- */
+
+// Nothing else is here: this page is for whoever is near, see package gangway. The Wi-Fi goes away as soon as the box
+// tries the one at home, and this page with it. So it says beforehand how things go on.
+let chosen = null, sent = '', before = 0;
+
+const bars = n => h('span.bars', { 'aria-label': `Signal ${n} of 4` }, [1, 2, 3, 4].map(i => h('i', { class: i <= n ? 'on' : '' })));
+
+function ashore() {
+  if (sent && s.why && s.tries > before) { // it's back, and so are we
+    chosen = s.why === 'password' ? { ...chosen, name: s.tried } : null;
+    sent = '';
+  }
+  if (sent) return ['sent', () => page(0, 'Now listen for your home phone', bell('on'),
+    h('p.sub', `The box is trying “${sent}”. The Wi-Fi called Ahoy goes away while it does, and so does this page.`),
+    h('ol.todo', h('li', h('span', h('b', 'Your home phone rings in about a minute'), 'Pick it up. It says whether it worked.')),
+      h('li', h('span', h('b', 'Put this cell phone back on your home Wi-Fi'), 'Most do that by themselves.')),
+      h('li', h('span', h('b', 'Open ahoy.local in your web browser'), 'There you go on. The home phone tells you that address, too.'))),
+    h('details.why', h('summary', icon('question'), 'It doesn’t ring'), h('p', 'Give it two minutes. Then look at the Wi-Fi list on this cell phone. If Ahoy is there again, join it once more: most likely there is a typo in the password. If it’s gone, the box is on your Wi-Fi, and you can open ahoy.local.')))];
+  if (chosen) return ['chosen' + chosen.name + s.tries, password];
+  return ['near' + JSON.stringify([s.near, s.why, s.tried]), near];
+}
+
+const five = 'Some boxes don’t see Wi-Fi names that end in 5G. If yours has a second name without it, choose that one.';
+const tried = () => s.tried && s.why && h('p.wrong', { role: 'alert' }, {
+  password: `The box couldn’t get onto “${s.tried}”. Most likely there is a typo in the password.`,
+  away: `The box can’t find “${s.tried}” from here. Check the name, or move the box closer to your router. ${five}`,
+  silent: `“${s.tried}” let the box in, but didn’t give it an address. Restart your router, then try again.`,
+}[s.why] || `The box couldn’t get onto “${s.tried}”. Try once more.`);
+
+const hard = 'The box can’t use this one. It asks for a user name, or for WPA3. Is it WPA3? Then open your router’s settings, and under Wi-Fi security choose WPA2/WPA3.';
+
+function near() {
+  const pick = n => { chosen = n; draw(); };
+  return page(0, ['Which ', h('span.nb', 'Wi-Fi'), ' is yours?'], tried(), h('p.sub', 'Your box needs it to reach your kid’s friends.'),
+    h('div.nets', s.near.map(n => h('button', { disabled: n.hard, onclick: () => pick(n) }, h('b', n.name, n.hard && h('small', hard)), n.locked && !n.hard && icon('lock-fill'), bars(n.bars))), !s.near.length && h('p.fine', 'The box doesn’t see any Wi-Fi from here. Move it closer to your router.')),
+    h('button.link', { onclick: () => pick({ name: '', locked: true }) }, 'It’s not in the list'));
+}
+
+function password() {
+  const text = more => h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', ...more });
+  // Whatever somebody has typed is still there when this page comes back.
+  const known = chosen.name, keep = what => e => { chosen[what] = e.target.value; };
+  const name = text({ required: true, maxlength: 32, value: chosen.typed || '', oninput: keep('typed') }), word = text({ required: !!known, maxlength: 63, value: chosen.word || '', oninput: keep('word') }), say = h('p.wrong', { role: 'alert' });
+  return page(0, known || 'Your Wi-Fi', known === s.tried && tried(),
+    h('form.card', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => {
+      const to = known || name.value;
+      say.textContent = await join(to, word.value);
+      if (!say.textContent) { sent = to; before = s.tries; draw(); }
+    }); } },
+      !known && field('Its name', name, 'Exactly as your router spells it. ' + five),
+      chosen.locked ? field('Its password', word, known ? 'Capital and small letters matter' : 'Leave it empty if there is none') : h('p', 'This Wi-Fi has no password.'), say,
+      h('p.fine', h('b', 'This page closes when you press Connect.'), ' Your home phone rings in about a minute and says whether it worked. If it stays quiet, put this cell phone on your home Wi-Fi and open ', h('b', 'ahoy.local'), '.'),
+      h('button.btn.wide', { type: 'submit' }, 'Connect')),
+    why('The box has no screen, so it made this small Wi-Fi of its own to talk to your cell phone. Your password is locked before it leaves this page, and only the box can open it. It stays on the box.'),
+    h('button.link', { onclick: () => { chosen = null; draw(); } }, icon('arrow-left'), 'Back'));
+}
+
+const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0)), base64 = b => btoa(String.fromCharCode(...b));
+
+// The lock comes from the box as well. Some browsers don't ask again for a file that didn't arrive, unless it has another name.
+let asked = 0;
+const lock = async () => { if (!window.nacl) await import('/nacl.js?' + ++asked); };
+
+// join locks the password for the box: everybody near can listen on a Wi-Fi without a password.
+async function join(name, password) {
+  if (s.near.some(n => n.name === name && n.hard)) return hard;
+  try { await lock(); } catch { return 'The box isn’t answering. Try again in a moment.'; }
+  try {
+    const mine = nacl.box.keyPair(), nonce = nacl.randomBytes(24);
+    return await post('join', { key: base64(mine.publicKey), nonce: base64(nonce), box: base64(nacl.box(new TextEncoder().encode(JSON.stringify({ name, password })), nonce, bytes(s.key), mine.secretKey)) });
+  } catch { return 'This cell phone can’t lock the password. Try another one, or a computer.'; }
+}
+
 /* ---------- 1. the phone ---------- */
+
+const cabled = () => s.cable === 'adapter';
 
 const here = () => s.phones.filter(p => p.state !== 'gone');
 
@@ -52,13 +130,13 @@ function phone() {
   if (s.install === 'busy') return ['install', () => page(1, 'Setting up the adapter', wait('This takes up to two minutes.'), h('p.sub', 'It gets a new password and everything it needs to know, and then it starts again.'))];
   if (s.install === 'done' && s.waited < 240) return ['installed', () => page(1, 'Almost', wait('The adapter is starting again.'), h('p.sub', 'Your phone rings in a minute or two.'))];
   if (s.waited < 120) {
-    return ['plug', () => page(1, 'Plug the phone in', h('p.sub', 'Any ordinary home phone will do, new or old.'),
-      h('ol.todo', h('li', h('span', h('b', 'The phone into the white adapter'), 'The small socket marked Phone.')), h('li', h('span', h('b', 'The adapter into your router'), 'With the network cable that came with it.')), h('li', h('span', h('b', 'The adapter into the wall'), 'It needs about two minutes to wake up. Then your phone rings.'))),
+    return ['plug' + s.cable, () => page(1, 'Plug the phone in', h('p.sub', 'Any ordinary home phone will do, new or old.'),
+      h('ol.todo', h('li', h('span', h('b', 'The phone into the white adapter'), 'The small socket marked Phone.')), h('li', cabled() ? h('span', h('b', 'The adapter into the Raspberry Pi'), 'With the network cable that came with it.') : h('span', h('b', 'The adapter into your router'), 'With the network cable that came with it.')), h('li', h('span', h('b', 'The adapter into the wall'), 'It needs about two minutes to wake up. Then your phone rings.'))),
       wait('Looking for your phone'), skip(), copy())];
   }
   if (s.adapters?.length) return ['adapter' + s.adapters + s.install + s.left, adapter];
-  return ['none', () => page(1, 'No phone yet', h('p.sub', 'The box can’t see an adapter on your network. Check these three:'),
-    h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
+  return ['none' + s.cable, () => page(1, 'No phone yet', h('p.sub', cabled() ? 'The box can’t see the adapter. Check these three:' : 'The box can’t see an adapter on your network. Check these three:'),
+    h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), cabled() ? 'One end in the adapter, the other in the Raspberry Pi.' : 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
     press('wide', 'Look again', () => post('look')), skip(), copy())];
 }
 
@@ -169,7 +247,7 @@ const onTop = () => {
   return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown('Press its button.'));
 };
 const asleep = () => s.wake || s.moved && s.waited > 180;
-const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'Your router has given this box a new number, and the white adapter is still looking in the old place. Unplug it for ten seconds, then plug it back in.'));
+const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'The white adapter is still looking for this box in the old place. Unplug it for ten seconds, then plug it back in.'));
 const when = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
 function ship() {
@@ -177,13 +255,13 @@ function ship() {
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
   return page(0, s.down || s.taken || s.wake || says[0] === 'off' ? 'Something needs a look' : 'All is well',
     s.taken && h('section.card', h('h3', 'Somebody has lost all their phones'), h('p', 'That’s what they said on another screen here at home, and now they have to sign in at Tailscale to show that they’re a captain. If you don’t know who it is, don’t sign in there for the next fifteen minutes.')),
-    h('section.card', row(...says), phones(), !s.board && !s.phones.length && row('new', 'No home phone', 'Plug an adapter into your router and press Add a phone.')),
+    h('section.card', row(...says), phones(), !s.board && !s.phones.length && row('new', 'No home phone', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug an adapter into your router and press Add a phone.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
     moved(),
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
     soon && !s.url && h('section.card', h('h3', 'Sign in again soon'), h('p', `The sign-in at Tailscale runs out on ${when(s.ends)}. It takes a minute, and nothing changes for your phones.`), press('wide', 'Sign in again', () => post('renew'))),
     h('a.btn.wide', { href: 'https://' + s.name }, 'Open Ahoy'),
     h('section.card', h('h3', 'A copy of everything'), h('p', 'If this box ever breaks, a new one can go on with your copy: same phones, same friends, same address. To save one, open the Helm in Ahoy, then Settings.'), row(s.copied ? '' : 'new', s.copied ? `Last saved on ${when(s.copied)}` : 'Not saved yet')),
-    h('div.also', press('wide.q', 'Add a phone', () => post('welcome'), () => go('more')),
+    h('div.also', !cabled() && press('wide.q', 'Add a phone', () => post('welcome'), () => go('more')),
       s.ends && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. ${soon ? '' : 'This page reminds you. '}To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
       s.step === 'ready' && press('wide.q', 'I’ve lost all my phones', () => post('lost'))));
 }
@@ -191,7 +269,7 @@ function ship() {
 const more = () => page(0, 'Another phone', h('p.sub', 'Plug the new adapter into your router and the wall now. For the next fifteen minutes the box lets it in.'), h('section.card', phones()), h('p.fine', 'When its phone rings or gives a dial tone, open the Helm in Ahoy and say whose it is.'), h('button.btn.wide.q', { onclick: () => go('') }, 'Done'));
 
 const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box connects your home phone to the Ahoy at ' + s.server.replace('https://', '') + '.'),
-  h('section.card', phones(), !s.board && !s.phones.length && row('new', 'No home phone yet', 'Plug the adapter into your router and the wall.')), moved(),
+  h('section.card', phones(), !s.board && !s.phones.length && row('new', 'No home phone yet', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug the adapter into your router and the wall.')), moved(),
   s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.board ? 'Press the button on the box' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
   h('a.btn.wide', { href: s.server }, 'Open Ahoy'),
   !s.phones.some(p => p.ours) && press('wide.q', 'Use another Ahoy', () => post('there', { server: '' }), () => go('address')));
@@ -207,8 +285,12 @@ const wrecked = () => page(0, 'The box can’t read its card', h('p.sub', 'Unplu
   h('p.fine', 'No copy? Then the box starts from the beginning, and your family sets it up again.'));
 
 function view() {
+  if (s.own) {
+    if (!asked) lock().catch(() => {}); // so that it is here when somebody presses Connect
+    return ashore();
+  }
   if (s.wrecked) return ['wrecked', wrecked];
-  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied]);
+  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi]);
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];
   if (went === 'copy') return ['copy', restore];
@@ -234,9 +316,15 @@ async function look() {
     failed = 0;
     draw();
     // Nobody has to press a button for us to look around, but not all the time either.
-    if (!s.home && s.waited > 110 && !here().length && s.install !== 'busy' && Date.now() - looked > 45e3) { looked = Date.now(); post('look'); }
+    if (!s.own && !s.home && s.waited > 110 && !here().length && s.install !== 'busy' && Date.now() - looked > 45e3) { looked = Date.now(); post('look'); }
   } catch {
-    if (++failed === 5) { drawn = 'away'; document.getElementById('app').replaceChildren(page(0, 'Where did the box go?', h('p.sub', 'It isn’t answering. Is it plugged in, and is this device on your home Wi-Fi?'), wait('Trying again'))); }
+    if (sent) return; // the box has gone to try it, as we said
+    if (++failed === 5) {
+      drawn = 'away';
+      document.getElementById('app').replaceChildren(s?.own
+        ? page(0, 'Back to Ahoy', h('p.sub', 'This device has left the Wi-Fi called Ahoy. Some do that, because there is no internet on it. Open Settings, then Wi-Fi, and choose Ahoy once more. This page goes on by itself then.'), wait('Looking for the box'))
+        : page(0, 'Where did the box go?', h('p.sub', 'It isn’t answering. Is it plugged in, and is this device on your home Wi-Fi?'), wait('Trying again')));
+    }
   }
 }
 

@@ -7,13 +7,18 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
 	"net/netip"
+	"strings"
+	"sync/atomic"
 	"time"
+
+	"github.com/Fox-Hill-AI/ahoy/internal/dhcp"
 )
 
 // Cable is the private link between the box and its adapter. Serve gives the adapter an address and all its settings,
@@ -32,8 +37,14 @@ type Cable struct {
 	Log       *slog.Logger
 	// Trouble is told when another network is on the cable, and called with "" when that is over. It may be nil.
 	Trouble func(why string)
+	// Guarded says that somebody else makes sure that only an adapter is on the cable, and ends Serve when that is over.
+	// Without it we look ourselves, which needs CAP_NET_RAW.
+	Guarded bool
+	// Web says that our web server already answers at this address, with Settings. Then Serve leaves port 80 alone.
+	Web bool
 
-	other netip.Addr // whoever else gives out addresses on the cable
+	alone atomic.Bool // nobody else gives out addresses on this cable
+	other netip.Addr  // whoever does
 }
 
 // Serve runs until ctx ends. It needs the right to use the ports 67, 80 and 443, and it takes them on this one
@@ -52,7 +63,7 @@ func (c *Cable) Serve(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if _, e := net.InterfaceByName(c.Interface); c.Interface == "" || !errors.Is(err, errGone) && !(errors.As(err, &gone) && e != nil) {
+		if _, e := net.InterfaceByName(c.Interface); c.Interface == "" || !errors.Is(err, dhcp.ErrGone) && !(errors.As(err, &gone) && e != nil) {
 			return err
 		}
 		if s := err.Error(); s != told {
@@ -74,8 +85,14 @@ func (c *Cable) Settings() *Settings {
 		Phone: c.Phone, Where: c.Where, Zone: c.Zone, Log: c.Log}
 }
 
-// errGone is in every error that only means "not now".
-var errGone = errors.New("the network port has gone")
+// Where adapters look for the address of their settings. The second one is only for this maker.
+const optConfig, optConfigGS = 66, 160
+
+// mine says whether something on the cable is an adapter. Should the cable end in a home network after all, for example
+// while its router is still starting, nothing else there gets an address from us.
+func mine(mac net.HardwareAddr, maker string) bool {
+	return makers.MatchString(hex.EncodeToString(mac)) || strings.HasPrefix(maker, "HT8")
+}
 
 func (c *Cable) serve(ctx context.Context, log *slog.Logger) error {
 	us := c.Net.Addr().String()
@@ -96,12 +113,15 @@ func (c *Cable) serve(ctx context.Context, log *slog.Logger) error {
 	if c.Interface != "" {
 		lc.Control = onlyOn(c.Interface)
 	}
-	plain, err := lc.Listen(ctx, "tcp4", us+":80")
-	if err != nil {
-		return err
-	}
-	defer plain.Close()
 	ends := make(chan error, 4)
+	if !c.Web {
+		plain, err := lc.Listen(ctx, "tcp4", us+":80")
+		if err != nil {
+			return err
+		}
+		defer plain.Close()
+		go func() { ends <- web.Serve(plain) }()
+	}
 	if c.Interface != "" {
 		pc, err := lc.ListenPacket(ctx, "udp4", ":67")
 		if err != nil {
@@ -113,14 +133,16 @@ func (c *Cable) serve(ctx context.Context, log *slog.Logger) error {
 			return err
 		}
 		defer safe.Close()
-		t := &leases{net: c.Net, config: "http://" + us, by: map[[6]byte]lease{}, log: log}
+		t := &dhcp.Server{Net: c.Net, Extra: map[byte]string{optConfig: "http://" + us, optConfigGS: "http://" + us}, Guest: mine, Open: c.alone.Load, Log: log}
 		ctx, stop := context.WithCancel(ctx)
 		defer stop()
-		go func() { ends <- guard(ctx, c.Interface, c.watch(t, log)) }()
-		go func() { ends <- serveDHCP(pc, t, log) }()
+		c.alone.Store(c.Guarded)
+		if !c.Guarded {
+			go func() { ends <- dhcp.Watch(ctx, c.Interface, c.watch(log)) }()
+		}
+		go func() { ends <- t.Serve(pc) }()
 		go func() { ends <- web.ServeTLS(safe, "", "") }() // a new V2 may ask this way first
 	}
-	go func() { ends <- web.Serve(plain) }()
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -129,10 +151,10 @@ func (c *Cable) serve(ctx context.Context, log *slog.Logger) error {
 	}
 }
 
-// watch turns what the guard sees into who gets addresses.
-func (c *Cable) watch(t *leases, log *slog.Logger) func(bool, netip.Addr) {
+// watch turns what a look at the cable finds into who gets addresses.
+func (c *Cable) watch(log *slog.Logger) func(bool, netip.Addr) {
 	return func(alone bool, other netip.Addr) {
-		t.alone.Store(alone)
+		c.alone.Store(alone)
 		if !alone && !other.IsValid() || other == c.other {
 			return // still looking, or nothing new
 		}

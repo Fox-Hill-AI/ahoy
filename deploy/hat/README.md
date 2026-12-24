@@ -1,8 +1,8 @@
 # Ahoy on a Raspberry Pi with a 2-Mics Pi HAT
 
 A Raspberry Pi 3B with a ReSpeaker 2-Mics Pi HAT **V2.0** on top, and headphones or a speaker in its round socket. It is
-the family's phone company (`ahoy box`) and a telephone at the same time: no adapter, no old phone. **Nobody has run it on
-a real one yet.** It was tried on emulated computers, see `test/hat`.
+the family's own phone system (`ahoy box`) and a telephone at the same time: no adapter, no home phone. **Nobody has run it
+on a real one yet.** It was tried on emulated computers, see `test/hat`.
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ V1 of the board has another sound chip (WM8960) and doesn't work with this. V2.0
 
 1. In Raspberry Pi Imager 2 choose the board, "Raspberry Pi OS (other)", "Raspberry Pi OS Lite (64-bit)" and the card. As the
    host name write `ahoypi`, not `ahoy`: that name belongs to the page that sets everything up. Fill in a user name with a
-   password, the Wi-Fi if there is no network cable, and turn on SSH.
+   password and your home Wi-Fi, and turn on SSH. Instead of the Wi-Fi, a network cable into the router works too.
 2. Put the card in again. Unpack `ahoy-hat-card.zip` onto the drive called `bootfs`, so that `ahoy`, `vendor-data` and
    `hat.txt` lie next to `config.txt`.
 3. Put the card into the Raspberry Pi and give it power. It installs itself, restarts once, and then rings.
@@ -34,7 +34,7 @@ A newer program: copy the new `ahoy` folder over the old one on the card, and ru
 | during a call, all lights are green | press to hang up |
 | one dim green light | press once to call the first person in the crew, twice for the second, up to nine. Hold it for messages |
 | one slow blue light | starting, looking for the server, or it belongs to nobody yet. Press it to hear what to do next. Hold it until the lights turn pink, speak after the beep, and hear yourself |
-| one slow orange light | no home network: plug in a cable, or check the name and password of the Wi-Fi |
+| one slow orange light | no home network: check the name and password of the Wi-Fi, or plug in a network cable |
 | one slow red light | the sound doesn't work. The page at http://ahoy.local says why |
 
 It hangs up by itself when a call or a message is over. When nobody answers, it says so and hangs up. It doesn't offer to

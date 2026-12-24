@@ -1,6 +1,6 @@
 /* The page that sets up a box. Everything it shares with the app comes from app.css. */
 .scr.box { gap: 18px; padding-bottom: 48px }
-.box h1 { margin: 6px 0 0 }
+.box h1 { margin: 6px 0 0; overflow-wrap: anywhere }
 .box .sub { margin: 0 }
 .where { display: flex; gap: 6px; margin-left: auto }
 .where i { width: 26px; height: 6px; border-radius: 3px; background: var(--panel-2) }
@@ -42,3 +42,19 @@ details.why p { color: var(--ink-2); font-size: 15px; margin-top: 8px; text-wrap
 .box .fine a { color: inherit }
 .box input[type=file] { padding: 11px 14px }
 .box input[type=file]::file-selector-button { border: 0; border-radius: 9px; padding: 5px 12px; margin-right: 12px; background: var(--line); color: var(--ink); font: inherit; font-size: 14px }
+.nets { display: grid; gap: 8px }
+.nets button { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 18px; border-radius: 20px; background: var(--panel); text-align: left }
+.nets button:active { scale: .98 }
+.nets b { flex: 1; font-size: 17px; font-weight: 750; line-height: 1.25; overflow-wrap: anywhere }
+.nets small { display: block; margin-top: 3px; color: var(--ink-2); font-size: 14px; font-weight: 600 }
+.nets svg.i { width: 18px; height: 18px; color: var(--ink-2) }
+.nets button:disabled { opacity: 1; background: none; box-shadow: inset 0 0 0 1px var(--panel) }
+.nets button:disabled b { color: var(--ink-2) }
+.nets button:disabled .bars { opacity: .45 }
+.bars { display: flex; align-items: end; gap: 3px; height: 18px }
+.bars i { width: 5px; height: 6px; border-radius: 2px; background: var(--line) }
+.bars i:nth-child(2) { height: 10px }
+.bars i:nth-child(3) { height: 14px }
+.bars i:nth-child(4) { height: 18px }
+.bars i.on { background: var(--doubloon) }
+.nb { white-space: nowrap; }

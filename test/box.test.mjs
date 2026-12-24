@@ -23,8 +23,8 @@ before(async () => {
   browser = await chromium.launch();
   page = await (await browser.newContext({ viewport: { width: 360, height: 740 } })).newPage();
   page.on('pageerror', e => errors.push(e.message));
-  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await page.route('**/state', r => r.fulfill({ json: { ...alone, ...now } }));
+  page.on('console', m => m.type() === 'error' && now && errors.push(m.text()));
+  await page.route('**/state', r => now ? r.fulfill({ json: { ...alone, ...now } }) : r.fulfill({ status: 503 }));
   await page.route(u => /^\/(ring|look|install|address|there|renew|lost|welcome)$/.test(u.pathname), async r => { posts.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]); await r.fulfill({ json: { say: '' } }); });
   now = {};
   await page.goto(at);
@@ -53,9 +53,62 @@ test('a box with a sound board on top', async () => {
   await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Press the button on the box');
 });
 
+const net = (name, bars, locked = true, hard = false) => ({ name, bars, locked, hard }), key = Buffer.alloc(32, 9).toString('base64');
+
+test('the box’s own Wi-Fi', async () => {
+  const own = { own: true, key, tries: 0, near: [net('Harbor Street', 4), net('Cafe', 3, false), net('Office', 2, true, true), net('A name of exactly thirty-two let', 1)] };
+  let say = '';
+  const lost = u => u.pathname === '/nacl.js';
+  await page.route(lost, r => r.abort());
+  await page.route('**/join', async r => { posts.push(['/join', r.request().postDataJSON()]); await r.fulfill({ json: { say } }); });
+  await shows({ ...own, near: [] }, 'Which Wi-Fi is yours?', /doesn’t see any Wi-Fi/);
+  await shows(own, 'Which Wi-Fi is yours?', 'Harbor Street', /choose WPA2\/WPA3/);
+  await page.getByRole('button', { name: /^Cafe/ }).click();
+  await shows(own, 'Cafe', 'This Wi-Fi has no password.');
+  await page.getByRole('button', { name: 'Back' }).click();
+  await page.getByRole('button', { name: /not in the list/ }).click();
+  await shows(own, 'Your Wi-Fi', 'Leave it empty if there is none');
+  await page.getByLabel('Its name').fill('Office');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByText(/choose WPA2\/WPA3/).waitFor();
+  await page.getByLabel('Its name').fill('Hidden');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByText('The box isn’t answering. Try again in a moment.').waitFor();
+  await page.unroute(lost);
+  errors.splice(0, errors.length, ...errors.filter(e => !/ERR_FAILED/.test(e))); // we did that
+  say = 'One moment, please.';
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await page.getByText(say).waitFor();
+  assert.equal(await page.getByLabel('Its name').inputValue(), 'Hidden'); // nobody types it twice
+  say = '';
+  await page.getByLabel('Its password').fill('correct horse');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await shows(own, 'Now listen for your home phone', /“Hidden”/);
+  const [what, sent] = posts.at(-1);
+  assert.equal(what, '/join');
+  assert.deepEqual(Object.keys(sent).sort(), ['box', 'key', 'nonce']);
+  await shows({ ...own, tries: 1, tried: 'Hidden', why: 'away' }, 'Which Wi-Fi is yours?', /can’t find “Hidden”/);
+  await page.getByRole('button', { name: /^Harbor Street/ }).click();
+  await page.getByLabel('Its password').fill('wrong horse');
+  await page.getByText(/Your home phone rings in about a minute/).waitFor();
+  now = null; // the cell phone goes to a Wi-Fi with internet for a while
+  await page.getByRole('heading', { name: 'Back to Ahoy' }).waitFor({ timeout: 9000 });
+  await shows({ ...own, tries: 1, tried: 'Hidden', why: 'away' }, 'Harbor Street');
+  assert.equal(await page.getByLabel('Its password').inputValue(), 'wrong horse');
+  await page.getByRole('button', { name: 'Connect' }).click();
+  await shows({ ...own, tries: 1, tried: 'Hidden', why: 'away' }, 'Now listen for your home phone');
+  await shows({ ...own, tries: 2, tried: 'Harbor Street', why: 'password' }, 'Harbor Street', /typo in the password/);
+  assert.equal(await page.getByLabel('Its password').inputValue(), 'wrong horse'); // so that they can find the typo
+  await page.getByRole('button', { name: 'Back' }).click();
+  await shows({ ...own, tries: 2, tried: 'Hidden', why: 'silent' }, 'Which Wi-Fi is yours?', /Restart your router/);
+  await shows({ ...own, tries: 3, tried: 'Hidden', why: 'other' }, 'Which Wi-Fi is yours?', /Try once more/);
+});
+
 test('the phone', async () => {
   await shows({}, 'Plug the phone in', 'Looking for your phone');
-  await shows({ waited: 200 }, 'No phone yet');
+  await shows({ cable: 'adapter' }, 'Plug the phone in', 'The adapter into the Raspberry Pi');
+  await shows({ waited: 200, cable: 'adapter' }, 'No phone yet', /the other in the Raspberry Pi/);
+  await shows({ waited: 200 }, 'No phone yet', /in your router/);
   await page.getByRole('button', { name: 'Look again' }).click();
   await shows({ waited: 200, adapters: ['0A:0B:0C'] }, 'We found the adapter', '0A:0B:0C');
   await page.getByLabel('Password on the label').fill('Secret 1');

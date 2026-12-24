@@ -37,6 +37,7 @@ for m in mods:
 add("Figtree, a typeface", "", [root / "web/app/fonts/Figtree-OFL.txt"])
 add("Grenze Gotisch, a typeface", "", [root / "web/app/fonts/GrenzeGotisch-OFL.txt"])
 add("Phosphor Icons", "", [root / "web/app/img/icons-LICENSE.txt"])
+add("TweetNaCl.js", "1.0.3", [root / "internal/gangway/page/nacl-LICENSE.txt"])
 
 add("The description of the ReSpeaker 2-Mics Pi HAT V2.0, by Seeed Studio", "", [root / "deploy/hat/files/respeaker-LICENSE.txt"])
 

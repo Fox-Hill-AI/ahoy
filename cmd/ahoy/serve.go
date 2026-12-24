@@ -129,7 +129,7 @@ func serve(ctx context.Context, args []string) error {
 	return c.run(ctx, site)
 }
 
-// terms are what a phone company starts with.
+// terms are what a server starts with.
 type terms struct {
 	db            *store.DB
 	log           *slog.Logger

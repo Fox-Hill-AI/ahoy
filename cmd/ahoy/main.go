@@ -1,4 +1,4 @@
-// Command ahoy is a phone company for one family and the people they trust: one
+// Command ahoy is a phone system for one family and the people they trust: one
 // program with the server, the phone app and the parent controls in it.
 package main
 
@@ -22,7 +22,7 @@ import (
 // version is set when a release is built.
 var version = "dev"
 
-const usage = `Ahoy: a private phone company for your family.
+const usage = `Ahoy: a private phone system for your family.
 
   ahoy box       all of it in one small computer at home, set up from a cell phone
   ahoy serve     run the server, with the phone app and the Helm in it

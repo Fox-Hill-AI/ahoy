@@ -59,7 +59,7 @@ numbers that a captain types, or with a link that works once. A captain can remo
 
 ## Home phones
 
-A home phone plugs into an adapter that you can buy, and the adapter plugs into the router, or into a network port of its own on the box.
+A home phone plugs into an adapter that you can buy, and the adapter plugs into the box. It can also plug into the router.
 The program tells the adapter what to do, and to the server the telephone is a phone like any other. It speaks where an app
 would show words, and plays the tones a home phone expects. The telephone itself can't encrypt anything, so its calls are
 unlocked in the box and travel from there to the adapter as they are, on your home network or on the cable.
@@ -70,6 +70,10 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
 
 `ahoy box` is the server, the home phone and a setup page in one, for a family that wants its own.
 
+- **The Wi-Fi.** A Raspberry Pi with our memory card has no screen, so somebody has to tell it the password of the home Wi-Fi. It opens a
+  small Wi-Fi of its own called Ahoy, with one page on it, and a grown-up types the password there on a cell phone. The page locks the
+  password before it sends it. Once a family lives in the box, only somebody at the home phone can open that Wi-Fi again, with the # key,
+  and only while calls don't get out. A program of its own does this, `deploy/card/mooring`, because Ahoy itself has no right to change networks.
 - **The setup page** is at `http://ahoy.local`, only on the home network, and open to everybody there. So it never shows names or
   calls, and what could hurt needs more: a captain who lost every phone has to sign in to the family's Tailscale account again.
   Until they have, the other captains hear of it, and no other browser at home sees the page to sign in.
@@ -99,6 +103,7 @@ such a telephone doesn't offer to record a message: a microphone could stay on i
 | `internal/bridge`, `internal/media`, `line` | the client without a screen, and its sound |
 | `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
 | `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
+| `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
 | `internal/hat`, `deploy/hat` | the Raspberry Pi with a sound board on top |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

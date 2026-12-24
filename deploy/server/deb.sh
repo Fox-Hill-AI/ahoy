@@ -26,7 +26,7 @@ Priority: optional
 Depends: systemd
 Installed-Size: $(du -sk "$tree" | cut -f1)
 Homepage: https://github.com/Fox-Hill-AI/ahoy
-Description: private phone company for your family
+Description: private phone system for your family
  A server that lets kids call the people their family has said yes to, from
  a phone app in the browser or an old home phone.
 END
