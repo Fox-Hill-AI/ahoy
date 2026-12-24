@@ -29,6 +29,9 @@ test('the guide leads from nothing to a line that works', o, async () => {
   await dad.goto(v.url + '#helm/home');
   await shot('0-settings');
   await press(dad, 'Get a phone number');
+  await dad.getByRole('heading', { name: 'Bring your own calling service' }).waitFor();
+  await shot('0-choice');
+  await dad.getByRole('button', { name: /Show me one that fits/ }).click();
   await isOpen('Open an account');
   assert.equal(await step('911').isDisabled(), true, '911 comes before there is a line');
   await shot('1-account');
@@ -186,11 +189,20 @@ test('a home phone makes the test call, too', o, async () => {
     await press(dad, 'Yes, add it');
     await kitchen.says(/this is June’s telephone/);
     kitchen.type('hang');
+    // The Helm saves the address first. Then somebody dials 933 in the kitchen, and the Helm asks.
+    await dad.goto(v.url + '#helm/number');
+    await step('911').click();
+    await press(dad, 'We’re moving');
+    await dad.getByLabel('Your address').fill('9 Mill Lane, Hudson NY 12534');
+    await press(dad, 'Or dial 933 on a home phone');
+    await dad.getByText('Now pick up a home phone and dial 933.').waitFor();
     kitchen.type('lift');
     await kitchen.tone(350, 'the dial tone');
     kitchen.type('933');
     await kitchen.tone(440, 'the test line');
     kitchen.type('hang');
+    await press(dad, 'Yes, it did');
+    await dad.getByText('It works, and it can call 911.').waitFor();
     await pbx.idle();
   } finally { kitchen.stop(); }
 });
@@ -207,7 +219,7 @@ test('another account has to be tested anew, and the line can go away under the 
   await press(dad, 'All settings of this line');
   await dad.locator('dialog').getByLabel('User name').fill('17775550199');
   await press(dad, 'Save');
-  await dad.getByText('911 is off until you’ve made the test call').waitFor();
+  await dad.getByText('911 is off until you’ve checked it again').waitFor();
   await isOpen('Connect it to Ahoy');
   await dad.getByText('Callcentric said no').waitFor();
   await step('911').click();
@@ -216,6 +228,7 @@ test('another account has to be tested anew, and the line can go away under the 
   await press(dad, 'All settings of this line');
   await press(dad, 'Remove this line');
   await press(dad, 'Remove');
+  await press(dad, 'Get a phone number');
   await isOpen('Connect it to Ahoy');
   assert.equal(await step('911').isDisabled(), true);
 });

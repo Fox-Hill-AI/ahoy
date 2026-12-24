@@ -777,6 +777,25 @@ func TestTheTestCall(t *testing.T) {
 		time.Sleep(20 * time.Minute)
 		d.say(protocol.HangUp)
 
+		// Where the test line has another number, 933 still reaches it.
+		f.do(func(tx *store.Tx) error { l, _ := tx.Line("a"); l.TestNumber = "15555550911"; return tx.SaveLine(l) })
+		dial(d, "933", "a")
+		if d.last(protocol.Calling); trunk.line != "a" || trunk.number != "15555550911" {
+			t.Errorf("the test goes to %q over %q", trunk.number, trunk.line)
+		}
+		trunk.up(protocol.Up{Type: protocol.HangUp})
+		// Somebody may answer there, so a kid can't stay for long.
+		j.got = nil
+		dial(j, "933", "a")
+		j.last(protocol.Calling)
+		trunk.up(protocol.Up{Type: protocol.Answer})
+		trunk.up(protocol.Up{Type: protocol.Media, State: "connected"})
+		j.media("connected")
+		if l := j.last(protocol.Live); l.Limit != 300 {
+			t.Errorf("a kid may talk for %d seconds", l.Limit)
+		}
+		j.say(protocol.HangUp)
+
 		// With two lines for 911, it takes the one that works.
 		f.do(func(tx *store.Tx) error { l, _ := tx.Line("a"); l.Emergency = true; return tx.SaveLine(l) })
 		for range 5 {

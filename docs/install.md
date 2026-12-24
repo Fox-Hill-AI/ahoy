@@ -195,8 +195,9 @@ Then, in the Helm:
 To make an old phone or tablet a kid's phone, open the address in Chrome and choose **Add to Home screen** from its menu.
 Keep it plugged in and open: a browser that sleeps can only show a notification, not ring.
 
-Outside the USA, set `AHOY_EMERGENCY` to your emergency numbers, such as `112,999`. Ahoy never dials those by accident and
-tells the kid to use another phone.
+Outside the US and Canada, set `AHOY_EMERGENCY` to your emergency numbers, the usual one first, such as `999,112`. The ready
+memory card can't do that yet. Ahoy refuses these numbers and tells the kid to use another phone, until a captain has confirmed
+the first one for a [phone line](lines.md#911).
 
 ## 4. Keep it running
 

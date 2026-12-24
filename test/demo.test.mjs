@@ -82,12 +82,14 @@ test('the try-out page: every step it suggests', async t => {
   // The guide to a real phone number, to its end.
   await dad.getByRole('button', { name: 'Settings', exact: true }).click();
   await dad.getByRole('button', { name: 'Get a phone number' }).click();
-  await dad.getByRole('button', { name: 'I have an account' }).click();
-  await dad.getByRole('button', { name: 'I’ve ordered both' }).click();
-  await dad.getByLabel('Your Callcentric number').fill('17775550123');
+  await dad.getByRole('button', { name: /I bring my own/ }).click();
+  await dad.getByRole('button', { name: 'I have one that fits' }).click();
+  await dad.getByRole('button', { name: 'I have them' }).click();
+  await dad.getByLabel('Server').fill('sip.example.com');
+  await dad.getByLabel('User name').fill('ahoy');
   await dad.getByLabel('Password').fill('anything');
   await dad.getByRole('button', { name: 'Connect', exact: true }).click();
-  await dad.getByLabel('The phone number you ordered').fill('6465550123');
+  await dad.getByLabel('Your phone number').fill('6465550123');
   await dad.getByRole('button', { name: 'Save', exact: true }).click();
   await dad.getByLabel('Your address').fill('12 Harbor Street, Brooklyn NY 11231');
   await dad.getByRole('button', { name: 'Make the test call' }).click();

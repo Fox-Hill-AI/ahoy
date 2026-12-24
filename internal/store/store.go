@@ -587,12 +587,13 @@ type Line struct {
 	Number                                                                                   string    // what people call to reach it, if a captain has said so
 	Tested                                                                                   time.Time // the last test call for 911 that got through
 	Confirmed                                                                                time.Time // when a captain said that 911 gets the right address
+	TestNumber                                                                               string    // the test line for 911 at this calling service, if it isn't 933
 }
 
-const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency, number, tested, confirmed"
+const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency, number, tested, confirmed, test_number"
 
 func scanLine(l *Line, scan func(...any) error) error {
-	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency, &l.Number, unix{&l.Tested}, unix{&l.Confirmed})
+	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency, &l.Number, unix{&l.Tested}, unix{&l.Confirmed}, &l.TestNumber)
 }
 
 // Line finds one line.
@@ -607,12 +608,12 @@ func (t *Tx) Lines(home string) ([]Line, error) {
 
 // AddLine stores a new line.
 func (t *Tx) AddLine(l Line) error {
-	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), now())
+	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.TestNumber, now())
 }
 
 // SaveLine stores a changed line.
 func (t *Tx) SaveLine(l Line) error {
-	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=?, number=?, tested=?, confirmed=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.ID)
+	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=?, number=?, tested=?, confirmed=?, test_number=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.TestNumber, l.ID)
 }
 
 // LineTested notes that the test line of 911 was heard over this line.

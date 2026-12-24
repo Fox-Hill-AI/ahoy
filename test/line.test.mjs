@@ -28,6 +28,23 @@ test('the Helm says what is wrong with a line, and when it is ready', o, async (
   await dad.getByRole('button', { name: /Home number.*Works/ }).waitFor();
 });
 
+test('911 on a phone system at home takes the same way as everywhere: the test call first', o, async () => {
+  await dad.getByRole('button', { name: /Home number/ }).click();
+  await dad.locator('dialog').getByText('Off. It works only if this line can really reach 911').waitFor();
+  await press(dad, 'Set up 911');
+  await dad.locator('[aria-expanded=true][aria-label="Step 5: 911"]').waitFor();
+  await dad.getByLabel('Your address').waitFor();
+  assert.equal(await dad.getByRole('button', { name: 'Yes, it did' }).count(), 0, 'nobody has heard an address yet');
+  // When the line is out of order, step 3 takes the address of a phone system at home, too.
+  await press(dad, 'All settings of this line');
+  await dad.locator('dialog').getByLabel('Password').fill('changed at home');
+  await press(dad, 'Save');
+  await press(dad, 'Look at step 3');
+  await dad.getByLabel('Password').fill('secret101');
+  await press(dad, 'Try again');
+  await dad.getByLabel('Your address').waitFor();
+});
+
 async function add(name, number) {
   await dad.goto(v.url + '#helm');
   await dad.getByRole('button', { name: /June/ }).first().click();

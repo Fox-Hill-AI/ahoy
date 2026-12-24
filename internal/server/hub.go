@@ -409,8 +409,9 @@ func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number str
 	s.refuse(p, ref, protocol.WhyEmergency, emergencyWords(number), time.Time{})
 }
 
-// testCall is the test line for 911 that phone companies in the USA and Canada
-// have. A voice reads out the address that 911 would get.
+// testCall is the test line for 911 that most calling services in the USA have.
+// A voice reads out the address that 911 would get. Where the test line has
+// another number, 933 still reaches it from every phone of the home.
 const testCall = "933"
 
 // dialTest calls the test line. No rule of the house stops it, and it works
@@ -418,15 +419,18 @@ const testCall = "933"
 // switched on. It says false when this home has no line.
 func (s *Server) dialTest(p *phone, m protocol.Up, me store.Person) bool {
 	l, ok := s.bestLine(me.HomeID, func(l store.Line) bool { return m.To.Line == "" || l.ID == m.To.Line })
-	if !ok || !s.emergency["911"] {
+	if !ok || !s.emergency["911"] || s.emergency[l.TestNumber] {
 		return false
 	}
 	peer := protocol.Peer{Name: "911 test line", Number: testCall, Grown: true, Via: "number"}
 	c := s.newCall(me.HomeID, p, me.ID, protocol.Peer{Name: me.Name, Flag: me.Flag, Grown: me.Grown, Via: "ahoy"})
 	c.test = l.ID
+	if !me.Grown { // the test line may be a person at the calling service
+		c.limit = 5 * time.Minute
+	}
 	c.callees = []*callee{{seen: peer, line: &l}}
 	p.send(protocol.Down{Type: protocol.Calling, Ref: m.Ref, Call: c.id, Peer: &peer, State: "trying"})
-	s.ringLine(c, testCall)
+	s.ringLine(c, cmp.Or(l.TestNumber, testCall))
 	return true
 }
 

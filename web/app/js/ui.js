@@ -79,8 +79,8 @@ export const dateNow = (plus = 0) => { const [m, d, y] = dayKey(Date.now() + plu
 export const spell = min => `${(Math.floor(min / 60) + 11) % 12 + 1}${min % 60 ? ':' + String(min % 60).padStart(2, '0') : ''}\u00a0${min % 1440 < 720 ? 'am' : 'pm'}`;
 export const long = s => s < 60 ? `${s} ${s === 1 ? 'second' : 'seconds'}` : s < 120 ? '1 minute' : `${Math.round(s / 60)} minutes`;
 export const count = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-// telephone writes a number the way people do: (646) 555-0123.
-export const telephone = n => (n || '').replace(/^1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
+// telephone writes a number the way people do: (646) 555-0123. One of another country keeps its +, so that it can be typed again.
+export const telephone = n => /^[2-9]\d{7,}$/.test(n || '') ? '+' + n : (n || '').replace(/^1(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 export const names = list => list.length < 2 ? list.join('') : list.slice(0, -1).join(', ') + ' and ' + list.at(-1);
 
 /* ---------- things that float ---------- */

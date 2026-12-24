@@ -149,7 +149,7 @@ type Change struct {
 	At  time.Time `json:"at"`
 }
 
-// Line connects Ahoy to another calling platform or a phone company over SIP.
+// Line connects Ahoy to another calling platform or a calling service over SIP.
 // The password can be set but never read back.
 type Line struct {
 	ID        string `json:"id"`
@@ -176,8 +176,10 @@ type Line struct {
 	// Confirmed is when a captain last said that 911 gets the right address. It
 	// is empty after the address or the account has changed.
 	Confirmed *time.Time `json:"confirmed,omitempty"`
-	State     string     `json:"state"` // "ready", "connecting" or "error"
-	Problem   string     `json:"problem,omitempty"`
+	// TestNumber is the test line for 911 at this calling service. Empty means 933.
+	TestNumber string `json:"testNumber,omitempty"`
+	State      string `json:"state"` // "ready", "connecting" or "error"
+	Problem    string `json:"problem,omitempty"`
 }
 
 // ServerStatus helps a captain see that everything works.

@@ -1280,8 +1280,8 @@ func (s *Server) moreTime(w http.ResponseWriter, r *http.Request, _ store.Device
 /* ---------- lines ---------- */
 
 type lineIn struct {
-	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix, Address, Number *string
-	Register                                                                                      *bool
+	Name, Server, Transport, User, AuthUser, Password, CallerID, Country, Prefix, Address, Number, TestNumber *string
+	Register                                                                                                  *bool
 	// Emergency true is a captain's word that 911 gets the right address. Wrong is
 	// their word that the test call read out another one.
 	Emergency *bool
@@ -1294,6 +1294,9 @@ var (
 	hostPort = regexp.MustCompile(`^[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?$`)
 	prefix   = regexp.MustCompile(`^\+?[0-9*#]{0,8}$`)
 	american = regexp.MustCompile(`^1[2-9][0-9]{9}$`)
+	spelled  = regexp.MustCompile(`^[0-9+ ().-]*[0-9][0-9 ().-]*$`) // a number the way people write it
+	// alarms are numbers that must never be called for a test: they, or what is behind the 9 for an outside line, bring help.
+	alarms = regexp.MustCompile(`^([0-9]{0,3}911|112|999|000)$`)
 )
 
 func (in lineIn) apply(l *store.Line, wd *store.World) string {
@@ -1313,6 +1316,12 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	text(&l.User, in.User, 80)
 	text(&l.AuthUser, in.AuthUser, 80)
 	text(&l.CallerID, in.CallerID, 40)
+	if in.CallerID != nil && spelled.MatchString(l.CallerID) {
+		plus := strings.HasPrefix(l.CallerID, "+")
+		if l.CallerID = onlyDigits(l.CallerID); plus {
+			l.CallerID = "+" + l.CallerID
+		}
+	}
 	text(&l.Address, in.Address, 160)
 	if in.Password != nil && *in.Password != "" {
 		text(&l.Password, in.Password, 200)
@@ -1323,11 +1332,18 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 	if in.Prefix != nil {
 		l.Prefix = strings.TrimSpace(*in.Prefix)
 	}
-	short := false
+	short, bare := false, false
 	if in.Number != nil {
 		l.Number = fullNumber(*in.Number, l.Country)
-		// Kids learn it by heart, so a digit too few must not slip through.
-		short = l.Number != "" && l.Country == "1" && !strings.HasPrefix(strings.TrimSpace(*in.Number), "+") && !american.MatchString(l.Number)
+		// Kids learn it by heart, so a digit too few must not slip through. Behind a +, the number says itself which country it
+		// is. Without one, nobody knows whether the country is in it already, unless it starts with the 0 that many countries
+		// have for that.
+		plus := strings.HasPrefix(strings.TrimSpace(*in.Number), "+")
+		if plus && strings.HasPrefix(l.Number, "1") || !plus && l.Country == "1" {
+			short = l.Number != "" && !american.MatchString(l.Number)
+		} else {
+			bare = len(l.Number) > 7 && !plus && !strings.HasPrefix(onlyDigits(*in.Number), "0")
+		}
 	}
 	if in.Transport != nil {
 		l.Transport = *in.Transport
@@ -1349,10 +1365,24 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 			l.Rings = append(l.Rings, id)
 		}
 	}
+	switch {
+	case in.TestNumber != nil:
+		if l.TestNumber = fullNumber(*in.TestNumber, l.Country); l.TestNumber == testCall {
+			l.TestNumber = ""
+		}
+	case l.Server != was.Server: // it belongs to the other calling service
+		l.TestNumber = ""
+	}
+	// What somebody heard on another number says nothing about this one.
+	if l.TestNumber != was.TestNumber {
+		l.Tested = time.Time{}
+	}
 	// The last test call was about something else, or wasn't right. After a move, 911 stays on: with an old address it is
-	// still better than none. Another account may not know any address.
+	// still better than none. The same with another number, which 911 may not know yet. Another account may not know any
+	// address.
 	other := l.Server != was.Server || l.User != was.User
-	if other || in.Wrong || l.Address != was.Address {
+	number := l.CallerID != was.CallerID || was.Number != "" && l.Number != was.Number
+	if other || number || in.Wrong || l.Address != was.Address {
 		l.Tested, l.Confirmed = time.Time{}, time.Time{}
 	}
 	if other {
@@ -1364,11 +1394,13 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 		l.Emergency, l.Confirmed = *in.Emergency, time.Time{}
 		if l.Emergency {
 			l.Confirmed = time.Now()
+		} else {
+			l.Tested = time.Time{} // it comes back only after a new test call
 		}
 	}
 	switch {
 	case !whole && in.Emergency != nil && *in.Emergency:
-		return "For 911, type the whole address, with the street and the town."
+		return "Type the whole address first, with the street and the town."
 	case !whole:
 		l.Emergency = false
 	}
@@ -1381,10 +1413,20 @@ func (in lineIn) apply(l *store.Line, wd *store.World) string {
 		return "Choose UDP, TCP or TLS."
 	case !prefix.MatchString(l.Prefix):
 		return "Dial first takes digits, * and #, or a + in front."
-	case l.User == "" || strings.ContainsAny(l.User+l.AuthUser+l.CallerID, " <>\"@;"):
+	case l.User == "" || strings.ContainsAny(l.User+l.AuthUser, " <>\"@;"):
 		return "Fill in the user name, without spaces or @."
+	case strings.ContainsAny(l.CallerID, " <>\"@;"):
+		return "The number shown to others can’t have spaces or @."
 	case l.Number != "" && (len(l.Number) < 7 || len(l.Number) > 15), short:
 		return "That doesn’t look like a whole phone number."
+	case bare:
+		return "Start the phone number with + and the country, like +44 20 7946 0018."
+	case l.TestNumber != "" && (len(l.TestNumber) < 3 || len(l.TestNumber) > 15):
+		return "The test line has three digits or a whole phone number."
+	case alarms.MatchString(l.TestNumber):
+		return "Never call 911 to try it. Your calling service has another number for tests."
+	case len(l.TestNumber) < 7 && strings.HasSuffix(l.TestNumber, testCall):
+		return "Ahoy dials 911 just like that, with nothing in front. Let your phone system pass on 911 and 933 as they are."
 	}
 	return ""
 }
@@ -1485,7 +1527,7 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 		return
 	}
 	if err := s.save("save a line", func(tx *store.Tx) error {
-		return cmp.Or(tx.SaveLine(l), note(tx, me, "%s", lineWords(was, l)))
+		return cmp.Or(tx.SaveLine(l), note(tx, me, "%s", lineWords(was, l, s.cfg.Emergency[0])))
 	}); err != nil {
 		s.oops(w, err)
 		return

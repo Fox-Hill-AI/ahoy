@@ -1,7 +1,7 @@
 # Contributing
 
 The most useful thing right now is **trying it on real things** and telling us what happened, good or bad: an iPhone, an old tablet,
-Safari, your router, your phone company, a phone from the attic. Open an issue with what you used and what you saw. Please leave
+Safari, your router, your calling service, a phone from the attic. Open an issue with what you used and what you saw. Please leave
 out names, phone numbers and addresses, and look through a log before you paste it.
 
 Kids' ideas count. Say so if one of them had it.

@@ -159,6 +159,7 @@ function nowOf(p) {
   return { mode: m, label: LABEL[m], who: r.who[m], until: iso(until), open: iso(later(r.openUntil)), hushed: iso(later(r.hushUntil)), friends: !!later(r.hushUntil) && r.hushFriends, rest: iso(later(r.restUntil)), friendMinutes: all ? Math.max(0, Math.ceil((all * MIN - p.used) / MIN)) : -1, ofMinutes: all };
 }
 const today = p => plan(p.rules, Date.now(), p.home.tz).map(x => ({ ...x, who: p.rules.who[x.mode] }));
+const inHouse = l => l.server.startsWith('192.168.'); // a phone system at home, not a calling service
 const linesOf = p => p.home === people.dad.home ? lines.filter(l => l.state === 'ready') : [];
 const locked = p => p.captain && !!p.home.code && Date.now() - p.home.opened > 15 * MIN;
 const own = a => a.kind !== 'help' && a.kind !== 'met'; // what a kid has asked for themselves
@@ -203,7 +204,7 @@ function dial(k, m) {
   if (digits === '911' && linesOf(p).some(l => l.emergency)) return no({ why: 'no-emergency', say: 'This page only pretends. Your own Ahoy would call 911 now.' });
   if (/^(911|112|999)$/.test(digits)) { write(p, { name: digits, number: digits, via: 'number' }, '', 'no-emergency'); shout(p, `${p.name} tried to call ${digits}. This phone can’t.`); return no({ why: 'no-emergency', say: `This phone can’t call ${digits}. Find a grown-up or another phone.` }); }
   if (talking(k)) return no({ why: 'busy', say: 'This phone is already on a call.' });
-  const test = digits === '933' && linesOf(p).find(l => m.to.line ? l.id === m.to.line : l.server.includes('callcentric'));
+  const test = digits === '933' && linesOf(p).find(l => m.to.line ? l.id === m.to.line : !inHouse(l));
   const c = help ? null : test ? { id: '', number: '933', name: '911 test line', grown: true } : digits ? (digits.length === 1 ? p.crew[digits - 1] : p.crew.find(c => c.number?.endsWith(digits))) : p.crew.find(c => c.id === m.to.contact);
   const v = help || test ? { ok: true } : may(p, c), peer = help ? { name: 'A grown-up', grown: true, help: true, via: 'ahoy' } : c && peerOf(c);
   if (!v.ok) {
@@ -526,20 +527,30 @@ const routes = [
   }],
   ['POST calls/:/end', (k, [c]) => { if (calls[c]) end(calls[c], 'ended-by-captain'); }],
   ['DELETE homes/:', (k, [h]) => { const gone = Object.values(people).filter(p => p.home.id === h); if (gone.some(p => here.has(p.id))) no('This page needs Mia’s phone. On your own server this works.'); for (const p of gone) { apart(p.id); for (const q of Object.keys(people)) drop(q, p.id); delete people[p.id]; } delete homes[h]; }],
-  // The guide for a real phone number can be walked through to its end: here, Callcentric says yes to everything.
+  // The guide for a real phone number can be walked through to its end: here, every calling service says yes to everything.
   ['POST lines', (k, _, x) => {
     const l = { id: id('l'), ...x, password: undefined, state: 'connecting' };
     lines.push(l);
-    setTimeout(() => { Object.assign(l, x.server.includes('callcentric') ? { state: 'ready' } : { state: 'error', problem: DEMO }); refresh(); }, 1500);
+    setTimeout(() => { Object.assign(l, !inHouse(l) ? { state: 'ready' } : { state: 'error', problem: DEMO }); refresh(); }, 1500);
+    return { id: l.id };
   }],
   ['PATCH lines/:', (k, [l], { ring, wrong, ...x }) => {
-    const y = lines.find(y => y.id === l), d = x.number?.replace(/\D/g, ''), other = x.user !== undefined && x.user !== y.user;
+    const y = lines.find(y => y.id === l), d = x.number?.replace(/\D/g, ''), other = ['user', 'server'].some(k => x[k] !== undefined && x[k] !== y[k]);
     if (d && (d.length < 7 || d.length > 15)) no('That doesn’t look like a whole phone number.', 400);
+    if (x.testNumber !== undefined) {
+      const t = x.testNumber.replace(/\D/g, '');
+      if (/^(\d{0,3}911|112|999|000)$/.test(t)) no('Never call 911 to try it. Your calling service has another number for tests.', 400);
+      if (t && (t.length < 3 || t.length > 15)) no('The test line has three digits or a whole phone number.', 400);
+      x.testNumber = t === '933' ? '' : t.length === 10 ? '1' + t : t;
+    } else if (x.server !== undefined && x.server !== y.server) x.testNumber = '';
+    if (x.testNumber !== undefined && x.testNumber !== (y.testNumber || '')) y.tested = undefined;
+    if (y.number && d !== undefined && (d.length === 10 ? '1' + d : d) !== y.number) y.tested = y.confirmed = undefined;
     if (other || wrong || (x.address !== undefined && x.address !== y.address)) y.tested = y.confirmed = undefined;
     if (other) y.emergency = false;
     Object.assign(y, x, { password: undefined }, d !== undefined && { number: d.length === 10 ? '1' + d : d });
     for (const [p, on] of Object.entries(ring || {})) y.rings = y.rings.filter(i => i !== p).concat(on ? p : []);
     if (x.emergency !== undefined) y.confirmed = x.emergency ? iso(Date.now()) : undefined;
+    if (x.emergency === false) y.tested = undefined;
     if (x.emergency) tellStage('number', {});
   }],
   ['DELETE lines/:', (k, [l]) => { lines = lines.filter(x => x.id !== l); }],

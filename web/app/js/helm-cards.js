@@ -1,5 +1,5 @@
 // The cards that ask a parent for something, or say what is going on right now.
-import { act, api, state } from './link.js';
+import { act, api, sos, state } from './link.js';
 import { busy, clock, count, day, flag, h, icon, sheet, toast } from './ui.js';
 import { captains, closed, find, kids, sentence, talking } from './helm-parts.js';
 import { invite, shareLink, whose } from './helm-links.js';
@@ -100,6 +100,6 @@ export function restored() {
 }
 
 export const warn911 = () => state.helm.lines.some(l => l.emergency)
-  ? h('p.note', icon('info'), h('span', 'These phones call 911 over your own phone line. That fails when the power or the internet is out.'))
-  : h('p.note', icon('warning-circle'), h('span', 'Ahoy can’t call 911. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.'));
+  ? h('p.note', icon('info'), h('span', `These phones call ${sos()} over your own phone line. That fails when the power or the internet is out.`))
+  : h('p.note', icon('warning-circle'), h('span', `Ahoy can’t call ${sos()}. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.`));
 

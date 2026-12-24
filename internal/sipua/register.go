@@ -12,8 +12,6 @@ import (
 	"github.com/emiago/sipgo/sip"
 )
 
-const pingEvery = 25 * time.Second // home routers drop UDP mappings after 30 s and more
-
 // RegState is what the settings page shows.
 type RegState struct {
 	OK      bool
@@ -33,7 +31,7 @@ func (e *Endpoint) Register(ctx context.Context, a *Account, onState func(RegSta
 		onState = func(RegState) {}
 	}
 	callID, cseq := sip.GenerateTagN(24), uint32(rand.IntN(1000)+1)
-	fails := 0
+	fails, answers := 0, false
 	for {
 		rctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 		exp, code, moved, err := e.registerOnce(rctx, a, callID, &cseq, a.Expires)
@@ -62,7 +60,7 @@ func (e *Endpoint) Register(ctx context.Context, a *Account, onState func(RegSta
 			wait = min(5*time.Second<<min(fails-1, 6), 5*time.Minute)
 			wait += time.Duration(rand.Int64N(int64(wait / 4)))
 		}
-		if !e.holdRegistration(ctx, a, wait, err == nil) {
+		if !e.holdRegistration(ctx, a, wait, err == nil, &answers) {
 			break
 		}
 	}
@@ -71,12 +69,15 @@ func (e *Endpoint) Register(ctx context.Context, a *Account, onState func(RegSta
 	e.registerOnce(bye, a, callID, &cseq, 0)
 }
 
-// holdRegistration waits, pinging every 25 s: that keeps the NAT mapping open and
-// notices a restarted PBX or a dead TCP/TLS connection early. false = ctx ended.
-func (e *Endpoint) holdRegistration(ctx context.Context, a *Account, wait time.Duration, ping bool) bool {
+// holdRegistration waits, pinging every 25 s: that keeps the NAT mapping open (home
+// routers drop one after 30 s and more) and notices a restarted PBX or a dead TCP/TLS
+// connection early. Some providers never answer a ping, and some block an address that
+// signs in too often: there, silence means nothing, unless the connection is a new
+// one. answers remembers whether this server has ever answered one. false = ctx ended.
+func (e *Endpoint) holdRegistration(ctx context.Context, a *Account, wait time.Duration, ping bool, answers *bool) bool {
 	end := time.NewTimer(wait)
 	defer end.Stop()
-	t := time.NewTicker(pingEvery)
+	t := time.NewTicker(e.pingEvery)
 	defer t.Stop()
 	for {
 		select {
@@ -88,10 +89,12 @@ func (e *Endpoint) holdRegistration(ctx context.Context, a *Account, wait time.D
 			if !ping {
 				continue
 			}
-			pctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			pctx, cancel := context.WithTimeout(ctx, e.pingWait)
 			moved, err := e.Ping(pctx, a)
+			silent := err != nil && pctx.Err() != nil && !*answers
 			cancel()
-			if (moved || err != nil) && ctx.Err() == nil {
+			*answers = *answers || err == nil
+			if (moved || err != nil && !silent) && ctx.Err() == nil {
 				return true // re-register now
 			}
 		}
@@ -153,6 +156,9 @@ func (e *Endpoint) registerOnce(ctx context.Context, a *Account, callID string, 
 				}
 			}
 		case res.IsSuccess():
+			a.mu.Lock()
+			a.port = r.Via().Port
+			a.mu.Unlock()
 			return grantedExpiry(res, a.contact(e), want), res.StatusCode, moved, nil
 		}
 		return 0, res.StatusCode, false, fmt.Errorf("sip: registration refused: %d %s", res.StatusCode, res.Reason)

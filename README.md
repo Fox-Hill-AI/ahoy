@@ -18,12 +18,12 @@ people you trust. You decide who, when and for how long. It's free and open sour
   everything with one button.
 - **Your kid has a real phone.** They get their own flag, messages when nobody answers, and a way to ask you for more time or a new friend.
 - **Friends' parents keep their own rules.** Both families say yes first, and both families' hours count.
-- **It can have a real phone number.** Connect a [phone line](docs/lines.md), and Grandma can call from any phone.
+- **It can have a real phone number.** Bring [your own calling service](docs/lines.md), and Grandma can call from any phone.
 - **It stays at home.** Ahoy is one program with one file of data. It has no trackers, and nothing is sent to us.
 
 > [!WARNING]
 > **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kids which one it is.
-> A phone line that you connect may be able to, once you have set the address with your phone company and made their test call.
+> A phone line that you connect may be able to, once you have set the address with your calling service and made their test call.
 
 ## Three ways to start
 
@@ -74,7 +74,7 @@ This page and the guides describe the finished Ahoy. No family has used it yet. 
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
-| Ordinary numbers through a real Asterisk 20 | Callcentric or any other phone company, FreePBX, 3CX |
+| Ordinary numbers through a real Asterisk 20 | Callcentric, VoIP.ms or any other calling service, FreePBX, 3CX |
 | The Linux package, in a container | The Docker image, and home routers |
 
 ## More
@@ -82,7 +82,7 @@ This page and the guides describe the finished Ahoy. No family has used it yet. 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
 - [Build guide](docs/build.md): the parts, the memory card, and plugging it together
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
-- [Phone lines](docs/lines.md): a phone number for your family, or Asterisk, FreePBX and other SIP systems
+- [Phone lines](docs/lines.md): a phone number for your family with your own calling service, or Asterisk, FreePBX and other SIP systems
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know
 - [Security](SECURITY.md): report a problem, and what Ahoy does and doesn't protect against
 - [Contributing](CONTRIBUTING.md)

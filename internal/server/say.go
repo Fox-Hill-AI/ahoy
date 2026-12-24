@@ -31,7 +31,7 @@ func clock(t, now time.Time) string {
 
 const noEmergency = "This phone can’t call for emergency help. Find a grown-up or another phone."
 
-const noTest = "The test call didn’t get through. 911 may not be switched on at your phone company yet."
+const noTest = "The test call didn’t get through. 911 may not be switched on at your calling service yet."
 
 func emergencyWords(number string) string {
 	return fmt.Sprintf("This phone can’t call %s. Find a grown-up or another phone.", number)
@@ -217,10 +217,10 @@ func contactWords(owner, name string, was, now store.Contact) (say []string) {
 	return say
 }
 
-// lineWords says what a captain changed about a phone line. 911 comes first.
-func lineWords(was, now store.Line) string {
+// lineWords says what a captain changed about a phone line. The number for help, 911 or another one, comes first.
+func lineWords(was, now store.Line, help string) string {
 	if was.Emergency != now.Emergency {
-		return onOff(now.Emergency, "switched on 911", "switched off 911") + " for the phone line " + now.Name
+		return onOff(now.Emergency, "switched on "+help, "switched off "+help) + " for the phone line " + now.Name
 	}
 	return "changed the phone line " + now.Name
 }

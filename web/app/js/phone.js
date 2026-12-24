@@ -1,6 +1,6 @@
 // The phone itself: the crew on a dial, calls and messages, your own page, and
 // the screen that a call fills.
-import { act, api, on, state } from './link.js';
+import { act, api, on, sos, state } from './link.js';
 import { $, ask, busy, clock, clockFull, count, day, emblem, field, flag, flagColors, freeSheets, flagMaker, h, holdSheets, icon, long, minutesNow, names, pick, screenOf, sheet, spell, svg, telephone, toast, toggle, until, waveOf } from './ui.js';
 import * as calls from './call.js';
 import * as sound from './sound.js';
@@ -77,7 +77,7 @@ export function home() {
         ? h('button.go.wish', { onclick: e => busy(e.currentTarget, () => askNow(now.name)) }, icon('hand-waving'), h('span', `Ask to call ${now.name}`))
         : h('button.go', { 'aria-disabled': String(!now), onclick: ringChosen }, icon('phone-call-fill'), h('span', now ? `Call ${now.name}` : l.tap === 'one' ? 'Tap a flag' : 'Call'))),
       aid && h('button.go.help', { onclick: help }, icon('lifebuoy'), 'Help')),
-    !calls911(me) && h('p.note', me.you.grown ? 'Ahoy can’t call 911. Use your phone’s own dialer.' : 'This phone can’t call 911.'));
+    !calls911(me) && h('p.note', me.you.grown ? `Ahoy can’t call ${sos()}. Use your phone’s own dialer.` : `This phone can’t call ${sos()}.`));
 }
 
 // A closed phone is no dead end: a kid can ask the captains to open it.
@@ -180,7 +180,7 @@ export function keypad() {
     h('div.act',
       h('button.go', { onclick: () => { if (!typed) return; const d = typed; typed = ''; calls.dial({ digits: d }, me.crew[d.length === 1 ? d - 1 : -1] || { name: d, via: 'number' }); } }, icon('phone-call-fill'), 'Call'),
       h('button.go.quiet', { 'aria-label': 'Delete', onclick: () => { typed = typed.slice(0, -1); show(); } }, icon('backspace'))),
-    h('p.note', calls911(me) ? 'This phone can call 911.' : me.emergency ? 'This phone can’t call 911 right now. Find a grown-up or another phone.' : 'This phone can’t call 911.'));
+    h('p.note', calls911(me) ? `This phone can call ${sos()}.` : `This phone can’t call ${sos()}${me.emergency ? ' right now. Find a grown-up or another phone' : ''}.`));
 }
 
 /* ---------- calls and messages ---------- */

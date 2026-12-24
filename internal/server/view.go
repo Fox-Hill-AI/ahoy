@@ -44,6 +44,9 @@ func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 		}
 	}
 	v.EmergencyDown = v.Emergency && !works
+	if n := s.cfg.Emergency[0]; n != "911" {
+		v.EmergencyNumber = n
+	}
 	here := s.here()
 	now := time.Now().In(w.Loc(me))
 	for i, c := range w.Crew[me.ID] {
@@ -311,7 +314,7 @@ func neighbors(w *store.World) []protocol.Neighbor {
 }
 
 func (s *Server) lineView(l store.Line) protocol.Line {
-	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Prefix: l.Prefix, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, Number: l.Number, State: "error", Problem: "This server can’t use lines."}
+	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Prefix: l.Prefix, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, Number: l.Number, TestNumber: l.TestNumber, State: "error", Problem: "This server can’t use lines."}
 	if v.Rings == nil {
 		v.Rings = []string{}
 	}

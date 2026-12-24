@@ -355,7 +355,7 @@ func (l *line) words(ctx context.Context, code int, err error) string {
 	case code == 404:
 		return host + " doesn’t know the user name " + l.user + "."
 	case code != 0:
-		return fmt.Sprintf("%s refused with the answer %d. The phone company can say what that means.", host, code)
+		return fmt.Sprintf("%s refused with the answer %d. Your calling service can say what that means.", host, code)
 	case errors.As(err, &cert) || strings.Contains(fmt.Sprint(err), "x509:"):
 		return host + " has a certificate this server doesn’t trust."
 	}

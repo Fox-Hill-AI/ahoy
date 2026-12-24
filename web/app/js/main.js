@@ -47,7 +47,7 @@ function draw() {
   if (deep[1] !== 'log') helm.leaveLog();
   if (deep[1] !== 'changes') helm.leaveChanges();
   if (deep[1] !== 'number') helm.leaveNumber();
-  show(deep[1] === 'log' ? helm.log() : deep[1] === 'changes' ? helm.changes() : deep[1] === 'number' ? helm.number() : deep[1] === 'home' ? helm.settings() : deep[1] === 'p' ? (deep[3] === 'hours' ? helm.hours(deep[2]) : helm.person(deep[2])) : helm.helm(), at);
+  show(deep[1] === 'log' ? helm.log() : deep[1] === 'changes' ? helm.changes() : deep[1] === 'number' ? helm.number(deep[2], deep[3]) : deep[1] === 'home' ? helm.settings() : deep[1] === 'p' ? (deep[3] === 'hours' ? helm.hours(deep[2]) : helm.person(deep[2])) : helm.helm(), at);
 }
 
 // fly saves the first flag. The press also switches the phone on.

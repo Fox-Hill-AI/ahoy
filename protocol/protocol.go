@@ -231,6 +231,8 @@ type Phone struct {
 	// EmergencyDown is set as long as every line for that is out of order. The phone
 	// may try, but must not say that it can.
 	EmergencyDown bool `json:"emergencyDown,omitempty"`
+	// EmergencyNumber is what to call for help here, where that isn't 911.
+	EmergencyNumber string `json:"emergencyNumber,omitempty"`
 	// Number is the ordinary phone number that rings this phone, if there is one.
 	Number string `json:"number,omitempty"`
 	// PushKey is what a browser needs so that it can be woken while it is closed.

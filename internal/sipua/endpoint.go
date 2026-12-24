@@ -52,6 +52,8 @@ type Endpoint struct {
 	secret []byte // see gate.go
 	cancel context.CancelFunc
 
+	pingEvery, pingWait time.Duration // see holdRegistration
+
 	mu    sync.Mutex
 	calls map[string]*Call // Call-ID + "|" + our tag
 }
@@ -110,7 +112,7 @@ func NewEndpoint(cfg Config) (*Endpoint, error) {
 		}
 	}
 	e := &Endpoint{cfg: cfg, ip: host, port: port, calls: map[string]*Call{}, secret: []byte(strings.ToLower(rand.Text()[:16])),
-		laddr: sip.Addr{IP: net.ParseIP(host), Port: port, Hostname: host}}
+		laddr: sip.Addr{IP: net.ParseIP(host), Port: port, Hostname: host}, pingEvery: 25 * time.Second, pingWait: 8 * time.Second}
 	opts := []sipgo.UserAgentOption{sipgo.WithUserAgent(cfg.Name), sipgo.WithUserAgentHostname(host),
 		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerReadFilter(e.filter)),
 		sipgo.WithUserAgentTransactionLayerOptions(sip.WithTransactionLayerTerminateOnConnClose())}
@@ -270,7 +272,9 @@ func (e *Endpoint) Ping(ctx context.Context, a *Account) (moved bool, err error)
 	e.outOfDialog(r, a, a.registrarURI())
 	res, err := e.roundTrip(ctx, r)
 	if err != nil {
-		return false, err
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.port != 0 && r.Via() != nil && r.Via().Port != a.port, err
 	}
 	return a.learn(res), nil
 }
@@ -309,6 +313,7 @@ type Account struct {
 	mu         sync.Mutex
 	contactURI sip.Uri // as the server sees us (Via received/rport)
 	token      string
+	port       int // ours when we registered. Another one now means that the TCP or TLS connection is a new one
 }
 
 func (a *Account) transport() string {
