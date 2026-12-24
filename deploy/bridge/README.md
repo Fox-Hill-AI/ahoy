@@ -1,34 +1,35 @@
 # Ahoy Bridge: an ordinary home phone on Ahoy
 
-An Ahoy Bridge is a Raspberry Pi and a ready-made phone adapter, the Grandstream HT801 V2. Both plug into the home router
-with a cable, and an ordinary home phone plugs into the adapter. **Nobody has built one yet.** Everything here was tried
-with a pretend adapter on a PC and in an emulator, never with a real adapter or on a real Raspberry Pi.
+An Ahoy Bridge is a Raspberry Pi and a ready-made phone adapter, the Grandstream HT801 V2. An ordinary home phone plugs into
+the adapter, the adapter into the Raspberry Pi, and the Pi is on the home Wi-Fi. **Nobody has built one yet.** Everything here
+was tried with a pretend adapter on a PC and in an emulator, never with a real adapter or on a real Raspberry Pi.
 
 There are two ways to make the memory card:
 
 | | For whom | What it is |
 |---|---|---|
 | [`deploy/card`](../card) | **every family** | One ready image for everybody. It runs `ahoy box`: the server and the home phone in one program |
-| this folder | people who like to tinker | Raspberry Pi OS with Wi-Fi, the adapter on a short cable straight into the Raspberry Pi, and a server somewhere else |
+| this folder | people who like to tinker | Raspberry Pi OS, where you can sign in and change things, and a server somewhere else |
 
 In this folder:
 
 | | |
 |---|---|
 | `linetest/` | the **Phone Check**: tries out a phone and its adapter on a Windows PC, without Ahoy. `ahoy-phone-check.exe` for families |
-| `bundle.sh OUT` | builds `ahoy-phone-check.exe`, and `ahoy-card.zip` for the Wi-Fi way |
-| `vendor-data`, `install.sh`, `files/` | the Wi-Fi way |
+| `bundle.sh OUT` | builds `ahoy-phone-check.exe`, and `ahoy-card.zip` for Raspberry Pi OS |
+| `vendor-data`, `install.sh`, `files/` | the installation on Raspberry Pi OS |
 
 ## How an adapter gets its settings
 
-1. **By itself.** When a Grandstream adapter starts, it asks on the home network who will set it up (a SIP `SUBSCRIBE` to
+1. **On the box's own cable.** The box is `10.77.0.1` there, and gives the adapter its address and its settings each time it
+   starts. This is what we recommend, because the box can't mistake one adapter for another. The other two are for an adapter in
+   the home router.
+2. **By itself.** When a Grandstream adapter starts, it asks on the home network who will set it up (a SIP `SUBSCRIBE` to
    224.0.1.75). `internal/ata/hail.go` answers with the web address of its settings. Only the first adapter gets in without
    being asked for, so an adapter that belongs to another phone service is left alone.
-2. **With the password from its label.** If it hasn't come after a few minutes, a grown-up types the password that is printed
+3. **With the password from its label.** If it hasn't come after a few minutes, a grown-up types the password that is printed
    on the adapter. `Settings.Find` looks for the adapter, and `Settings.Install` logs in to its web page, gives it a
    password of its own, hands in the settings and restarts it.
-3. **On a cable of its own** (the Wi-Fi way): the box is `10.77.0.1` on that cable, and gives the adapter its address and
-   its settings each time it starts.
 
 After that the adapter calls the box when the handset goes up, so every tone and every word comes from us. The settings are in
 `internal/ata/settings.go`, each with the reason for it.
@@ -41,7 +42,7 @@ their base and phones from other countries are out. Phones with a dial are neith
 
 A text file called `phone.txt` helps with a stubborn phone: `ring = 55` rings harder, and `dial first = yes` lets the adapter
 play its own dial tone and collect the number. For the Phone Check, make that file yourself in the same folder as the program.
-On the card of the Wi-Fi way it is there already.
+On the card with Raspberry Pi OS it is there already.
 
 The Phone Check gives the adapter a password of its own and keeps it in `%AppData%\Ahoy\adapters.json` on Windows, with a log
 next to it. Reset the adapter before it goes to a box: pull its network cable but leave the power on, and press a paper clip
@@ -54,12 +55,13 @@ in it (Linux, as root). `internal/ata/play.sh shy PROGRAM [ARGS]` has an adapter
 
 ## To find out on a real HT801 V2
 
-- Does a new one take the answer to its question on the home network, or does it want to see a password first?
+- Does a new one ask the box for its settings as soon as it gets an address on the cable, as its manual says?
+- Does a new one in the router take the answer to its question on the home network, or does it want to see a password first?
 - Do the settings survive a restart once its password has been changed? Two other projects say so.
 - The numbers marked `*` in `internal/ata/settings.go` come from lists for the older model.
 - Caller ID, a cordless base, an answering machine: does each phone notice that a call is over?
 
-## The Wi-Fi way
+## With Raspberry Pi OS
 
 1. In Raspberry Pi Imager 2 choose the board, "Raspberry Pi OS (other)", "Raspberry Pi OS Lite (64-bit)" and the card.
    Choose the capital city (that sets the country for the Wi-Fi) and fill in a user name with a password, the Wi-Fi name

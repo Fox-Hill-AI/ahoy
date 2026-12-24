@@ -1,4 +1,6 @@
-package ata
+// Package dhcp gives out addresses on the box's own small networks: the cable to the phone adapter, and the Wi-Fi that
+// the box opens to be set up. Both have only a few guests, and the box passes nothing on for them.
+package dhcp
 
 import (
 	"encoding/binary"
@@ -6,38 +8,27 @@ import (
 	"log/slog"
 	"net"
 	"net/netip"
-	"sync/atomic"
 	"time"
 )
 
 const (
-	leaseTime = time.Hour
 	firstHost = 10 // addresses .10 to .59
 	hosts     = 50
 )
 
-// serveDHCP answers on pc until it is closed.
-func serveDHCP(pc net.PacketConn, t *leases, log *slog.Logger) error {
-	buf := make([]byte, 1500)
-	for {
-		n, _, err := pc.ReadFrom(buf)
-		if err != nil {
-			return err
-		}
-		if !t.alone.Load() {
-			continue
-		}
-		if r := t.answer(buf[:n], time.Now()); r != nil {
-			// An asker without an address can only hear what goes to all. One that has its address may only hear that.
-			to := &net.UDPAddr{IP: net.IPv4bcast, Port: 68}
-			if c := net.IP(r[12:16]); !c.IsUnspecified() {
-				to.IP = c
-			}
-			if _, err := pc.WriteTo(r, to); err != nil {
-				log.Debug("no DHCP answer sent", "err", err)
-			}
-		}
-	}
+// Server hands out the addresses .10 to .59 of a network.
+type Server struct {
+	Net   netip.Prefix  // our address and the size of the network
+	Lease time.Duration // an hour if it isn't set
+	// Extra options go into every answer that gives an address, for example where an adapter finds its settings.
+	Extra map[byte]string
+	// Guest says who gets an answer. maker is what a device says about itself (option 60). Without it everybody does.
+	Guest func(mac net.HardwareAddr, maker string) bool
+	// Open says whether we may answer at all just now, for example because nobody else gives out addresses here.
+	Open func() bool
+	Log  *slog.Logger
+
+	by map[[6]byte]lease
 }
 
 type lease struct {
@@ -45,13 +36,35 @@ type lease struct {
 	until time.Time
 }
 
-// leases hands out addresses and tells an adapter where to fetch its settings.
-type leases struct {
-	net    netip.Prefix // our address and the size of the network
-	config string       // web address of the settings
-	by     map[[6]byte]lease
-	alone  atomic.Bool // nobody else gives out addresses on this cable
-	log    *slog.Logger
+// Serve answers on pc, which has port 67, until it is closed.
+func (s *Server) Serve(pc net.PacketConn) error {
+	buf := make([]byte, 1500)
+	for {
+		n, _, err := pc.ReadFrom(buf)
+		if err != nil {
+			return err
+		}
+		if s.Open != nil && !s.Open() {
+			continue
+		}
+		if r := s.Answer(buf[:n], time.Now()); r != nil {
+			// An asker without an address can only hear what goes to all. One that has its address may only hear that.
+			to := &net.UDPAddr{IP: net.IPv4bcast, Port: 68}
+			if c := net.IP(r[12:16]); !c.IsUnspecified() {
+				to.IP = c
+			}
+			if _, err := pc.WriteTo(r, to); err != nil {
+				s.log().Debug("no DHCP answer sent", "err", err)
+			}
+		}
+	}
+}
+
+func (s *Server) log() *slog.Logger {
+	if s.Log == nil {
+		return slog.New(slog.DiscardHandler)
+	}
+	return s.Log
 }
 
 // DHCP message types and options, RFC 2131 and 2132.
@@ -61,11 +74,10 @@ const (
 	optMask, optRouter, optDNS                                    = 1, 3, 6
 	optAddress, optLease, optType, optServer, optRenew, optRebind = 50, 51, 53, 54, 58, 59
 	optWants, optMaker                                            = 55, 60
-	optConfig, optConfigGS                                        = 66, 160
 )
 
-// answer reads one message from an asker and makes the reply, or returns nil if it needs none.
-func (t *leases) answer(m []byte, now time.Time) []byte {
+// Answer reads one message from an asker and makes the reply, or returns nil if it needs none.
+func (s *Server) Answer(m []byte, now time.Time) []byte {
 	if len(m) < 241 || m[0] != 1 || m[1] != 1 || m[2] != 6 || binary.BigEndian.Uint32(m[236:]) != 0x63825363 {
 		return nil
 	}
@@ -84,12 +96,18 @@ func (t *leases) answer(m []byte, now time.Time) []byte {
 	if len(opt[optType]) != 1 {
 		return nil
 	}
-	us := t.net.Addr()
+	if s.by == nil {
+		s.by = map[[6]byte]lease{}
+	}
+	us := s.Net.Addr()
 	mac := [6]byte(m[28:34])
 	if id := opt[optServer]; id != nil {
 		if a, ok := netip.AddrFromSlice(id); !ok || a != us {
 			return nil // meant for somebody else
 		}
+	}
+	if s.Guest != nil && !s.Guest(mac[:], string(opt[optMaker])) {
+		return nil
 	}
 	kind := byte(0)
 	switch opt[optType][0] {
@@ -100,14 +118,18 @@ func (t *leases) answer(m []byte, now time.Time) []byte {
 	case inform:
 		kind = ack
 	case release, decline:
-		delete(t.by, mac)
+		delete(s.by, mac)
 		return nil
 	default:
 		return nil
 	}
+	last := s.Lease
+	if last == 0 {
+		last = time.Hour
+	}
 	var give netip.Addr
 	if opt[optType][0] == inform {
-		if !t.net.Contains(netip.AddrFrom4([4]byte(m[12:16]))) {
+		if !s.Net.Contains(netip.AddrFrom4([4]byte(m[12:16]))) {
 			return nil
 		}
 	} else {
@@ -117,24 +139,24 @@ func (t *leases) answer(m []byte, now time.Time) []byte {
 				want = a // renewing
 			}
 		}
-		give = t.pick(mac, want, now)
+		give = s.pick(mac, want, now, last)
 		if !give.IsValid() {
 			return nil
 		}
-		_, known := t.by[mac]
+		_, known := s.by[mac]
 		if kind == ack && want.IsValid() && want != give {
-			if !known && t.net.Contains(want) {
+			if !known && s.Net.Contains(want) {
 				return nil // it will ask again without a wish
 			}
-			// Most likely an adapter that was tried on the home router before. A "no" makes it ask afresh at once. It can't
-			// take a good address from anybody, because we only answer while nobody else gives out addresses here.
+			// Most likely a device that was on another network before. A "no" makes it ask afresh at once. It can't take a good
+			// address from anybody, because we only answer where nobody else gives out addresses.
 			kind = nak
 		}
-		if !known && t.log != nil {
-			t.log.Info("a device asks for an address", "mac", net.HardwareAddr(mac[:]).String(), "gets", give, "maker", string(opt[optMaker]), "wants", fmt.Sprint(opt[optWants]))
+		if !known {
+			s.log().Info("a device asks for an address", "mac", net.HardwareAddr(mac[:]).String(), "gets", give, "maker", string(opt[optMaker]), "wants", fmt.Sprint(opt[optWants]))
 		}
 		if kind == ack {
-			t.by[mac] = lease{t.host(give), now.Add(leaseTime)}
+			s.by[mac] = lease{s.host(give), now.Add(last)}
 		}
 	}
 
@@ -151,20 +173,23 @@ func (t *leases) answer(m []byte, now time.Time) []byte {
 	if kind != nak {
 		if give.IsValid() {
 			copy(r[16:20], give.AsSlice())
-			put(optLease, num(leaseTime))
-			put(optRenew, num(leaseTime/2))
-			put(optRebind, num(leaseTime*7/8))
+			put(optLease, num(last))
+			put(optRenew, num(last/2))
+			put(optRebind, num(last*7/8))
 		}
 		if kind == ack {
 			copy(r[12:16], m[12:16])
 		}
 		copy(r[20:24], us.AsSlice())
-		put(optMask, net.CIDRMask(t.net.Bits(), 32))
-		// We name ourselves as the way out, but the box passes nothing on: the adapter can only talk to us.
+		put(optMask, net.CIDRMask(s.Net.Bits(), 32))
+		// We name ourselves as the way out, but the box passes nothing on: guests can only talk to us.
 		put(optRouter, us.AsSlice())
 		put(optDNS, us.AsSlice())
-		put(optConfig, []byte(t.config))
-		put(optConfigGS, []byte(t.config))
+		for code := range 255 {
+			if v, ok := s.Extra[byte(code)]; ok {
+				put(byte(code), []byte(v))
+			}
+		}
 	}
 	r = append(r, 255)
 	for len(r) < 300 { // some old devices drop shorter messages
@@ -173,35 +198,35 @@ func (t *leases) answer(m []byte, now time.Time) []byte {
 	return r
 }
 
-func (t *leases) host(a netip.Addr) int { b := a.As4(); return int(b[3]) }
+func (s *Server) host(a netip.Addr) int { b := a.As4(); return int(b[3]) }
 
-func (t *leases) at(host int) netip.Addr {
-	b := t.net.Masked().Addr().As4()
+func (s *Server) at(host int) netip.Addr {
+	b := s.Net.Masked().Addr().As4()
 	b[3] = byte(host)
 	return netip.AddrFrom4(b)
 }
 
 // pick keeps an asker on its address, else gives it the one it wants if that is free, else the first free one.
-func (t *leases) pick(mac [6]byte, want netip.Addr, now time.Time) netip.Addr {
-	if l, ok := t.by[mac]; ok {
-		return t.at(l.host)
+func (s *Server) pick(mac [6]byte, want netip.Addr, now time.Time, last time.Duration) netip.Addr {
+	if l, ok := s.by[mac]; ok {
+		return s.at(l.host)
 	}
-	used := map[int]bool{t.host(t.net.Addr()): true}
-	for m, l := range t.by {
-		if now.After(l.until.Add(leaseTime)) {
-			delete(t.by, m)
+	used := map[int]bool{s.host(s.Net.Addr()): true}
+	for m, l := range s.by {
+		if now.After(l.until.Add(last)) {
+			delete(s.by, m)
 			continue
 		}
 		used[l.host] = true
 	}
-	if want.Is4() && t.net.Contains(want) {
-		if h := t.host(want); h >= firstHost && h < firstHost+hosts && !used[h] {
+	if want.Is4() && s.Net.Contains(want) {
+		if h := s.host(want); h >= firstHost && h < firstHost+hosts && !used[h] {
 			return want
 		}
 	}
 	for h := firstHost; h < firstHost+hosts; h++ {
 		if !used[h] {
-			return t.at(h)
+			return s.at(h)
 		}
 	}
 	return netip.Addr{}

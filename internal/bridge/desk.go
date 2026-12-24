@@ -29,12 +29,15 @@ const (
 	restSooner = 12 * time.Second // the same after a call. An answering machine records until we let go
 	bellFor    = 4 * time.Second  // the supper bell
 	helloFor   = 40 * time.Second // the bell of a new box
+	newsTries  = 30               // when the handset lies next to the telephone while there is news
 	askAgain   = 10 * time.Second // when the server of our own box isn't there yet
 	joinTries  = 25 * time.Second // without a server before a broken call is over
 	longest    = 60 * media.Rate  // of a message
 	shortest   = media.Rate       // of a message worth sending
 	clickOff   = media.Rate / 5   // the end of a recording is the handset going down
 )
+
+var newsAgain = 20 * time.Second // between those tries
 
 // phase is what the handset is doing while it is up.
 type phase int
@@ -76,7 +79,10 @@ type desk struct {
 	over   []byte // mixed over the far voice
 
 	rings  []ringing // who wants to talk while the handset is down, first come first
-	belled string    // the call the bell rings for, or supper or hello
+	belled string    // the call the bell rings for, or one of those below
+	ring   int       // counts the times it rang without a call
+	owed   bool      // there was news, and nobody could hear it
+	tries  int       // how often it was tried again since then
 
 	play   []step // sentences to come, in order
 	loop   []byte // plays when there is nothing else
@@ -91,10 +97,13 @@ type desk struct {
 const (
 	supper = "supper"
 	hello  = "hello"
+	tide   = "tide" // news about the Wi-Fi
 )
 
 // called is true while the bell rings because somebody calls.
-func (d *desk) called() bool { return d.belled != "" && d.belled != supper && d.belled != hello }
+func (d *desk) called() bool {
+	return d.belled != "" && d.belled != supper && d.belled != hello && d.belled != tide
+}
 
 type ringing struct {
 	call string
@@ -126,7 +135,9 @@ type (
 		sound []byte
 	}
 	timeUp   struct{ t *time.Timer }
+	rungOut  struct{ ring int }
 	sayHello struct{}
+	onceMore struct{} // is there still news that nobody could hear?
 	waitHere struct{} // time to tell our own box's server about this telephone
 )
 
@@ -322,6 +333,17 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 			d.send(protocol.Up{Type: protocol.Media, Call: d.belled, State: state})
 			d.rings = slices.DeleteFunc(d.rings, func(r ringing) bool { return r.call == d.belled })
 		}
+		if (d.belled == hello || d.belled == tide) && e.Why == "busy" {
+			d.owed = true
+			if d.tries++; d.tries <= newsTries {
+				time.AfterFunc(newsAgain, func() {
+					select {
+					case d.news <- onceMore{}:
+					case <-d.b.done:
+					}
+				})
+			}
+		}
 		d.belled = ""
 	case line.Lost:
 		d.log.Warn("the telephone is gone", "why", e.Why)
@@ -345,13 +367,23 @@ func (d *desk) lift(ctx context.Context) {
 		return
 	}
 	d.played = map[string]bool{}
-	gather := d.belled == supper
-	d.belled = ""
+	gather, news := d.belled == supper, d.belled == tide || d.owed
+	d.belled, d.owed = "", d.owed && len(d.rings) > 0
 	d.line.StopRing()
-	at := d.welcome()
+	at, wifi := d.welcome(), d.wifi()
+	if !news && (wifi == WifiOn || wifi == WifiWait && d.link != nil) {
+		wifi = "" // all is well, or nearly
+	}
 	switch {
 	case d.link == nil && at != nil:
 		d.greet(at)
+	case d.link == nil && wifi != "":
+		d.phase = pairing
+		steps := []step{{sound: d.about(wifi)}}
+		if wifi == WifiOn {
+			steps = append(steps, step{then: func() { d.introduce(ctx) }})
+		}
+		d.say(offHook, steps...)
 	case d.link == nil:
 		d.phase = pairing
 		d.introduce(ctx)
@@ -365,6 +397,8 @@ func (d *desk) lift(ctx context.Context) {
 		}
 	case gather:
 		d.again(step{sound: words("bell")})
+	case wifi != "":
+		d.again(step{sound: d.about(wifi)})
 	case !d.online:
 		d.again(step{sound: words("no-server")})
 	default:
@@ -383,6 +417,10 @@ func (d *desk) hang() {
 	d.quiet()
 	d.line.Flush()
 	d.ringNext()
+	if d.owed && d.belled == "" {
+		d.owed = false
+		d.hello()
+	}
 }
 
 // hangUp ends the call, if there is one.
@@ -404,6 +442,9 @@ func (d *desk) drop() {
 }
 
 func (d *desk) digit(c byte) {
+	if c == '#' && d.digits == "" && d.openWifi() {
+		return
+	}
 	if d.phase != ready && d.phase != resting {
 		return // in a call the tones reach the other side by themselves
 	}
@@ -547,7 +588,18 @@ func (d *desk) hear(ctx context.Context, x any) {
 	case timeUp:
 		d.up(x.t)
 	case sayHello:
-		d.greetWith(d.welcome())
+		d.tries = 0
+		d.hello()
+	case rungOut:
+		if x.ring == d.ring && d.belled != "" && !d.called() {
+			d.belled = ""
+			d.line.StopRing()
+			d.ringNext()
+		}
+	case onceMore:
+		if d.owed && d.phase == down {
+			d.hello()
+		}
 	case waitHere:
 		d.waitInHelm(ctx)
 	}
@@ -671,9 +723,16 @@ func (d *desk) ringFor(m protocol.Down) {
 func (d *desk) ringAhoy(what string, long time.Duration) {
 	d.belled = what
 	d.line.Ring(line.Caller{Name: "Ahoy", Pattern: 5})
+	d.ringUntil(long)
+}
+
+// ringUntil sets when that ends.
+func (d *desk) ringUntil(long time.Duration) {
+	d.ring++ // what was set before doesn't count any more
+	ring := d.ring
 	time.AfterFunc(long, func() {
 		select {
-		case d.news <- heard{d.link, protocol.Down{Type: protocol.Stop, Call: what}}:
+		case d.news <- rungOut{ring}:
 		case <-d.b.done:
 		}
 	})
@@ -978,15 +1037,55 @@ func (d *desk) welcome() *Welcome {
 
 // greetWith rings, so that somebody lifts the handset and hears where to go on.
 func (d *desk) greetWith(at *Welcome) {
+	if w := d.wifi(); w == WifiWait || w == WifiLost {
+		return // there will be more to say
+	}
 	if at != nil && d.link == nil && d.phase == down && d.belled == "" {
 		d.ringAhoy(hello, helloFor)
+	}
+}
+
+// hello has news for whoever is there.
+func (d *desk) hello() {
+	at, wifi := d.welcome(), d.wifi()
+	isNew := d.link == nil && at != nil
+	d.owed = false
+	switch {
+	case isNew && d.phase == greeting:
+		d.greet(at)
+	case !isNew && wifi == "":
+	case d.belled == hello || d.belled == tide:
+		d.ringUntil(helloFor) // it rings already, for older news
+	case d.phase != down || d.belled != "":
+		d.owed = wifi != WifiJoin // when the handset goes down. But whoever has pressed the pound key has heard that
+	case isNew:
+		d.greetWith(at)
+	default:
+		d.ringAhoy(tide, helloFor)
 	}
 }
 
 // greet says that the telephone works, and where a grown-up does the rest.
 func (d *desk) greet(at *Welcome) {
 	d.phase = greeting
-	where := []byte(nil)
+	first, where := words("hello"), []byte(nil)
+	switch wifi := d.wifi(); wifi {
+	case "":
+	case WifiOn:
+		first = words("wifi-on", "wifi-you-too")
+	default:
+		about := d.about(wifi)
+		first = about
+		if wifi == WifiJoin || wifi == WifiWait {
+			first = append(words("works"), about...)
+		}
+		again, last := step{sound: append(media.Hush(2500), about...)}, step{then: d.toTheTable}
+		if wifi == WifiLost {
+			last.sound = words("hang-up")
+		}
+		d.say(offHook, step{sound: first}, again, again, last)
+		return
+	}
 	if at.Named {
 		where = append(append(where, words("go-to")...), media.Hush(700)...)
 		if at.Addr.IsValid() {
@@ -997,9 +1096,68 @@ func (d *desk) greet(at *Welcome) {
 	}
 	if at.Addr.IsValid() {
 		where = append(where, addressWords(at.Addr)...)
+		if at.Named && d.mayOpen() {
+			where = append(append(where, media.Hush(500)...), words("wifi-other")...)
+		}
 	}
 	again := step{sound: slices.Concat(media.Hush(1500), words("again"), where)}
-	d.say(offHook, step{sound: append(words("hello"), where...)}, again, again, step{sound: words("hang-up")}, step{then: d.letGo})
+	d.say(offHook, step{sound: append(first, where...)}, again, again, step{sound: words("hang-up")}, step{then: d.toTheTable})
+}
+
+// toTheTable lets go of a handset that has heard everything. If there was news, most likely nobody was at the other end:
+// people lay it on the table while they type the password. So the telephone rings once more when it is back in its place.
+func (d *desk) toTheTable() {
+	switch d.wifi() {
+	case WifiOn, WifiPassword, WifiAway, WifiNo:
+		d.owed, d.tries = true, 0
+	}
+	d.letGo()
+}
+
+/* ---------- the home Wi-Fi ---------- */
+
+var aboutWifi = map[Wifi][]string{
+	WifiWait:     {"wifi-wait", "wifi-news"},
+	WifiJoin:     {"wifi-join", "wifi-tap", "or-numbers"}, // about reads out the numbers
+	WifiPassword: {"wifi-password", "wifi-again", "wifi-news"},
+	WifiAway:     {"wifi-away", "wifi-again", "wifi-news"},
+	WifiNo:       {"wifi-no", "wifi-again", "wifi-news"},
+	WifiOn:       {"wifi-on"},
+	WifiLost:     {"wifi-lost"},
+}
+
+func (d *desk) about(w Wifi) []byte {
+	if w != WifiJoin {
+		return words(aboutWifi[w]...)
+	}
+	return slices.Concat(words(aboutWifi[w]...), addressWords(d.b.cfg.Ashore), media.Hush(500), words("wifi-news"))
+}
+
+func (d *desk) wifi() Wifi {
+	if d.b.cfg.Wifi == nil {
+		return ""
+	}
+	return d.b.cfg.Wifi()
+}
+
+func (d *desk) mayOpen() bool { return d.b.cfg.MayOpen != nil && d.b.cfg.MayOpen(d.online) }
+
+// openWifi is the pound key while the home Wi-Fi is no good. Only somebody at the telephone can press it: the box's own
+// Wi-Fi has no password, so it doesn't open by itself in a home that is set up.
+func (d *desk) openWifi() bool {
+	if !d.mayOpen() || d.phase != ready && d.phase != resting && d.phase != greeting && d.phase != pairing {
+		return false
+	}
+	d.b.cfg.OpenWifi()
+	if d.phase == resting {
+		d.phase = ready
+	}
+	if d.phase == ready {
+		d.later(restAfter)
+	}
+	about := d.about(WifiJoin)
+	d.say(d.loop, step{sound: about}, step{sound: append(media.Hush(2500), about...)})
+	return true
 }
 
 /* ---------- a new telephone ---------- */

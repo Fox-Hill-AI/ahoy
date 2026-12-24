@@ -10,7 +10,8 @@
     ],
     "Packages": [
         "github.com/Fox-Hill-AI/ahoy/cmd/ahoy",
-        "github.com/Fox-Hill-AI/ahoy/deploy/card/keeper"
+        "github.com/Fox-Hill-AI/ahoy/deploy/card/keeper",
+        "github.com/Fox-Hill-AI/ahoy/deploy/card/mooring"
     ],
     "PackageConfig": {
         "github.com/Fox-Hill-AI/ahoy/cmd/ahoy": {
@@ -25,6 +26,20 @@
                 "-trimpath",
                 "-ldflags=-s -w"
             ]
+        },
+        "github.com/Fox-Hill-AI/ahoy/deploy/card/mooring": {
+            "GoBuildFlags": [
+                "-trimpath",
+                "-ldflags=-s -w"
+            ],
+            "ExtraFilePaths": {
+                "/lib/firmware": "extra/firmware",
+                "/usr/lib/mooring": "extra/mooring",
+                "/usr/share/licenses": "extra/licenses"
+            }
+        },
+        "github.com/gokrazy/gokrazy/cmd/dhcp": {
+            "DontStart": true
         }
     },
     "SerialConsole": "disabled",

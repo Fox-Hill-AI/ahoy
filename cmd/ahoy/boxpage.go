@@ -19,6 +19,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
 	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
+	"github.com/Fox-Hill-AI/ahoy/internal/mooring"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
@@ -72,8 +73,12 @@ func (b *box) State(r *http.Request) gangway.State {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	s := gangway.State{Version: version, Here: b.numbers(), Phones: []gangway.Phone{}, Install: b.install, Left: b.left, Where: b.kept.Where, Server: b.kept.Server,
+	at, moored := b.berth()
+	s := gangway.State{Version: version, Here: b.numbers(), Cable: b.cabled(), Phones: []gangway.Phone{}, Install: b.install, Left: b.left, Where: b.kept.Where, Server: b.kept.Server,
 		Step: string(way.Step), URL: way.URL, Name: way.Name, Why: way.Why, Down: way.Down, Since: int(time.Since(b.since).Seconds()), Home: home, Copied: copied}
+	if b.moored.Wifi == mooring.On {
+		s.Wifi = b.moored.Home
+	}
 	if !way.Ends.IsZero() {
 		s.Ends = &way.Ends
 	}
@@ -87,7 +92,7 @@ func (b *box) State(r *http.Request) gangway.State {
 	}
 	if !b.without.IsZero() {
 		s.Waited = int(time.Since(b.without).Seconds())
-		s.Moved = b.cable == "" && b.kept.Home != "" && b.kept.Home != b.us.Addr().String()
+		s.Moved = moored && b.kept.Home != "" && b.kept.Home != at.net.Addr().String()
 		s.Wake = time.Since(time.Unix(b.kept.Wake, 0)) < 7*24*time.Hour // after that they do without that phone
 	}
 	for _, f := range b.found {
@@ -195,7 +200,8 @@ func (b *box) Well() bool {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	return (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !b.us.IsValid() && time.Since(b.began) > noCable)
+	_, moored := b.berth()
+	return (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !moored && time.Since(b.began) > noCable)
 }
 
 // noCable leaves the keeper enough of its ten minutes for three good ones.

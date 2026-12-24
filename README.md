@@ -30,7 +30,7 @@ people you trust. You decide who, when and for how long. It's free and open sour
 | | Good for | Where |
 |---|---|---|
 | **Join somebody's Ahoy** | Most families. There is nothing to install | They send you a link from their Helm |
-| **An Ahoy box** | A family that wants its own, with a home phone | [Ahoy for parents](docs/parents.md), and [the memory card](deploy/card/README.md) |
+| **An Ahoy box** | A family that wants its own, with a home phone | [Ahoy for parents](docs/parents.md), and the [build guide](docs/build.md) |
 | **A server** | People who run one already, or want a name of their own | [Install Ahoy](docs/install.md) |
 
 ## Try it on your computer
@@ -73,13 +73,14 @@ This page and the guides describe the finished Ahoy. No family has used it yet. 
 |---|---|
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
-| The memory card for the box, in an emulator | The memory card in a real box |
+| The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
 | Ordinary numbers through a real Asterisk 20 | Callcentric or any other phone company, FreePBX, 3CX |
 | The Linux package, in a container | The Docker image, and home routers |
 
 ## More
 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
+- [Build guide](docs/build.md): the parts, the memory card, and plugging it together
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
 - [Phone lines](docs/lines.md): a phone number for your family, or Asterisk, FreePBX and other SIP systems
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know

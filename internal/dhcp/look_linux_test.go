@@ -1,4 +1,4 @@
-package ata
+package dhcp
 
 import (
 	"encoding/binary"
@@ -19,7 +19,7 @@ func TestLooking(t *testing.T) {
 	}
 	// Our own server must understand it, and we its answer.
 	l := testLeases()
-	r := l.answer(b[28:], time.Now())
+	r := l.Answer(b[28:], time.Now())
 	p := append(make([]byte, 28), r...)
 	p[0], p[9], p[23] = 0x45, 17, 68
 	copy(p[12:], []byte{192, 168, 1, 1})

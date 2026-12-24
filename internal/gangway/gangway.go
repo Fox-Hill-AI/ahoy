@@ -12,7 +12,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"net"
 	"net/http"
 	"net/netip"
 	"strings"
@@ -22,7 +21,9 @@ import (
 // State is everything the page shows. The page asks for it once a second.
 type State struct {
 	Version string `json:"version"`
-	Here    string `json:"here"` // our address in numbers, http://192.168.1.20
+	Here    string `json:"here"`            // our address in numbers, http://192.168.1.20
+	Cable   string `json:"cable,omitempty"` // "adapter" when the adapter belongs into the box itself, and not into the router
+	Wifi    string `json:"wifi,omitempty"`  // the Wi-Fi that the box is on
 
 	// Telephones.
 	Phones   []Phone  `json:"phones"`
@@ -110,10 +111,6 @@ var files embed.FS
 // Handler serves the page, with the styles, letters and pictures of the app. ours says whether a host in the address
 // line is us: a page elsewhere could otherwise make a browser at home talk to the box under another name.
 func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
-	page, err := fs.Sub(files, "page")
-	if err != nil {
-		panic(err) // the folder is built in
-	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -129,18 +126,6 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 		}
 		_, _ = io.WriteString(w, "ok\n")
 	})
-	answer := func(w http.ResponseWriter, err error) {
-		w.Header().Set("Content-Type", "application/json")
-		say := ""
-		if err != nil {
-			say = "That didn’t work. Try again in a moment."
-			if s := Sorry(""); errors.As(err, &s) {
-				say = string(s)
-			}
-			w.WriteHeader(http.StatusConflict)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"say": say})
-	}
 	do := func(path string, f func(w http.ResponseWriter, r *http.Request, in map[string]string) error) {
 		mux.HandleFunc("POST /"+path, func(w http.ResponseWriter, r *http.Request) {
 			in := map[string]string{}
@@ -189,8 +174,39 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 		answer(w, b.Restore(r.Context(), string(password), copied))
 	})
 
+	mux.Handle("GET /", pages(app))
+	safe := guard(http.NewCrossOriginProtection().Handler(mux))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !ours(hostOf(r)) {
+			http.Error(w, "This box is called something else.", http.StatusMisdirectedRequest)
+			return
+		}
+		safe.ServeHTTP(w, r)
+	})
+}
+
+// answer tells the page how it went.
+func answer(w http.ResponseWriter, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	say := ""
+	if err != nil {
+		say = "That didn’t work. Try again in a moment."
+		if s := Sorry(""); errors.As(err, &s) {
+			say = string(s)
+		}
+		w.WriteHeader(http.StatusConflict)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"say": say})
+}
+
+// pages are our own files, and those of the app.
+func pages(app fs.FS) http.Handler {
+	page, err := fs.Sub(files, "page")
+	if err != nil {
+		panic(err) // the folder is built in
+	}
 	mine, theirs := http.FileServerFS(page), http.FileServerFS(app)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		from := theirs
 		if p := strings.Trim(r.URL.Path, "/"); p == "" || p == "index.html" {
@@ -200,22 +216,17 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 		}
 		from.ServeHTTP(w, r)
 	})
-	safe := http.NewCrossOriginProtection().Handler(mux)
+}
+
+// guard tells the browser that nobody else has any business with our pages.
+func guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host := r.Host
-		if h, _, err := net.SplitHostPort(host); err == nil {
-			host = h
-		}
-		if !ours(strings.ToLower(strings.Trim(host, "[]"))) {
-			http.Error(w, "This box is called something else.", http.StatusMisdirectedRequest)
-			return
-		}
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		safe.ServeHTTP(w, r)
+		next.ServeHTTP(w, r)
 	})
 }
 
