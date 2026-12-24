@@ -207,6 +207,29 @@ test('a home phone makes the test call, too', o, async () => {
   } finally { kitchen.stop(); }
 });
 
+test('the Helm says that a telephone with only a button can’t call 911', o, async () => {
+  const page = await dad.context().newPage();
+  try {
+    await page.routeWebSocket(/\/phone$/, ws => {
+      const server = ws.connectToServer();
+      server.onMessage(m => { const d = JSON.parse(m); for (const p of d.helm?.people || []) for (const x of p.devices) x.noKeys = x.kind === 'bridge'; ws.send(JSON.stringify(d)); });
+    });
+    await page.goto(v.url + '#helm');
+    await press(page, 'Switch on');
+    await page.getByText('The phone with only a button can’t call 911 at all.').waitFor();
+    await press(page, 'Hush');
+    await page.getByText('The phone with only a button has no Help.').waitFor();
+    await page.goto(v.url + '#helm/number');
+    await page.locator('.guide').getByRole('button', { name: /911/ }).click();
+    await page.getByText('Your Ahoy phones can call 911.').waitFor();
+    await page.getByText('It has no keys to dial with.').waitFor();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/9-button.png`, fullPage: true });
+    await press(page, 'We’re moving');
+    await page.getByRole('button', { name: 'Make the test call' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Or dial 933 on a home phone' }).count(), 0, 'nobody can dial 933 on it');
+  } finally { await page.close(); }
+});
+
 test('another account has to be tested anew, and the line can go away under the page', o, async () => {
   await dad.goto(v.url + '#helm/number');
   // While the line is out of order, no phone says that it can call 911.
@@ -216,6 +239,9 @@ test('another account has to be tested anew, and the line can go away under the 
   await dad.locator('dialog').getByLabel('Password').fill('not this one');
   await press(dad, 'Save');
   await june.getByText('This phone can’t call 911 right now.').waitFor();
+  await dad.goto(v.url + '#helm');
+  await dad.getByText('Your phone line doesn’t work right now, so these phones can’t call 911.').waitFor();
+  await dad.goto(v.url + '#helm/number');
   await press(dad, 'All settings of this line');
   await dad.locator('dialog').getByLabel('User name').fill('17775550199');
   await press(dad, 'Save');

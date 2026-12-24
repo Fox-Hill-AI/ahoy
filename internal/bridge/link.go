@@ -130,6 +130,7 @@ type link struct {
 	key  string
 	tab  string
 	app  string
+	bare bool // a telephone without keys
 	log  *slog.Logger
 	news chan<- any // gets protocol.Down, linkUp, linkDown and linkGone, in order
 
@@ -201,7 +202,7 @@ func (l *link) stay(ctx context.Context, tell func(any)) error {
 	defer c.CloseNow() //nolint:errcheck // it may be closed already
 	c.SetReadLimit(1 << 20)
 	out := make(chan protocol.Up, 64)
-	out <- protocol.Up{Type: protocol.Hello, App: l.app, Tab: l.tab}
+	out <- protocol.Up{Type: protocol.Hello, App: l.app, NoKeys: l.bare, Tab: l.tab}
 	l.mu.Lock()
 	l.out = out
 	l.mu.Unlock()

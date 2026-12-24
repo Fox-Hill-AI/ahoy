@@ -5,7 +5,7 @@
 // be ticked off by hand.
 import { act, api, sos, state } from './link.js';
 import { ask, busy, field, h, icon, telephone, toast, toggle } from './ui.js';
-import { CALLCENTRIC, captains, card, company, disc, frame, go, kids, moved, numberOf, ours, redraw, sure } from './helm-parts.js';
+import { CALLCENTRIC, captains, card, company, disc, frame, go, keyless, kids, moved, numberOf, ours, redraw, sure } from './helm-parts.js';
 import { addNumber } from './helm-kid.js';
 import { connection, DIALFIRST, lineForm, test911 } from './helm-settings.js';
 
@@ -217,6 +217,7 @@ function emergency(l) {
   if (sure(l) && !d.move && !(d.again && heard(l))) {
     return [h('p', other ? `This line can call ${help}. Then help comes to this address, wherever the phone is:` : `Your Ahoy phones can call ${help}. Help comes to this address, wherever the phone is:`), h('p.quote', l.address),
       other && h('p', !works ? `${other.name} is set up for ${help}, too, but it doesn’t work right now.` : sure(other) ? `${other.name} can call ${help}, too, and sends help to ${other.address}.` : `${other.name} can call ${help}, too, but nobody has checked its address yet.`),
+      keyless() && h('p.warnbox', `The phone with only a button can’t call ${help}. It has no keys to dial with.`),
       h('p', `Teach your kids to say this address. The person at ${help} asks for it.`),
       h('p.fine', `${help} fails when the power or the internet is out, or when ${them} isn’t paid. Keep a cell phone in the house that can call ${help}, too.`),
       us() && h('button.btn.wide.q', { onclick: () => { d.again = true; test911(l); } }, icon('phone-call'), l.tested ? 'Make the test call again' : 'Make the test call'),
@@ -226,7 +227,7 @@ function emergency(l) {
   const address = typed('address', l.address, { required: true, maxlength: 160, autocapitalize: 'words', autocomplete: 'street-address' });
   // whole gives the address that is typed, if it can be one.
   const whole = () => { const now = address.value.trim(); if (now.split(/\s+/).length >= 3) return now; toast('Type the whole address, with the street and the town.', { bad: true }); };
-  const DONE = `Your phones can call ${help} now`;
+  const DONE = `Your phones can call ${help} now${keyless() ? ', but not the one with only a button' : ''}`;
   // Most calling services have their test line at 933. Some have it somewhere else, and some have none: then their word has to do.
   const theirWord = async button => {
     const now = whole();
@@ -265,7 +266,7 @@ function emergency(l) {
         h('p', cc ? 'Callcentric sends you an email when 911 is ready, mostly within an hour. Then make the test call.' : 'Your calling service has to switch on 911 for your number, with your address. Wait until they say that it’s ready. Then make the test call.', l.testNumber ? ' It goes to their test line, not to 911, and nobody comes.' : ' It goes to 933, not to 911: a voice reads out the address that 911 would get, and nobody comes.')],
     !company(l) && h('p', 'Your phone system has to pass on 911 and 933 as they are, with nothing in front.'),
     h('button.btn.wide', { type: 'submit' }, icon('phone-call'), 'Make the test call'),
-    state.helm.lines.length === 1 && kids().some(p => p.devices.some(x => x.kind === 'bridge')) && h('button.link', { type: 'submit', value: 'home' }, 'Or dial 933 on a home phone'),
+    state.helm.lines.length === 1 && kids().some(p => p.devices.some(x => x.kind === 'bridge' && !x.noKeys)) && h('button.link', { type: 'submit', value: 'home' }, 'Or dial 933 on a home phone'),
     !cc && h('p.fine', 'Never call 911 to try it. Without 911 on your account, that can cost $75 or more.'),
     !l.emergency && !works && h('p.fine', 'Until then, 911 doesn’t work on your Ahoy phones.'),
     !cc && h('details', { open: d.other, ontoggle: e => { d.other = e.target.open; } }, h('summary', 'I don’t hear my address'),

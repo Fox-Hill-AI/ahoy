@@ -1,5 +1,5 @@
 // Bringing people and phones in: links to send, and codes to scan or type.
-import { act, api, on, state } from './link.js';
+import { act, api, on, sos, state } from './link.js';
 import { $, ask, busy, clock, day, field, flag, h, icon, pick, sheet, toast, toggle } from './ui.js';
 import { captains, find, go, kids } from './helm-parts.js';
 import { qr } from './qr.js';
@@ -117,7 +117,7 @@ export function whose(w) {
 
 /* ---------- phones that are there ---------- */
 
-export const device = d => h('div.item', h('span.disc', { class: d.online ? 'on' : '' }, icon(d.kind === 'bridge' ? 'plugs-connected' : 'phone')), h('span', h('b', d.name), h('small', (d.this ? 'This phone. ' : '') + (d.online ? 'Switched on' : d.push ? 'Closed, but gets a notification' : `Off since ${day(d.lastSeen).toLowerCase()} at ${clock(d.lastSeen)}`))),
+export const device = d => h('div.item', h('span.disc', { class: d.online ? 'on' : '' }, icon(d.kind === 'bridge' ? 'plugs-connected' : 'phone')), h('span', h('b', d.name), h('small', (d.this ? 'This phone. ' : '') + (d.online ? 'Switched on' : d.push ? 'Closed, but gets a notification' : `Off since ${day(d.lastSeen).toLowerCase()} at ${clock(d.lastSeen)}`) + (d.noKeys ? `. It has only a button, so it can’t call ${sos()} or Help` : ''))),
   h('button.round', { 'aria-label': `Change ${d.name}`, onclick: () => editDevice(d) }, icon('dots-three')));
 
 function editDevice(d) {

@@ -7,3 +7,5 @@ ALTER TABLE lines ADD COLUMN tested INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE lines ADD COLUMN confirmed INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE lines ADD COLUMN test_number TEXT NOT NULL DEFAULT '';
 UPDATE lines SET confirmed = created WHERE emergency = 1;
+-- A telephone without keys can't dial 911, and the Helm says so.
+ALTER TABLE devices ADD COLUMN no_keys INTEGER NOT NULL DEFAULT 0;

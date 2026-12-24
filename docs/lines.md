@@ -176,6 +176,9 @@ that one. To test another one, make the call from its page in the Helm.
 Even then it fails when the power or the internet is out, or when the calling service isn't paid. It always gives the address
 you set, wherever the phone is. Teach your kids to say it: the person at 911 asks for it.
 
+A telephone that has only a button, like a [Raspberry Pi with a sound board](../deploy/hat/README.md), can't call 911: it has
+no keys to dial with. The Helm says so.
+
 Outside the US and Canada, tell the server your own numbers first: `AHOY_EMERGENCY=999,112`. The box from the ready memory card
 can't do that yet. The guide then speaks of the first one. There's no test call for it: your calling service has to confirm
 that it's on for your number, and which address it gets. Start every phone number with a `+` and the country, the ones in the

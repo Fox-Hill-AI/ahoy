@@ -21,7 +21,7 @@ const Version = 1
 
 // Messages a phone sends.
 const (
-	// Hello comes first, and again after every reconnect. App, Tab.
+	// Hello comes first, and again after every reconnect. App, Tab, NoKeys.
 	Hello = "hello"
 	// Dial starts a call. To, and Ref to match the answer. The server replies
 	// with Calling or Refused.
@@ -104,6 +104,8 @@ type Up struct {
 	Call string `json:"call,omitempty"`
 	// App names the program and its version, for the Helm's list of phones.
 	App string `json:"app,omitempty"`
+	// NoKeys means that this phone can't dial numbers, not even 911.
+	NoKeys bool `json:"noKeys,omitempty"`
 	// Tab is a random word that stays the same while the program runs. A phone
 	// that reconnects with the same one gets its running call back.
 	Tab    string      `json:"tab,omitempty"`

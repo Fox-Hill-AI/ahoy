@@ -382,6 +382,9 @@ func (p *phone) ID() string { return "hat" }
 // Handsfree makes it a line.Handsfree.
 func (p *phone) Handsfree() {}
 
+// Keyless makes it a line.Keyless.
+func (p *phone) Keyless() {}
+
 func (p *phone) Events() <-chan line.Event { return p.events }
 
 func (p *phone) Audio() <-chan []byte { return p.audio }

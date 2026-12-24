@@ -1,7 +1,7 @@
 // The cards that ask a parent for something, or say what is going on right now.
 import { act, api, sos, state } from './link.js';
 import { busy, clock, count, day, flag, h, icon, sheet, toast } from './ui.js';
-import { captains, closed, find, kids, sentence, talking } from './helm-parts.js';
+import { captains, closed, find, keyless, kids, sentence, talking } from './helm-parts.js';
 import { invite, shareLink, whose } from './helm-links.js';
 import { openFor } from './helm-kid.js';
 import { ringing, turnOnRinging } from './wake.js';
@@ -99,7 +99,10 @@ export function restored() {
     h('button.btn.wide', { onclick: e => busy(e.currentTarget, () => act(api('DELETE', 'restored'))) }, icon('check'), 'I’ve looked at everybody'));
 }
 
-export const warn911 = () => state.helm.lines.some(l => l.emergency)
-  ? h('p.note', icon('info'), h('span', `These phones call ${sos()} over your own phone line. That fails when the power or the internet is out.`))
-  : h('p.note', icon('warning-circle'), h('span', `Ahoy can’t call ${sos()}. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.`));
+// A line that is down can't call for help, whatever is switched on.
+export function warn911() {
+  const on = state.helm.lines.filter(l => l.emergency);
+  if (on.some(l => l.state === 'ready')) return h('p.note', icon('info'), h('span', `These phones call ${sos()} over your own phone line. That fails when the power or the internet is out.${keyless() ? ` The phone with only a button can’t call ${sos()} at all.` : ''}`));
+  return h('p.note', icon('warning-circle'), h('span', `${on.length ? `Your phone line doesn’t work right now, so these phones can’t call ${sos()}` : `Ahoy can’t call ${sos()}`}. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.`));
+}
 

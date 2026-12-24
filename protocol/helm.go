@@ -104,6 +104,7 @@ type Device struct {
 	Name     string    `json:"name"`
 	Kind     string    `json:"kind"` // "app" or "bridge"
 	App      string    `json:"app,omitempty"`
+	NoKeys   bool      `json:"noKeys,omitempty"` // can't dial numbers, not even 911
 	Online   bool      `json:"online"`
 	Push     bool      `json:"push"` // rings while closed
 	LastSeen time.Time `json:"lastSeen"`

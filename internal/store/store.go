@@ -442,12 +442,13 @@ type Device struct {
 	ID, PersonID, Name, Kind, App string
 	Push                          string // a browser push subscription, as JSON
 	LastSeen                      time.Time
+	NoKeys                        bool // can't dial numbers
 }
 
-const deviceCols = "id, person_id, name, kind, app, push, last_seen"
+const deviceCols = "id, person_id, name, kind, app, push, last_seen, no_keys"
 
 func scanDevice(d *Device, scan func(...any) error) error {
-	return scan(&d.ID, &d.PersonID, &d.Name, &d.Kind, &d.App, &d.Push, unix{&d.LastSeen})
+	return scan(&d.ID, &d.PersonID, &d.Name, &d.Kind, &d.App, &d.Push, unix{&d.LastSeen}, &d.NoKeys)
 }
 
 // DeviceByKey finds the device that holds this key.
@@ -467,12 +468,12 @@ func (t *Tx) Devices(person string) ([]Device, error) {
 
 // AddDevice pairs a device with the key it will sign in with.
 func (t *Tx) AddDevice(d Device, key string) error {
-	return t.exec("INSERT INTO devices("+deviceCols+", key_hash, created) VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.PersonID, d.Name, d.Kind, d.App, d.Push, now(), Hash(key), now())
+	return t.exec("INSERT INTO devices("+deviceCols+", key_hash, created) VALUES(?,?,?,?,?,?,?,?,?,?)", d.ID, d.PersonID, d.Name, d.Kind, d.App, d.Push, now(), d.NoKeys, Hash(key), now())
 }
 
 // SaveDevice stores a changed device.
 func (t *Tx) SaveDevice(d Device) error {
-	return t.exec("UPDATE devices SET name=?, app=?, push=?, last_seen=? WHERE id=?", d.Name, d.App, d.Push, d.LastSeen.UnixMilli(), d.ID)
+	return t.exec("UPDATE devices SET name=?, app=?, push=?, last_seen=?, no_keys=? WHERE id=?", d.Name, d.App, d.Push, d.LastSeen.UnixMilli(), d.NoKeys, d.ID)
 }
 
 // DeleteDevice unpairs a device. Its key stops working at once.

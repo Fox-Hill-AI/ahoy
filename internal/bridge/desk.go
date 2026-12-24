@@ -218,7 +218,8 @@ func (d *desk) connect(ctx context.Context, key string) {
 		d.stop()
 	}
 	ctx, d.stop = context.WithCancel(context.WithoutCancel(ctx)) // close ends it, after a last hang-up
-	d.link = &link{api: d.b.api, key: key, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
+	_, bare := d.line.(line.Keyless)
+	d.link = &link{api: d.b.api, key: key, bare: bare, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
 	go d.link.run(ctx)
 }
 
@@ -1262,7 +1263,11 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 		switch {
 		case d.phase == pairing || d.phase == greeting:
 			d.online = true // it is about to be: the dial tone should sound right
-			d.again(step{sound: words("paired")})
+			done := "paired"
+			if _, bare := d.line.(line.Keyless); bare {
+				done = "paired-button"
+			}
+			d.again(step{sound: words(done)})
 		case d.belled == hello:
 			d.belled = ""
 			d.line.StopRing()

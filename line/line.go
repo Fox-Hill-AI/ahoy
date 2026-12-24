@@ -90,6 +90,13 @@ type Handsfree interface {
 	Handsfree()
 }
 
+// Keyless is a Line that can't dial a number. It only calls the crew and plays
+// messages, so nobody can call for help with it, and the Helm has to say so.
+type Keyless interface {
+	Line
+	Keyless()
+}
+
 // Provider finds telephones. Run calls found once for every line, again after a
 // line was closed and has come back, and returns when ctx ends or nothing more
 // can be found.

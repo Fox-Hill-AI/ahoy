@@ -52,6 +52,7 @@ type home struct {
 	web  *httptest.Server
 	stop context.CancelFunc
 	done chan struct{}
+	said string // when a telephone was given to somebody
 }
 
 func newHome(t *testing.T) *home {
@@ -60,7 +61,7 @@ func newHome(t *testing.T) *home {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &home{t: t, db: db, log: &logbook{}, dir: t.TempDir()}
+	h := &home{t: t, db: db, log: &logbook{}, dir: t.TempDir(), said: "paired"}
 	h.srv = server.New(server.Config{DB: db})
 	sound, err := media.NewEngine(media.Config{Loopback: true})
 	if err != nil {
@@ -204,7 +205,7 @@ func (h *home) adopt(p *simline.Phone, person string) {
 		h.t.Fatalf("the Helm shows %+v", look)
 	}
 	h.do("POST", "pair/decide", map[string]any{"code": code, "person": person}, nil)
-	hears(h.t, p, "all done", words("paired"))
+	hears(h.t, p, "all done", words(h.said))
 	hearsTone(h.t, p, "the dial tone", 350, 440)
 	p.Hang()
 }
@@ -395,6 +396,7 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 type open struct{ line.Line }
 
 func (open) Handsfree() {}
+func (open) Keyless()   {}
 
 type opened struct{ line.Provider }
 
@@ -409,10 +411,21 @@ func TestNoMessageWithoutAHandset(t *testing.T) {
 	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
 	a := simline.New("hat")
 	h.lines(opened{simline.Phones{a}})
+	h.said = "paired-button"
 	h.adopt(a, june)
 	a.Lift()
 	a.Dial(h.key(june, theo))
 	hears(t, a, "why nobody answers", words(protocol.WhyOffline))
+	// Nobody can call 911 on it. The server has to know, so that the Helm says so.
+	if err := h.db.Do(func(tx *store.Tx) error {
+		d, err := tx.Devices(june)
+		if len(d) != 1 || !d[0].NoKeys {
+			t.Errorf("the server doesn't know that it has no keys: %+v", d)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	time.Sleep(3 * time.Second)
 	if bytes.Contains(a.Heard(time.Minute), words("leave")[:3000]) {
 		t.Error("it asks for a message")

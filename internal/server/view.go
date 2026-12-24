@@ -230,7 +230,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 			pv.Crew = append(pv.Crew, cv)
 		}
 		for _, d := range devices[p.ID] {
-			pv.Devices = append(pv.Devices, protocol.Device{ID: d.ID, Name: d.Name, Kind: d.Kind, App: d.App, Online: online[d.ID], Push: d.Push != "", LastSeen: d.LastSeen.Truncate(time.Minute), This: d.ID == device})
+			pv.Devices = append(pv.Devices, protocol.Device{ID: d.ID, Name: d.Name, Kind: d.Kind, App: d.App, NoKeys: d.NoKeys, Online: online[d.ID], Push: d.Push != "", LastSeen: d.LastSeen.Truncate(time.Minute), This: d.ID == device})
 		}
 		// A grown-up's messages are their own. Captains see the children's, unless
 		// they made them private.

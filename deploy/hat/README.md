@@ -42,6 +42,9 @@ A newer program: copy the new `ahoy` folder over the old one on the card, and ru
 It hangs up by itself when a call or a message is over. When nobody answers, it says so and hangs up. It doesn't offer to
 record a message, as a telephone with a handset would: nobody would notice a microphone that stays on.
 
+It has no keys, so **it can't call 911**, not even over a [phone line](../../docs/lines.md) that can. It has no
+Help either, which is key 0 on a home phone. The Helm says so, too. Keep a phone in the house that can call for help.
+
 `hat.txt` on the card has the volume. It is read before every call.
 
 ## When something is wrong
