@@ -27,6 +27,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/mooring"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside/harbor"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
@@ -55,6 +56,11 @@ type plugged struct {
 
 func plugIn(t *testing.T, w *harbor.Harbor, dir string, phones ...*simline.Phone) *plugged {
 	t.Helper()
+	return plugInAt(t, w, nil, dir, phones...)
+}
+
+func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir string, phones ...*simline.Phone) *plugged {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +68,7 @@ func plugIn(t *testing.T, w *harbor.Harbor, dir string, phones ...*simline.Phone
 	at := ln.Addr().String()
 	ln.Close()
 	log := &diary{}
-	g := given{dir: dir, listen: at, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
+	g := given{dir: dir, listen: at, harbor: networks, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
 		tune: func(c *outside.Config) { c.Pretend = w.Pretend() }, log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

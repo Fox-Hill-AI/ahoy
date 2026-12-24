@@ -1,4 +1,4 @@
-package ata
+package dhcp
 
 import (
 	"context"
@@ -15,44 +15,72 @@ import (
 )
 
 const (
-	probeTime  = 5 * time.Second // a home router may try an address out for some seconds before it offers it
-	probeAgain = time.Minute     // after a power cut the router may be slower than we are
-	probeSoon  = 5 * time.Second // while there is another one
+	lookTime  = 5 * time.Second // a home router may try an address out for some seconds before it offers it
+	lookAgain = time.Minute     // after a power cut the router may be slower than we are
+	lookSoon  = 5 * time.Second // while there is another one
 )
 
-// guard makes sure that we are the only one on the cable who gives out addresses, and that it is still the same cable.
+// Look asks who gives out addresses on a network port, and returns the first who does, or nobody after a few seconds.
+// It takes nothing, and changes nothing here. It needs CAP_NET_RAW.
+func Look(ctx context.Context, port string) (netip.Addr, error) {
+	ifc, err := net.InterfaceByName(port)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, int(swap(syscall.ETH_P_IP)))
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("can't look for other networks on %s: %w", port, err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrLinklayer{Protocol: swap(syscall.ETH_P_IP), Ifindex: ifc.Index}); err != nil {
+		return netip.Addr{}, err
+	}
+	step := syscall.NsecToTimeval(int64(200 * time.Millisecond))
+	if err := syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &step); err != nil {
+		return netip.Addr{}, err
+	}
+	all := &syscall.SockaddrLinklayer{Protocol: swap(syscall.ETH_P_IP), Ifindex: ifc.Index, Halen: 6, Addr: [8]byte{255, 255, 255, 255, 255, 255}}
+	buf, id, begin := make([]byte, 2048), rand.Uint32(), time.Now()
+	for sent := 0; time.Since(begin) < lookTime && ctx.Err() == nil; {
+		if time.Since(begin) >= time.Duration(sent)*time.Second && sent < 3 {
+			sent++
+			if err := syscall.Sendto(fd, looking(ifc.HardwareAddr, id), 0, all); err != nil && !errors.Is(err, syscall.ENETDOWN) {
+				return netip.Addr{}, err
+			}
+		}
+		if n, _, err := syscall.Recvfrom(fd, buf, 0); err == nil {
+			if other := offeredBy(buf[:n], id); other.IsValid() {
+				return other, nil
+			}
+		}
+	}
+	return netip.Addr{}, ctx.Err()
+}
+
+// Plugs counts every time a plug goes in or out of a network port.
+func Plugs(port string) string {
+	b, _ := os.ReadFile("/sys/class/net/" + port + "/carrier_changes")
+	return strings.TrimSpace(string(b))
+}
+
+// ErrGone is what Watch returns when the network port isn't there any more.
+var ErrGone = errors.New("the network port has gone")
+
+// Watch makes sure that we are the only one on a cable who gives out addresses, and that it is still the same cable.
 // Without this, a box plugged into the home router by mistake would take the whole home network down. It tells say
 // what it found after every look, and returns when ctx ends or the network port is gone.
-func guard(ctx context.Context, port string, say func(alone bool, other netip.Addr)) error {
+func Watch(ctx context.Context, port string, say func(alone bool, other netip.Addr)) error {
 	ifc, err := net.InterfaceByName(port)
 	if err != nil {
 		return err
 	}
-	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, int(swap(syscall.ETH_P_IP)))
-	if err != nil {
-		return fmt.Errorf("can't look for other networks on %s: %w", port, err)
-	}
-	defer syscall.Close(fd)
-	if err := syscall.Bind(fd, &syscall.SockaddrLinklayer{Protocol: swap(syscall.ETH_P_IP), Ifindex: ifc.Index}); err != nil {
-		return err
-	}
-	step := syscall.NsecToTimeval(int64(200 * time.Millisecond))
-	if err := syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &step); err != nil {
-		return err
-	}
-	all := &syscall.SockaddrLinklayer{Protocol: swap(syscall.ETH_P_IP), Ifindex: ifc.Index, Halen: 6, Addr: [8]byte{255, 255, 255, 255, 255, 255}}
-	links := func() string {
-		b, _ := os.ReadFile("/sys/class/net/" + port + "/carrier_changes") // counts every time a plug goes in or out
-		return strings.TrimSpace(string(b))
-	}
 	last := ""
 	next := time.Time{}
-	buf := make([]byte, 2048)
 	for ctx.Err() == nil {
 		if now, err := net.InterfaceByName(port); err != nil || now.Index != ifc.Index {
-			return fmt.Errorf("%s: %w", port, errGone)
+			return fmt.Errorf("%s: %w", port, ErrGone)
 		}
-		seen := links()
+		seen := Plugs(port)
 		if seen == last && time.Now().Before(next) {
 			select {
 			case <-ctx.Done():
@@ -64,28 +92,17 @@ func guard(ctx context.Context, port string, say func(alone bool, other netip.Ad
 			say(false, netip.Addr{}) // something was plugged in or out: look first
 		}
 		last = seen
-		id := rand.Uint32()
-		var other netip.Addr
-		begin := time.Now()
-		for sent := 0; !other.IsValid() && time.Since(begin) < probeTime && ctx.Err() == nil; {
-			if time.Since(begin) >= time.Duration(sent)*time.Second && sent < 3 {
-				sent++
-				if err := syscall.Sendto(fd, looking(ifc.HardwareAddr, id), 0, all); err != nil && !errors.Is(err, syscall.ENETDOWN) {
-					return err
-				}
-			}
-			n, _, err := syscall.Recvfrom(fd, buf, 0)
-			if err == nil {
-				other = offeredBy(buf[:n], id)
-			}
+		other, err := Look(ctx, port)
+		if err != nil {
+			return err
 		}
-		if links() != last {
+		if Plugs(port) != last {
 			continue
 		}
 		say(!other.IsValid(), other)
-		next = time.Now().Add(probeAgain)
+		next = time.Now().Add(lookAgain)
 		if other.IsValid() {
-			next = time.Now().Add(probeSoon)
+			next = time.Now().Add(lookSoon)
 		}
 	}
 	return ctx.Err()

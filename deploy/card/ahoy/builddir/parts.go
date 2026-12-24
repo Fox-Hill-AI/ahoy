@@ -10,7 +10,9 @@ import (
 	_ "github.com/gokrazy/gokrazy/cmd/randomd"
 	_ "github.com/gokrazy/kernel"
 	_ "github.com/gokrazy/tools/cmd/gok"
+	_ "github.com/gokrazy/wifi" // only for its files: what Raspberry Pi's Wi-Fi chips run
 
 	_ "github.com/Fox-Hill-AI/ahoy/cmd/ahoy"
 	_ "github.com/Fox-Hill-AI/ahoy/deploy/card/keeper"
+	_ "github.com/Fox-Hill-AI/ahoy/deploy/card/mooring"
 )

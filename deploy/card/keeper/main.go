@@ -27,6 +27,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Fox-Hill-AI/ahoy/internal/mooring"
 	"github.com/Fox-Hill-AI/ahoy/internal/update"
 )
 
@@ -71,7 +72,7 @@ func main() {
 		Say: func(s string) { fmt.Fprintln(out, "keeper:", s) }}
 	k.next, k.good = programs.Next, programs.Good
 	k.start = func(path string) *exec.Cmd {
-		c := exec.Command(path, "box", "--data", data)
+		c := exec.Command(path, "box", "--data", data, "--mooring", mooring.Socket)
 		c.Dir = data
 		// The database may need as much room again while a newer version changes it, and /tmp is only memory here.
 		c.Env = append(os.Environ(), "HOME="+data, "USER=ahoy", "AHOY_KEEPER="+ours, "SQLITE_TMPDIR="+data)

@@ -3,9 +3,7 @@
 package ata
 
 import (
-	"context"
 	"errors"
-	"net/netip"
 	"syscall"
 )
 
@@ -16,5 +14,3 @@ func onlyOn(string) func(network, address string, c syscall.RawConn) error {
 }
 
 func early(string, string, syscall.RawConn) error { return nil }
-
-func guard(context.Context, string, func(bool, netip.Addr)) error { return errLinux }

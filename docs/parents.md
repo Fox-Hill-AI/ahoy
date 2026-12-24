@@ -26,20 +26,26 @@ can get your own box later, but you'd set it up from the beginning.
 |---|---|
 | **A home phone** | Any ordinary one with push buttons, corded or cordless |
 | **A phone adapter** | A small box that the phone plugs into |
-| **A Raspberry Pi with Wi-Fi** | A computer about the size of a deck of cards. It runs Ahoy from a [memory card](../deploy/card/README.md) |
+| **A Raspberry Pi with Wi-Fi** | A computer about the size of a deck of cards. It runs Ahoy from a memory card |
 | **A free Tailscale account** | It gives your box an address, so friends can reach it from their homes. You sign in with Google, Apple, Microsoft or GitHub |
 
 The parts were about $110 in December 2026, and a new home phone is about $20. Ahoy is free. There is no monthly bill, unless you want
 a real phone number.
 
+The [build guide](build.md) lists the parts and shows how to put Ahoy on the memory card.
+
 ## Set it up together
 
-**1. Plug it in** (together). Phone into the adapter. Adapter into the Raspberry Pi. Then plug in the power.
+The build guide has the first three steps, too, in smaller pieces. If you come from there, go on with step 4.
 
-**2. Put it on your Wi-Fi** (parent). On your cell phone, join the Wi-Fi called **Ahoy**. A page opens. Pick your home Wi-Fi and type
-its password.
+**1. Plug it in** (together). Phone into the adapter. Adapter into the Raspberry Pi. Then plug in the power. After a few minutes the
+phone rings, and a voice says what to do next.
 
-**3. Answer the phone** (kid). It rings when the box is online. Pick it up, and a voice says that it works and where to go on.
+**2. Put it on your Wi-Fi** (parent). On your cell phone, join the Wi-Fi called **Ahoy**. A page opens. If it doesn't, tap **Ahoy** once
+more. Pick your home Wi-Fi, type its password, and press **Connect**.
+
+**3. Answer the phone** (kid). It rings again after about a minute. Pick it up, and the voice says whether it worked. If it did, your
+cell phone goes back on your home Wi-Fi, too.
 
 **4. Get your address** (parent). Open `http://ahoy.local` on your cell phone and press **Get our address**. Sign in at Tailscale and
 say yes twice. It can take ten minutes. "What's going on here?" on that page is worth reading together while you wait.
@@ -105,6 +111,7 @@ closed, a notification comes instead.
 | **You want to know if the box is fine** | Open `http://ahoy.local` at home. It says what works, and what to do about the rest |
 | **The internet is out** | Only home phones on the same box can still call each other. When it's back, everything goes on by itself |
 | **The power is out** | Nothing works, the home phone neither. When it's back, give the box a few minutes |
+| **You have a new router or a new Wi-Fi password** | Pick up the home phone. When the voice says that it can't reach your Wi-Fi, press **#**. Now you have 15 minutes to do step 2 again |
 | **The home phone is dead** | Unplug the adapter for ten seconds, plug it back in, and give it two minutes |
 | **You lost your phone** | Another captain can add your new phone in the Helm, and remove the lost one. Are you the only captain? Press **I've lost all my phones** on the box's page and sign in at Tailscale |
 | **You forgot the four digits** | Press **I've lost all my phones** too. The digits are gone after that, and the Helm opens again |
