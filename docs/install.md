@@ -22,7 +22,8 @@ it with that right, or choose another port with `--listen :8000` (then phone ada
 On a Raspberry Pi, the [ready memory card](../deploy/card/README.md) does all this when it gets power.
 
 This way calls that find no direct path go through Tailscale's servers, still encrypted. Tailscale calls this feature (Funnel) a
-beta and limits how much goes through, without saying how much. We've only tried it with a pretend Tailscale.
+beta and limits how much goes through, without saying how much. We've tried it with one
+real Tailscale account and a first call, and otherwise with a pretend one.
 
 ## The other way: a server with your own address
 

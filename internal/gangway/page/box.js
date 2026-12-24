@@ -111,6 +111,7 @@ const cabled = () => s.cable === 'adapter';
 const here = () => s.phones.filter(p => p.state !== 'gone');
 
 function phone() {
+  if (s.board) return board();
   const on = here(), is = x => on.some(p => p.state === x);
   if (is('up') || is('used')) {
     return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'Somebody picked up, and the box heard it.'),
@@ -137,6 +138,25 @@ function phone() {
   return ['none' + s.cable, () => page(1, 'No phone yet', h('p.sub', cabled() ? 'The box can’t see the adapter. Check these three:' : 'The box can’t see an adapter on your network. Check these three:'),
     h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), cabled() ? 'One end in the adapter, the other in the Raspberry Pi.' : 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
     press('wide', 'Look again', () => post('look')), skip(), copy())];
+}
+
+// board is for a box with microphones, a speaker and a button on top, which needs no old phone.
+function board() {
+  const is = x => here().some(p => p.state === x);
+  const alone = h('details.why', h('summary', icon('question'), 'Try the sound without a call'), h('p', 'Hold the button until all three lights turn pink. Speak after the beep, for as long as they stay pink. When one white light is left, you hear yourself.'));
+  if (s.broke) {
+    return ['broke' + s.broke, () => page(1, 'The sound isn’t working yet', h('p.sub', 'The box can’t find or use the sound board on top of it.'),
+      h('ol.todo', h('li', h('span', h('b', 'Unplug the box'), 'Never move the board while it has power.')), h('li', h('span', h('b', 'Press the board all the way down'), 'It has to sit on all 40 pins, and lie over the box, not beside it.')), h('li', h('span', h('b', 'Plug it in again'), 'This page goes on by itself.'))),
+      h('p.fine', 'What the box says: ' + s.broke), skip(), copy())];
+  }
+  if (is('up') || is('used')) return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'You pressed the button, and the box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
+  if (is('ringing')) return ['ringing', () => page(1, 'Your box is ringing', bell('on'), h('p.sub', 'Press its button once and listen. It has something to say.'), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'))];
+  if (is('quiet')) {
+    return ['found', () => page(1, 'Try the button', bell(''), h('p.sub', 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
+      h('details.why', h('summary', icon('question'), 'I don’t hear anything'), h('p', 'The board has no speaker of its own. Headphones or a speaker go into its round socket.')),
+      h('button.link', { onclick: () => go('address') }, 'Go on'))];
+  }
+  return ['waking', () => page(1, 'One moment', wait('The box is getting its sound ready'), skip(), copy())];
 }
 
 const skip = () => h('button.link', { onclick: () => go('address') }, 'No phone at hand? Go on without one');
@@ -219,7 +239,13 @@ function ready() {
 
 const PHONE = { gone: ['off', 'Unplugged', 'Check the adapter’s power and cable.'], quiet: ['', 'Ready'], used: ['', 'Ready'], up: ['', 'In use'], ringing: ['', 'Ringing'] };
 const row = (cls, title, small) => h('div.state', h('i', { class: cls }), h('span', h('b', title), small && h('small', small)));
-const phones = () => s.phones.map(p => { const [cls, say, more] = PHONE[p.state] || PHONE.quiet; return row(p.ours || cls ? cls : 'new', 'Home phone: ' + (p.ours || cls ? say : 'new'), more || (p.ours ? 'Adapter ' + p.name : s.where === 'there' ? 'Pick it up. It reads out six numbers for the Helm.' : 'Open the Helm in Ahoy and say whose it is.')); });
+const unknown = act => s.where === 'there' ? act + ' It reads out six numbers for the Helm.' : 'Open the Helm in Ahoy and say whose it is.';
+const phones = () => [s.board && onTop(), ...s.phones.filter(p => p.name !== 'hat').map(p => { const [cls, say, more] = PHONE[p.state] || PHONE.quiet; return row(p.ours || cls ? cls : 'new', 'Home phone: ' + (p.ours || cls ? say : 'new'), more || (p.ours ? 'Adapter ' + p.name : unknown('Pick it up.'))); })];
+const onTop = () => {
+  const p = s.phones.find(p => p.name === 'hat');
+  if (s.broke || !p) return row('off', 'This box: no sound', s.broke || 'It is getting ready.');
+  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown('Press its button.'));
+};
 const asleep = () => s.wake || s.moved && s.waited > 180;
 const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'The white adapter is still looking for this box in the old place. Unplug it for ten seconds, then plug it back in.'));
 const when = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
@@ -229,7 +255,7 @@ function ship() {
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
   return page(0, s.down || s.taken || s.wake || says[0] === 'off' ? 'Something needs a look' : 'All is well',
     s.taken && h('section.card', h('h3', 'Somebody has lost all their phones'), h('p', 'That’s what they said on another screen here at home, and now they have to sign in at Tailscale to show that they’re a captain. If you don’t know who it is, don’t sign in there for the next fifteen minutes.')),
-    h('section.card', row(...says), phones(), !s.phones.length && row('new', 'No home phone', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug an adapter into your router and press Add a phone.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
+    h('section.card', row(...says), phones(), !s.board && !s.phones.length && row('new', 'No home phone', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug an adapter into your router and press Add a phone.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
     moved(),
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
     soon && !s.url && h('section.card', h('h3', 'Sign in again soon'), h('p', `The sign-in at Tailscale runs out on ${when(s.ends)}. It takes a minute, and nothing changes for your phones.`), press('wide', 'Sign in again', () => post('renew'))),
@@ -243,8 +269,8 @@ function ship() {
 const more = () => page(0, 'Another phone', h('p.sub', 'Plug the new adapter into your router and the wall now. For the next fifteen minutes the box lets it in.'), h('section.card', phones()), h('p.fine', 'When its phone rings or gives a dial tone, open the Helm in Ahoy and say whose it is.'), h('button.btn.wide.q', { onclick: () => go('') }, 'Done'));
 
 const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box connects your home phone to the Ahoy at ' + s.server.replace('https://', '') + '.'),
-  h('section.card', phones(), !s.phones.length && row('new', 'No home phone yet', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug the adapter into your router and the wall.')), moved(),
-  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
+  h('section.card', phones(), !s.board && !s.phones.length && row('new', 'No home phone yet', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug the adapter into your router and the wall.')), moved(),
+  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.board ? 'Press the button on the box' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
   h('a.btn.wide', { href: s.server }, 'Open Ahoy'),
   !s.phones.some(p => p.ours) && press('wide.q', 'Use another Ahoy', () => post('there', { server: '' }), () => go('address')));
 

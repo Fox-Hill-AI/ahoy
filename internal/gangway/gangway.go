@@ -25,6 +25,10 @@ type State struct {
 	Cable   string `json:"cable,omitempty"` // "adapter" when the adapter belongs into the box itself, and not into the router
 	Wifi    string `json:"wifi,omitempty"`  // the Wi-Fi that the box is on
 
+	// A telephone on top of the box itself, see package hat.
+	Board bool   `json:"board,omitempty"`
+	Broke string `json:"broke,omitempty"` // why its sound doesn't work
+
 	// Telephones.
 	Phones   []Phone  `json:"phones"`
 	Waited   int      `json:"waited"`             // for this many seconds there was no telephone
@@ -178,7 +182,7 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 	safe := guard(http.NewCrossOriginProtection().Handler(mux))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !ours(hostOf(r)) {
-			http.Error(w, "This box is called something else.", http.StatusMisdirectedRequest)
+			http.Error(w, "Open http://"+Name+" instead.", http.StatusMisdirectedRequest)
 			return
 		}
 		safe.ServeHTTP(w, r)

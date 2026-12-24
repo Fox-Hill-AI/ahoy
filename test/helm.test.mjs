@@ -194,6 +194,27 @@ test('everything a parent changed is written down', async () => {
   for (const what of [/^Dad added Mia/, /^Dad hushed Mia’s phone until/, /^Dad opened Mia’s phone until/, /^Dad gave Mia and Theo .* off/]) await dad.getByText(what).first().waitFor();
 });
 
+// The server of a box tells the Helm about telephones that belong to nobody yet. Only that part is pretend here.
+test('a new home phone at the box is given to a kid', async () => {
+  let waits = true, sent;
+  await dad.routeWebSocket(/\/phone$/, ws => {
+    const server = ws.connectToServer();
+    server.onMessage(m => { const d = JSON.parse(m); if (d.helm && waits) d.helm.waiting = [{ code: '123456', name: 'Home phone' }]; ws.send(JSON.stringify(d)); });
+  });
+  await dad.route('**/pair/decide', r => { sent = r.request().postDataJSON(); waits = false; return r.fulfill({ json: {} }); });
+  const again = async () => { await dad.reload(); await press(dad, 'Switch on'); await at(dad, ''); };
+  await again();
+  await dad.getByRole('heading', { name: 'A new home phone is here' }).waitFor();
+  await press(dad, 'Choose whose phone it is');
+  await dad.locator('dialog').getByRole('button', { name: 'Mia' }).click();
+  await dad.getByText('It’s Mia’s phone now').waitFor();
+  assert.deepEqual({ ...sent, person: !!sent.person }, { code: '123456', name: 'Home phone', person: true });
+  await dad.unroute('**/pair/decide');
+  await again();
+  await dad.locator('.kidcard').first().waitFor();
+  assert.equal(await dad.getByText('A new home phone is here').count(), 0);
+});
+
 test('four digits keep kids out of the Helm', async () => {
   await at(dad, '/home');
   await press(dad, 'Add a grown-up');

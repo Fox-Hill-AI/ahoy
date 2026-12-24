@@ -43,6 +43,7 @@ func runBox(ctx context.Context, args []string) error {
 	card := f.String("card", "", "a `folder` with phone.txt, settings that a person can change with any computer")
 	f.StringVar(&b.emergency, "emergency", "911", "`numbers` that are emergency calls where you live, with commas")
 	f.IntVar(&b.relayPort, "relay-port", 3478, "UDP `port` that helps phones at home")
+	board, sound := f.hat()
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
 		return err
@@ -56,7 +57,7 @@ func runBox(ctx context.Context, args []string) error {
 	}
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	var err error
-	b.dir, b.keeper = *dir, os.Getenv("AHOY_KEEPER")
+	b.dir, b.card, b.board, b.sound, b.keeper = *dir, *card, *board, *sound, os.Getenv("AHOY_KEEPER")
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
 	}
@@ -130,6 +131,9 @@ func (b *box) live(ctx context.Context) error {
 		}
 		b.welcome = b.began.Add(time.Hour)
 	}
+	if b.board {
+		b.more = append(slices.Clip(b.more), b.front.hat(b.card, b.sound, b.log))
+	}
 	return b.run(ctx)
 }
 
@@ -184,6 +188,9 @@ type given struct {
 	log       *slog.Logger
 	dir       string
 	phone     ata.Phone
+	card      string // the folder with the settings
+	board     bool   // there is a sound board on top
+	sound     string // another sound card for it
 	listen    string
 	cable     string
 	harbor    mooring.Harbor // looks after our networks, nil when somebody else does
@@ -297,6 +304,11 @@ func (b *box) run(ctx context.Context) error {
 			return p, ok
 		}, func(ctx context.Context, p place) error { return b.telephones(ctx, p.berth, p.server) })
 	})
+	if b.front.other != nil {
+		all.Go(func() {
+			follow(ctx, b.log, "lights", func() (bool, bool) { ok := b.home().IsValid(); return ok, !ok }, func(ctx context.Context, _ bool) error { return b.front.other.Alone(ctx) })
+		})
+	}
 	all.Go(func() {
 		follow(ctx, b.log, "name", func() (netip.Addr, bool) { a := b.home().Addr(); return a, a.IsValid() && !b.loopback }, b.announce)
 	})
@@ -580,7 +592,7 @@ const adapterPort = "eth0"
 // telephones looks after the family's old phones at one place and for one server.
 func (b *box) telephones(ctx context.Context, where berth, at string) error {
 	own := at == localServer
-	conf := bridge.Config{Server: at, Dir: b.dir, Name: "Home phone", Label: labelOf, App: "Ahoy Box " + version, Log: b.log, Show: b.front.sign, Media: media.Config{Loopback: b.loopback}}
+	conf := bridge.Config{Server: at, Dir: b.dir, Name: "Home phone", Label: nameOf, App: "Ahoy Box " + version, Log: b.log, Show: b.front.sign, Media: media.Config{Loopback: b.loopback}}
 	if own {
 		conf.Secret, conf.Dial, conf.Welcome = b.secret, b.dialInside, b.greeting
 		conf.ICE = b.ways

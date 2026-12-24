@@ -17,6 +17,7 @@ import (
 
 	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
+	"github.com/Fox-Hill-AI/ahoy/internal/hat"
 	"github.com/Fox-Hill-AI/ahoy/internal/light"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/line/simline"
@@ -30,6 +31,7 @@ func runBridge(ctx context.Context, args []string) error {
 	cable := f.String("cable", "", "the network `port` of this computer that the adapter is plugged into, such as eth0. It then sets the adapter up by itself (Linux). Leave it out when the adapter is on your home network")
 	own := f.String("net", "", "our own `address` towards the adapter (default 10.77.0.1/24 on a cable, otherwise the address of this computer)")
 	card := f.String("card", "", "a `folder` with ahoy.txt and phone.txt, settings that a person can change with any computer")
+	board, sound := f.hat()
 	pretend := f.Bool("pretend", false, "no telephone at all: lift, dial and hang up by typing, to try things out")
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
@@ -56,9 +58,16 @@ func runBridge(ctx context.Context, args []string) error {
 		}
 		*at = "http://localhost:8080"
 	}
+	if *board && (*pretend || *cable != "") {
+		return errors.New("--hat goes with neither --cable nor --pretend")
+	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	front := &front{}
+	var top *hat.Hat
+	if *board {
+		top = front.hat(*card, *sound, log)
+	}
 	b, err := bridge.New(ctx, bridge.Config{Server: *at, Dir: *dir, Name: *name, App: "Ahoy Bridge " + version, Log: log, Show: front.sign, Media: media.Config{Loopback: *pretend}})
 	if err != nil {
 		return err
@@ -70,6 +79,10 @@ func runBridge(ctx context.Context, args []string) error {
 			play(ctx, p, os.Stdin, os.Stdout)
 		}()
 		return b.Run(ctx, simline.Phones{p})
+	}
+
+	if top != nil {
+		return b.Run(ctx, top)
 	}
 
 	// A phone adapter: the box is its telephone exchange, and gives it its settings.
@@ -122,6 +135,22 @@ type front struct {
 	mu      sync.Mutex
 	last    bridge.Sign
 	trouble bool // the cable goes to the wrong place
+	other   *hat.Hat
+}
+
+func (f flags) hat() (on *bool, sound *string) {
+	return f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, so it needs no old telephone"),
+		f.String("sound", "", "with --hat: the `name` of another sound card to use, from /proc/asound/cards")
+}
+
+// hat is a telephone on top of this computer, with lights of its own.
+func (f *front) hat(card, sound string, log *slog.Logger) *hat.Hat {
+	c := hat.Config{Sound: sound, Log: log}
+	if card != "" {
+		c.Settings = filepath.Join(card, "hat.txt")
+	}
+	f.other = hat.New(c)
+	return f.other
 }
 
 func (f *front) sign(s bridge.Sign) { f.show(func() { f.last = s }) }
@@ -140,6 +169,17 @@ func (f *front) show(change func()) {
 		is = light.Ready
 	case f.last == bridge.Ringing:
 		is = light.Ringing
+	}
+	if f.other != nil { // the board has its own lights, and shows by itself when it rings
+		switch is {
+		case light.Trouble:
+			f.other.Show(hat.Trouble)
+		case light.Starting:
+			f.other.Show(hat.Starting)
+		default:
+			f.other.Show(hat.Ready)
+		}
+		return
 	}
 	_ = light.Show(is) // a box without a light works just as well
 }

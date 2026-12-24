@@ -19,6 +19,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
 	"github.com/Fox-Hill-AI/ahoy/internal/sipline"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/line"
 	"github.com/Fox-Hill-AI/ahoy/line/simline"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/rules"
@@ -154,7 +155,9 @@ func (h *home) key(from, to string) string {
 }
 
 // plug connects telephones to a bridge.
-func (h *home) plug(phones ...*simline.Phone) {
+func (h *home) plug(phones ...*simline.Phone) { h.t.Helper(); h.lines(simline.Phones(phones)) }
+
+func (h *home) lines(p line.Provider) {
 	h.t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	b, err := New(ctx, Config{Server: h.url, Dir: h.dir, Name: "Kitchen phone", App: "test", Media: media.Config{Loopback: true},
@@ -165,7 +168,7 @@ func (h *home) plug(phones ...*simline.Phone) {
 	h.stop, h.done = cancel, make(chan struct{})
 	go func() {
 		defer close(h.done)
-		if err := b.Run(ctx, simline.Phones(phones)); err != nil {
+		if err := b.Run(ctx, p); err != nil {
 			h.t.Errorf("the bridge stopped: %v", err)
 		}
 	}()
@@ -386,6 +389,34 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 	h.do("DELETE", "devices/"+d[0].ID, struct{}{}, nil)
 	hears(t, p, "that it was taken out", words("out"))
 	hears(t, p, "that it is new", words("new"))
+}
+
+// open is a telephone without a handset.
+type open struct{ line.Line }
+
+func (open) Handsfree() {}
+
+type opened struct{ line.Provider }
+
+func (o opened) Run(ctx context.Context, found func(line.Line)) error {
+	return o.Provider.Run(ctx, func(l line.Line) { found(open{l}) })
+}
+
+// A microphone that nobody hangs up must not record the room after a call that nobody answered.
+func TestNoMessageWithoutAHandset(t *testing.T) {
+	h := newHome(t)
+	june, theo := h.child("June"), h.child("Theo")
+	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
+	a := simline.New("hat")
+	h.lines(opened{simline.Phones{a}})
+	h.adopt(a, june)
+	a.Lift()
+	a.Dial(h.key(june, theo))
+	hears(t, a, "why nobody answers", words(protocol.WhyOffline))
+	time.Sleep(3 * time.Second)
+	if bytes.Contains(a.Heard(time.Minute), words("leave")[:3000]) {
+		t.Error("it asks for a message")
+	}
 }
 
 func TestAMessageOnAnOldPhone(t *testing.T) {

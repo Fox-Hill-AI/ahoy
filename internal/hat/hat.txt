@@ -1,0 +1,6 @@
+How loud your Ahoy phone is. Change a number, save this file, and put the card back.
+Both go from 1 (quiet) to 10 (loud). 6 is right for headphones. A speaker needs 9 or 10.
+Turn it down before you put headphones on.
+
+volume = 6
+microphone = 6

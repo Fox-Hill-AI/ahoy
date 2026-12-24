@@ -1,0 +1,113 @@
+// A Raspberry Pi with a 2-Mics Pi HAT and a browser call each other. The Raspberry
+// Pi is an emulated computer with a pretend sound card and button, see README.md.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { createConnection } from 'node:net';
+import { after, before, test } from 'node:test';
+import { addKid, answer, hangUp, hears, live, press, ring, setUp, start, toneShare } from '../family.mjs';
+
+const wait = ms => new Promise(ok => setTimeout(ok, ms));
+let v, dad, pi;
+
+// emulate starts the computer. Its room listens at a port of ours.
+function emulate(server) {
+  const at = 40000 + Math.floor(Math.random() * 9000);
+  const p = spawn(process.env.EMULATOR, [server, String(at)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  let out = '', all = '';
+  p.stdout.setEncoding('utf8');
+  p.stdout.on('data', d => { out += d; all += d; });
+  const ask = what => new Promise((ok, no) => {
+    const c = createConnection(at, '127.0.0.1', () => c.write(what + '\n'));
+    c.once('data', d => { c.end(); ok(JSON.parse(d)); });
+    c.once('error', no);
+  });
+  const it = {
+    ask, log: () => all,
+    async says(what, ms = 30000) {
+      for (const end = Date.now() + ms; Date.now() < end; await wait(20)) {
+        const m = out.match(what);
+        if (m) { out = out.slice(m.index + m[0].length); return m; }
+      }
+      throw new Error(`it never said ${what}:\n${out}`);
+    },
+    async push(times = 1) { for (; times > 0; times--) { await ask('press 120'); await wait(200); } },
+    async loud(least, what, ms = 15000) {
+      let h;
+      for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if ((h = await ask('hear 440')).loud > least) return h;
+      throw new Error(`${what}: only ${h.loud} loud`);
+    },
+    async quiet(what, ms = 15000) {
+      let h;
+      for (const end = Date.now() + ms; Date.now() < end; await wait(200)) if ((h = await ask('hear 440')).loud < .0005) return;
+      throw new Error(`${what}: still ${h.loud} loud`);
+    },
+    stop: () => p.kill('SIGTERM'),
+  };
+  return it;
+}
+
+before(async () => { v = await start(); });
+after(async () => { if (process.env.SHOW) console.log(pi.log()); pi?.stop(); await v.stop(); });
+
+test('it starts, and reads out its numbers after a press', async () => {
+  dad = await setUp(v, 'Dad', 'Fox Hill', { reducedMotion: 'reduce', deviceScaleFactor: 1 });
+  await addKid(dad, 'Juniper');
+  pi = emulate(v.url.replace('localhost', '10.0.2.2').replace(/\/$/, ''));
+  await pi.says(/this board is a telephone now/, 60000);
+  await pi.push();
+  const [, a, b] = await pi.says(/numbers="(\d+) (\d+)"/);
+  await pi.loud(.01, 'the numbers');
+  await dad.getByRole('button', { name: /^(Add another phone|Set up a phone)$/ }).first().click();
+  await dad.getByRole('radio', { name: 'Six numbers' }).click();
+  await dad.getByLabel('The six numbers on the new phone').fill(a + b);
+  await press(dad, 'Next');
+  await press(dad, 'Yes, add it');
+  await pi.says(/this is Juniper’s telephone/);
+  await dad.getByText('Home phone', { exact: true }).waitFor();
+  await pi.quiet('after the welcome it hangs up by itself');
+});
+
+test('the browser calls it, and hears no echo', async () => {
+  await dad.goto(v.url + '#');
+  await dad.reload();
+  await press(dad, 'Switch on');
+  await dad.locator('.home').waitFor();
+  await ring(dad, 'Juniper');
+  await pi.loud(.05, 'the bell');
+  await pi.push();
+  await live(dad);
+  await pi.loud(.002, 'the beeps of the browser');
+  await wait(3000);
+  // In an emulated computer the sound has holes, and after each one the room must be learned again. So this looks
+  // for a while without a hole, and asks for less than the tests in internal/hat.
+  let echo;
+  for (let i = 0; i < 4; i++) { const h = await hears(dad); if (!echo || h.energy < echo.energy) echo = h; }
+  await pi.ask('say 600');
+  await wait(1500);
+  const h = await hears(dad), share = await toneShare(dad, 600);
+  console.log(`echo ${echo.energy.toExponential(1)}, voice ${h.energy.toExponential(1)}, ${h.packets} packets, ${h.lost} lost, ${share.toFixed(2)} is the hum`);
+  assert.ok(h.packets > 100, `${h.packets} packets in 2.5 seconds`);
+  assert.ok(share > .8, `only ${share.toFixed(2)} of what Dad hears is the hum`);
+  // At the microphones both are about equally loud.
+  assert.ok(echo.energy < h.energy / 50, 'Dad hears himself');
+  await pi.ask('say 0');
+  await hangUp(dad);
+  await pi.quiet('it hangs up by itself after the call');
+});
+
+test('one press calls the browser, another one hangs up', async () => {
+  await wait(1600); // a press right after a call does nothing
+  await pi.push();
+  await dad.locator('.over.ringing.in').getByText('Juniper', { exact: true }).waitFor();
+  await pi.loud(.01, 'it ringing over there');
+  await answer(dad);
+  await live(dad);
+  await pi.ask('say 600');
+  await wait(1500);
+  assert.ok(await toneShare(dad, 600) > .8, 'Dad does not hear it');
+  await pi.push();
+  await dad.getByText('Bye!').waitFor();
+  await pi.quiet('after hanging up');
+});
+
+test('nothing went wrong in the browser', () => assert.deepEqual(v.problems, []));

@@ -85,6 +85,9 @@ func (b *box) State(r *http.Request) gangway.State {
 	if s.Name == "" {
 		s.Name = b.kept.Name
 	}
+	if b.front.other != nil {
+		s.Board, s.Broke = true, b.front.other.Why()
+	}
 	if b.bridge != nil {
 		for _, t := range b.bridge.Telephones() {
 			s.Phones = append(s.Phones, gangway.Phone{Name: labelOf(t.ID), State: stateOf(t), Ours: t.Ours})
@@ -175,6 +178,14 @@ func labelOf(id string) string {
 	}
 	mac = strings.ToUpper(mac)
 	return mac[6:8] + ":" + mac[8:10] + ":" + mac[10:]
+}
+
+// nameOf tells telephones apart in the Helm.
+func nameOf(id string) string {
+	if id == "hat" {
+		return "on the box"
+	}
+	return labelOf(id)
 }
 
 func stateOf(t bridge.Telephone) string {
