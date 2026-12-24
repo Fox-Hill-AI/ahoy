@@ -76,7 +76,7 @@ This page and the guides describe the finished Ahoy. No family has used it yet. 
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real Raspberry Pi, a real home phone, the real Tailscale |
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
-| A Raspberry Pi with a 2-Mics Pi HAT, emulated, with a pretend sound card | The real board, its sound and its echo |
+| Calls on an emulated Raspberry Pi with a pretend 2-Mics Pi HAT, and the start on a real one | Calls on the real one, its sound and its echo |
 | The Linux package, in a container | The Docker image, and home routers |
 
 ## More
