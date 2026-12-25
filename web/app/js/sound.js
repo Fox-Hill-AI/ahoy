@@ -88,6 +88,16 @@ function repeat(f, every) { quiet(); f(); loop = setInterval(f, every); }
 export const ring = name => { const r = RINGS[name] || RINGS.old; repeat(() => { r.play(); navigator.vibrate?.([400, 200, 400]); }, r.every); };
 export const ringback = () => repeat(() => chord([440, 480], 1.9, { g: .06, hold: .95 }), 5000);
 export function quiet() { clearInterval(loop); loop = null; navigator.vibrate?.(0); if (ctx && loop === null) hushOut(); }
+// knock says during a call that somebody else needs help. It is separate from
+// the rings, which end when a call begins.
+let knocks;
+export function knock(times) {
+  clearInterval(knocks);
+  if (!times) return;
+  const play = () => { if (times-- > 0) { chime(); navigator.vibrate?.([200, 100, 200]); } else clearInterval(knocks); };
+  play();
+  knocks = setInterval(play, 4000);
+}
 function hushOut() { // stops what is already in the air: the next sound gets a fresh way out
   const old = out;
   out = ctx.createDynamicsCompressor();

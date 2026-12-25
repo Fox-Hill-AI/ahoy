@@ -305,26 +305,32 @@ function plan(slots) {
 
 /* ---------- a call ---------- */
 
-let box, shown = '';
+const SETTLE = 600; // how long a new call's buttons do nothing, in milliseconds
+const HELP = { p: 'heart', a: 'doubloon', b: 'rum' };
+let box, shown = '', drawn, settling = false, settled, banner = {}, said;
 
 // callView covers everything while there is a call. It is drawn again only when
 // the call reaches a new phase, so nothing jumps under a finger.
 export function callView(c) {
-  if (!c) { if (box) { chosen = null; box.remove(); freeSheets(); } box = null; shown = ''; return; }
-  const phase = [c.phase, c.id, c.message ? 'm' : '', c.rings, c.muted, c.again, c.warning].join();
-  if (!box) { box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call' }); document.body.append(box); holdSheets(); }
+  if (!c) { if (box) { chosen = null; box.remove(); freeSheets(); } box = null; shown = ''; banner = {}; return; }
+  const wants = calls.help(), phase = [c.phase, c.id, c.message ? 'm' : '', c.rings, c.muted, c.again, c.warning, calls.helps().map(w => w.id)].join();
+  if (!box) { box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call' }); box.addEventListener('click', tooSoon, true); document.body.append(box); holdSheets(); drawn = c; }
   if (phase === shown) return;
   shown = phase;
-  const p = c.peer || { name: '' }, f = p.help ? { p: 'heart', a: 'doubloon', b: 'rum' } : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, col = flagColors(f), me = state.phone?.you;
+  // Another call takes the screen: the end of a double tap must not answer it, or turn it away.
+  const same = c === drawn;
+  if (!same) { settling = true; clearTimeout(settled); settled = setTimeout(() => { settling = false; box?.classList.remove('settling'); }, SETTLE); }
+  drawn = c;
+  const p = c.peer || { name: '' }, f = p.help ? HELP : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, col = flagColors(f), me = state.phone?.you;
   box.style.setProperty('--fg0', col.ground);
   box.style.setProperty('--fg1', col.emblem);
-  box.className = 'over ' + c.phase + (c.out ? ' out' : ' in');
+  box.className = 'over ' + c.phase + (c.out ? ' out' : ' in') + (wants ? ' wanted' : '') + (settling ? ' settling' : '');
   const round = (cls, name, label, onclick, x) => h('button.' + cls, { onclick, ...x }, h('i', icon(name)), label);
   const who = (cls, ...under) => h('div.who' + cls, emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), under);
   let body;
   if (c.phase === 'over') body = overView(c, p);
   else if (!c.out && c.phase === 'ringing') {
-    body = [who('', h('p', p.help ? 'needs you' : c.over ? `is calling ${c.over.name}` : 'is calling you')),
+    body = [who('', h('p', wanting(c))),
       h('div.ans', round('h', 'phone-disconnect-fill', 'Not now', calls.hangUp), round('a', 'phone-call-fill', 'Answer', calls.answer))];
   } else if (c.phase === 'live') {
     body = [who('.talk', h('p', h('span', { 'data-count': '' }, count((Date.now() - c.since) / 1000))), h('p.left', { 'data-left': '' }), c.warning && h('p.warning', c.warning)),
@@ -336,10 +342,39 @@ export function callView(c) {
       c.rings && !p.help && p.via !== 'number' && me && h('div.sees', screenOf(me.flag, me.name), h('span', `${p.name}’s screen right now`)),
       h('div.ans.one', round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
   }
-  box.replaceChildren(...[body].flat().filter(Boolean));
+  // What asks for help stays where it is, or a screen reader would read it out again with every change.
+  const focus = box.contains(document.activeElement) && document.activeElement, asked = focus && focus.closest('.wants') && banner.first, top = helpView(c);
+  for (const x of [...box.children]) if (x !== top) x.remove();
+  if (top && !top.isConnected) box.prepend(top);
+  box.append(...[body].flat().filter(Boolean));
+  // The focus stays on a button only while that is still about the same call.
+  if (focus && (asked ? asked === banner.first : same)) [...box.querySelectorAll('button')].find(b => b.textContent === focus.textContent && !!b.closest('.wants') === !!asked)?.focus({ preventScroll: true });
+  if (wants && wants !== said) holdSheets();
   const loud = look(state.phone?.look).names === 'yes';
-  if (loud && c.phase === 'ringing' && !c.out) setTimeout(() => { if (calls.current() === c && c.phase === 'ringing') sound.say(`${p.name} ${p.help ? 'needs you' : c.over ? 'is calling ' + c.over.name : 'is calling you'}`); }, 1500);
+  if (loud && wants && wants !== said) sound.say(`${wants.peer.name} ${wanting(wants)}`);
+  said = wants;
+  if (loud && c.phase === 'ringing' && !c.out) setTimeout(() => { if (calls.current() === c && c.phase === 'ringing') sound.say(`${p.name} ${wanting(c)}`); }, 1500);
   if (loud && c.phase === 'over' && c.say) sound.say(c.say);
+}
+
+// tooSoon stops a press that was meant for the call before, also one on a keyboard.
+const tooSoon = e => { if (e.target.closest('.settling .ans, .wants.settling')) e.stopPropagation(); };
+
+// wanting says what somebody who rings wants. 911 can call back, and that is no kid who needs help.
+const wanting = c => c.peer.help && c.peer.via !== 'number' ? 'needs you' : `is calling ${c.over?.name || 'you'}`;
+
+// helpView is somebody who asks for help while this person is in another call.
+// Nobody hangs up on 911 with it: the other call rings as soon as that one is over.
+function helpView(c) {
+  const [first, ...more] = calls.helps(), stays = calls.stays(c), key = first && [first.id, more.map(m => m.id), stays, calls.ringsHere()].join();
+  if (key === banner.key) return banner.el;
+  const col = flagColors(HELP), next = first && banner.first && first !== banner.first;
+  const el = first && h('div.wants', { class: next ? 'settling' : '', style: { '--fg0': col.ground, '--fg1': col.emblem } },
+    h('div', emblem(HELP), h('div', { role: 'alert' }, h('h2', `${first.peer.name} ${wanting(first)}`), more.length > 0 && h('p', `${names(more.map(m => m.peer.name))} too`))),
+    h('div.pair', h('button.btn.q', { onclick: calls.notNow }, 'Not now'), !stays && h('button.btn', { onclick: calls.takeHelp }, icon('phone-call-fill'), calls.ringsHere() ? 'Answer' : 'Hang up and answer')));
+  if (next) setTimeout(() => el.classList.remove('settling'), SETTLE);
+  banner = { key, first, el };
+  return el;
 }
 
 function overView(c, p) {
@@ -353,33 +388,42 @@ function overView(c, p) {
     h('div.who.done', h('h1', c.why === 'time-up' ? 'Time’s up' : c.why === 'no-emergency' || (c.out && p.help) ? 'Find a grown-up' : 'No luck'), h('p', c.say || 'That call didn’t go through.')),
     h('div.after',
       c.message > 0 && h('button.btn.wide', { onclick: () => leave(c) }, icon('cassette-tape'), 'Leave a message'),
-      c.out && c.to?.contact && mayAsk(state.phone, c.why) && !asked(state.phone) && h('button.btn.wide', { onclick: async e => { if (await busy(e.currentTarget, () => askNow(p.name))) calls.clear(); } }, icon('hand-waving'), `Ask to call ${p.name} now`),
-      again && !mayAsk(state.phone, c.why) && h('button.btn.wide.q', { onclick: () => { const to = c.to, peer = c.peer; calls.clear(); calls.dial(to, peer); } }, icon('phone-call'), 'Try again'),
+      c.out && c.to?.contact && mayAsk(state.phone, c.why) && !asked(state.phone) && h('button.btn.wide', { onclick: async e => { if (await busy(e.currentTarget, () => askNow(p.name)) && calls.current() === c) calls.clear(); } }, icon('hand-waving'), `Ask to call ${p.name} now`),
+      again && !mayAsk(state.phone, c.why) && h('button.btn.wide.q', { onclick: () => calls.dial(c.to, c.peer) }, icon('phone-call'), 'Try again'),
       h('button.btn.wide.q', { onclick: calls.clear }, 'Done')),
   ];
 }
 
 // leave records a message for somebody who could not come to the phone.
+let tapes = 0, taping = 0;
 async function leave(c) {
-  let tape, left = c.message || 60, timer, loud = '';
+  let tape, left = c.message || 60, timer, loud = '', over = false;
+  const turn = taping = ++tapes, off = () => over || calls.current() !== c; // deleted or sent already, or somebody calls: the screen and the microphone are theirs now
+  const free = () => { tape?.stop(); if (taping === turn) taping = 0; if (!taping) calls.spareMic(); };
   const p = c.peer, meter = h('div.meter'), time = h('b', count(0));
   const done = async keep => {
+    over = true;
+    if (taping === turn) taping = 0;
     clearInterval(timer);
     const wav = await tape?.stop();
-    calls.closeMic();
-    if (keep && wav && await act(api('POST', 'messages', wav), 'Message left')) calls.clear();
-    else if (keep) calls.clear();
-    else { shown = ''; callView(c); }
+    if (calls.current() === c) calls.closeMic();
+    if (keep && wav) await act(api('POST', 'messages', wav), 'Message left');
+    if (calls.current() !== c) return; // somebody calls by now
+    if (keep) calls.clear(); else { shown = ''; callView(c); }
   };
   box.replaceChildren(h('div.who.talk', emblem(p.flag), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', time), meter),
     h('div.ans', h('button.h', { onclick: () => done(false) }, h('i', icon('x')), 'Delete'), h('button.a', { onclick: () => done(true) }, h('i', icon('check')), 'Send')));
   try {
     sound.beep();
     await new Promise(r => setTimeout(r, 450));
-    tape = await sound.record(await calls.openMic());
-  } catch { act(Promise.reject(new Error('Ahoy can’t hear you. Allow the microphone for this page.'))); shown = ''; callView(c); return; }
+    if (off()) { free(); return; }
+    const mic = await calls.openMic();
+    if (!off()) tape = await sound.record(mic);
+    if (off()) { free(); return; }
+  } catch { free(); if (off()) return; act(Promise.reject(new Error('Ahoy can’t hear you. Allow the microphone for this page.'))); shown = ''; callView(c); return; }
   const from = Date.now();
   timer = setInterval(() => {
+    if (off()) { clearInterval(timer); free(); return; }
     const s = (Date.now() - from) / 1000;
     time.textContent = count(s);
     loud = (loud + Math.min(9, Math.round(tape.level() * 14))).slice(-48);
@@ -412,6 +456,7 @@ function word(m) {
   navigator.vibrate?.([200, 100, 200]);
   const c = sheet('Ahoy!', close => [h('div.bellview', h('span.swing', icon('bell-fill')), h('p.say', m.say)), h('button.btn.wide', { onclick: close }, 'Coming!')]);
   setTimeout(c, 60000);
+  if (calls.help() || calls.ringsHere()) holdSheets(); // never in front of somebody who calls
   if (look(state.phone?.look).names === 'yes') setTimeout(() => sound.say(m.say), 1700);
 }
 

@@ -33,6 +33,8 @@ type phone struct {
 	helm   bool
 	send   func(protocol.Down) // never blocks
 	kick   func()              // closes the connection
+	ref    string              // of the last call it dialed
+	late   bool                // it came back into a call, and may have missed that the sound is connected
 
 	sentPhone, sentHelm string // what it was told last, to skip repeats
 }
@@ -52,6 +54,7 @@ type callee struct {
 type call struct {
 	id      string
 	home    string // whose captains look after it: the caller's, or the callee's for a line
+	ref     string // the caller's own word for it
 	from    *phone
 	caller  string        // person id, empty when it came in over a line
 	as      protocol.Peer // the caller, for the log
@@ -80,6 +83,14 @@ type ticket struct {
 	from   protocol.Peer
 	caller string
 	until  time.Time
+}
+
+// sees is who the caller sees while it rings.
+func (c *call) sees() *protocol.Peer {
+	if c.help && c.callees[0].line == nil {
+		return &protocol.Peer{Name: "A grown-up", Grown: true, Help: true, Via: "ahoy"}
+	}
+	return &c.callees[0].seen
 }
 
 func (c *call) other(p *phone) *phone {
@@ -121,12 +132,16 @@ func (s *Server) attach(p *phone) bool {
 
 // hello is a phone's first message. A phone that comes back with the same tab
 // gets its call back, and one that wakes up while somebody rings starts ringing.
+// It may be back before the server has noticed that its old connection is dead.
 func (s *Server) hello(p *phone, m protocol.Up) {
 	p.tab = clip(m.Tab, 40)
 	s.tell(p)
 	for _, c := range s.calls {
-		for old := range c.gone {
-			if old.device.ID == p.device.ID && old.tab == p.tab && p.tab != "" {
+		for _, old := range []*phone{c.from, c.to} {
+			if old != nil && old != p && old.device.ID == p.device.ID && old.tab == p.tab && p.tab != "" {
+				if c.gone[old].IsZero() {
+					old.kick()
+				}
 				delete(c.gone, old)
 				if c.from == old {
 					c.from = p
@@ -138,10 +153,13 @@ func (s *Server) hello(p *phone, m protocol.Up) {
 					delete(c.heard, old)
 					c.heard[p] = true
 				}
+				p.late = !c.answered.IsZero()
 				s.plan(c)
 				// Make both ends look for a new path: the network has changed.
 				if o := c.other(p); o != nil && c.gone[o].IsZero() {
 					s.join(c, p, o)
+				} else if c.to == nil { // it still rings. The phone may not know that yet, or it has given up meanwhile and says so now
+					p.send(protocol.Down{Type: protocol.Calling, Ref: c.ref, Call: c.id, Peer: c.sees(), State: map[bool]string{true: "ringing", false: "trying"}[c.ringing]})
 				}
 			}
 		}
@@ -189,9 +207,14 @@ func (s *Server) handle(p *phone, m protocol.Up) {
 			_, rings = c.rings[p]
 		}
 		if c == nil || (c.from != p && c.to != p && !rings) {
-			// Too late, or not theirs. A phone that still thinks it is in a call must hear that it is over.
+			// Too late, or not theirs. A phone that still thinks it is in a call must hear that it is over. One that was
+			// away when it ended asks with Media.
+			d := protocol.Down{Type: protocol.Stop, Call: m.Call, Why: protocol.WhyHungUp}
+			if m.Type == protocol.Media {
+				d.Why, d.Say = protocol.WhyLost, sayStop(protocol.WhyLost, "")
+			}
 			if m.Type != protocol.HangUp && m.Call != "" {
-				p.send(protocol.Down{Type: protocol.Stop, Call: m.Call, Why: protocol.WhyHungUp})
+				p.send(d)
 			}
 			return
 		}
@@ -250,6 +273,9 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 				c.heard[p] = true
 				if c.answered.IsZero() && c.heard[c.from] && c.heard[c.to] {
 					s.live(c)
+				} else if p.late {
+					p.late = false
+					p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
 				}
 			}
 		case "busy":
@@ -286,6 +312,12 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 		p.send(protocol.Down{Type: protocol.Error, Ref: m.Ref, Say: "That call didn’t go through. Please try again."})
 		return
 	}
+	for _, c := range s.calls { // no phone dials in the middle of a call: it has left this one, and that was lost on the way
+		if c.from == p || c.to == p {
+			s.end(c, p, protocol.WhyHungUp)
+		}
+	}
+	p.ref = m.Ref
 	now = now.In(w.Loc(me))
 	if digits := onlyDigits(m.To.Digits); s.emergency[digits] {
 		s.dialEmergency(p, m.Ref, me, digits)
@@ -483,7 +515,7 @@ func (s *Server) takesMessages(p store.Person) bool {
 }
 
 func (s *Server) newCall(home string, from *phone, caller string, as protocol.Peer) *call {
-	c := &call{id: store.NewID(), home: home, from: from, caller: caller, as: as, rings: map[*phone]*callee{}, heard: map[*phone]bool{}, gone: map[*phone]time.Time{}, started: time.Now()}
+	c := &call{id: store.NewID(), home: home, ref: from.ref, from: from, caller: caller, as: as, rings: map[*phone]*callee{}, heard: map[*phone]bool{}, gone: map[*phone]time.Time{}, started: time.Now()}
 	s.calls[c.id] = c
 	s.refreshSoon()
 	return c
@@ -590,7 +622,11 @@ func (s *Server) join(c *call, offer, other *phone) {
 		return &caller
 	}
 	for _, p := range []*phone{other, offer} {
-		p.send(protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, Round: c.round, ICE: s.iceServers(c.id + "-" + p.device.ID), Limit: s.left(c)})
+		d := protocol.Down{Type: protocol.Join, Call: c.id, Peer: seenBy(p), Offer: p == offer, Round: c.round, ICE: s.iceServers(c.id + "-" + p.device.ID), Limit: s.left(c)}
+		if p == c.from {
+			d.Ref = c.ref // it may not know the call's id yet
+		}
+		p.send(d)
 	}
 }
 

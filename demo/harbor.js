@@ -209,7 +209,7 @@ function dial(k, m) {
     return no({ why: v.why, say: v.say, until: iso(v.until), peer, message: v.message ? LONG : undefined });
   }
   const to = help ? captains(p).find(c => c.id !== k)?.id : c.person;
-  if (to && talking(to)) return no({ why: 'busy', say: sayStop('busy', peer.name), peer });
+  if (to && !help && talking(to)) return no({ why: 'busy', say: sayStop('busy', peer.name), peer });
   const theirs = to && !help && mate(people[to], k), them = people[to], kid = help && them;
   const call = calls[id('call')] = { id: 'call' + n, from: k, to, number: c?.number, at: Date.now(), toPeer: kid ? asPeer(kid) : peer, fromPeer: { ...(theirs ? peerOf(theirs) : asPeer(p)), help: help || undefined }, mine: v.mine || 0, theirs: v.theirs || 0, friend: !peer.grown && !(them && them.home === p.home), help, up: new Set() };
   reach(k, { type: 'calling', ref, call: call.id, peer, state: 'trying' });
@@ -225,7 +225,7 @@ function dial(k, m) {
   }, 700);
 }
 
-const quiet = c => { for (const x of c.rings || []) tellStage('quiet', { who: x }); };
+const quiet = c => { for (const x of c.rings || []) if (!Object.values(calls).some(o => o !== c && !o.joined && o.rings?.includes(x))) tellStage('quiet', { who: x }); };
 
 function join(c, k = c.to) {
   clearTimeout(c.timer);

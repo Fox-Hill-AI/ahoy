@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -464,4 +465,112 @@ func TestAMessageOnAnOldPhone(t *testing.T) {
 	}
 	b.Dial("*")
 	hearsTone(t, b, "it again with star", 600)
+}
+
+// The handset went down while the server was away: the call it still holds for this telephone must end.
+func TestACallThatIsOverHereEnds(t *testing.T) {
+	out := make(chan protocol.Up, 9)
+	d := &desk{link: &link{out: out}}
+	for _, m := range []protocol.Down{{Type: protocol.Join, Call: "c"}, {Type: protocol.Join, Call: "c", Ref: "r"}, {Type: protocol.Calling, Call: "c", State: "ringing"}, {Type: protocol.Calling, Call: "c", Ref: "r"}} {
+		d.server(m)
+		if len(out) != 1 {
+			t.Fatalf("%s: it said %d things", m.Type, len(out))
+		}
+		if u := <-out; u.Type != protocol.HangUp || u.Call != "c" {
+			t.Errorf("%s: it said %+v", m.Type, u)
+		}
+	}
+}
+
+// cable is a network between the home and its server that can be pulled out.
+type cable struct {
+	net.Listener
+	to    string
+	mu    sync.Mutex
+	conns []net.Conn
+}
+
+func (c *cable) run() {
+	for {
+		a, err := c.Accept()
+		if err != nil {
+			return
+		}
+		b, err := net.Dial("tcp", c.to)
+		if err != nil {
+			a.Close()
+			continue
+		}
+		c.mu.Lock()
+		c.conns = append(c.conns, a, b)
+		c.mu.Unlock()
+		go func() { io.Copy(a, b); a.Close() }() //nolint:errcheck // it is cut
+		go func() { io.Copy(b, a); b.Close() }() //nolint:errcheck
+	}
+}
+
+func (c *cable) pull() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, x := range c.conns {
+		x.Close()
+	}
+	c.conns = nil
+}
+
+// Somebody who waits for help doesn't have to dial again after a short break, and nobody stops ringing because of it.
+func TestHelpGoesOnAfterABreak(t *testing.T) {
+	h := newHome(t)
+	june, mom := h.child("June"), h.people()["Mom"].ID
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := &cable{Listener: l, to: strings.TrimPrefix(h.url, "http://")}
+	defer wire.Close()
+	go wire.run()
+	direct := h.url
+	h.url = "http://" + l.Addr().String()
+	a, b := simline.New("kitchen"), simline.New("hall")
+	h.plug(a, b)
+	h.url = direct
+	h.adopt(a, june)
+	h.adopt(b, mom)
+	rings := func() bool { c, on := b.Bell(); return on && c.Name == "June" }
+
+	a.Say(high)
+	b.Say(low)
+	a.Lift()
+	hearsTone(t, a, "the dial tone", 350, 440)
+	a.Dial("0")
+	hearsTone(t, a, "it ringing", 440, 480)
+	within(t, 5*time.Second, "the bell", rings)
+	wire.pull()
+	within(t, 5*time.Second, "the bell to stop", func() bool { return !rings() })
+	a.Forget()
+	within(t, 10*time.Second, "the bell again", rings)
+	hearsTone(t, a, "it ringing again", 440, 480)
+	time.Sleep(2 * time.Second)
+	if !rings() {
+		t.Error("the bell stopped, and June still waits")
+	}
+	b.Lift()
+	hearsTone(t, a, "Mom", 600)
+	hearsTone(t, b, "June", 1000)
+	b.Hang()
+	hears(t, a, "the end", bye)
+	a.Hang()
+
+	// Whoever hangs up during the break is not called back to the telephone.
+	a.Lift()
+	hearsTone(t, a, "the dial tone", 350, 440)
+	a.Dial("0")
+	within(t, 10*time.Second, "the bell", rings)
+	wire.pull()
+	a.Hang()
+	within(t, 5*time.Second, "the bell to stop", func() bool { return !rings() })
+	time.Sleep(4 * time.Second)
+	if rings() {
+		t.Error("the bell rings for somebody who has hung up")
+	}
 }

@@ -535,6 +535,115 @@ func TestAPhoneDropsOff(t *testing.T) {
 	})
 }
 
+// A phone that changes networks may be back before the server has noticed that its old connection is dead.
+func TestAPhoneIsBackBeforeItWasMissed(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		j.dial(f.milo)
+		m.last(protocol.Ring)
+		kicked := 0
+		j.p.kick = func() { kicked++ }
+		back := f.phone(f.juniper, "j1")
+		if c := back.last(protocol.Calling); c.Call != j.call || c.Ref != "r" || c.Peer.Name != "Milo" || kicked != 1 {
+			t.Errorf("the phone that came back heard %+v, and the old connection was closed %d times", c, kicked)
+		}
+		j.got = nil
+		f.s.detach(j.p) // the server notices
+		time.Sleep(comeBackIn + time.Second)
+		m.quiet()
+		m.say(protocol.Answer)
+		j.quiet()
+		if d := back.last(protocol.Join); d.Ref != "r" {
+			t.Errorf("a phone that doesn't know the call yet can't tell that this is its own: %+v", d)
+		}
+		if d := m.last(protocol.Join); d.Ref != "" {
+			t.Errorf("Milo's phone dialed nothing: %+v", d)
+		}
+
+		// Another tab of the same phone is another phone.
+		other := &tester{f: f, who: f.juniper}
+		other.p = &phone{device: back.p.device, person: back.p.person, home: back.p.home, kick: func() {}, send: func(m protocol.Down) {
+			if m.Type == protocol.Join || m.Type == protocol.Calling {
+				t.Errorf("another tab took the call: %+v", m)
+			}
+		}}
+		f.s.attach(other.p)
+		other.up(protocol.Up{Type: protocol.Hello, Tab: "another"})
+		m.got = nil
+		back.say(protocol.HangUp)
+		m.last(protocol.Stop)
+	})
+}
+
+// A phone that dials has left its last call, even when the server never heard that.
+func TestAForgottenCallIsNotInTheWay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m, d := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1"), f.phone(f.dad, "d1")
+		j.dial(f.milo)
+		m.last(protocol.Ring)
+		j.got = nil
+		j.up(protocol.Up{Type: protocol.Dial, Ref: "help", To: &protocol.Target{Help: true}})
+		if s := m.last(protocol.Stop); s.Why != protocol.WhyHungUp {
+			t.Errorf("Milo's phone heard %+v", s)
+		}
+		if c := j.last(protocol.Calling); c.Ref != "help" {
+			t.Errorf("got %+v", c)
+		}
+		d.last(protocol.Ring)
+
+		// It is back, and hears that a grown-up is being rung.
+		back := f.phone(f.juniper, "j1")
+		if c := back.last(protocol.Calling); c.Ref != "help" || !c.Peer.Help || c.Peer.Name != "A grown-up" {
+			t.Errorf("got %+v %+v", c, c.Peer)
+		}
+	})
+}
+
+// A phone that was away in the moment when the sound connected hears that later.
+func TestAPhoneMissesThatTheSoundIsThere(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
+		talk(j, m)
+		back := f.phone(f.juniper, "j1")
+		back.last(protocol.Join)
+		m.last(protocol.Join)
+		back.media("connected")
+		if l := back.last(protocol.Live); l.Limit != 30*60 {
+			t.Errorf("got %+v", l)
+		}
+		m.media("connected")
+		back.media("connected")
+		back.quiet()
+		m.quiet()
+	})
+}
+
+// A phone that was away when its call ended asks about it, and hears why.
+func TestAPhoneAsksAboutACallThatIsOver(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		j := f.phone(f.juniper, "j1")
+		j.call = "gone"
+		j.media("ringing")
+		if s := j.last(protocol.Stop); s.Call != "gone" || s.Why != protocol.WhyLost || s.Say == "" {
+			t.Errorf("got %+v", s)
+		}
+		j.say(protocol.Answer)
+		if s := j.last(protocol.Stop); s.Why != protocol.WhyHungUp {
+			t.Errorf("got %+v", s)
+		}
+		j.say(protocol.HangUp)
+		j.quiet()
+	})
+}
+
 func TestTheSoundBreaksMidCall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFamily(t, Config{})

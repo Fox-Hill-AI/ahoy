@@ -49,13 +49,14 @@ const (
 	PhoneIs = "phone"
 	// HelmIs is everything a captain can see and change. Helm.
 	HelmIs = "helm"
-	// Calling says the call exists. Ref, Call, Peer, State "trying" or "ringing".
+	// Calling says the call exists. Ref, Call, Peer, State "trying" or "ringing". It comes again after the Hello of a phone
+	// that was away meanwhile. A phone that doesn't want the call any more answers with HangUp.
 	Calling = "calling"
 	// Refused says the call may not happen. Ref, Why, Say, Until.
 	Refused = "refused"
 	// Ring asks this phone to ring. Call, Peer, For when it is someone else's call.
 	Ring = "ring"
-	// Join tells both phones to connect. Call, Peer, Offer, ICE, Limit.
+	// Join tells both phones to connect. Call, Peer, Offer, ICE, Limit, and Ref for the one that dialed.
 	Join = "join"
 	// Live says both phones hear each other and the clock runs. Call, Limit.
 	Live = "live"
