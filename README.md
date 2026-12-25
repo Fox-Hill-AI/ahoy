@@ -3,20 +3,21 @@
   <img src="brand/logo/lockup.svg" alt="Ahoy" height="72">
 </picture>
 
-**An ordinary home phone, with controls for you.**
+**A home phone you build, with controls for you.**
 
-Ahoy is an alternative to handing your kid a smartphone with a screen. They pick up, press a key, and call their friends and the
-people you trust. You decide who, when and for how long. It's free and open source, and it runs on a small box in your own home.
+Ahoy is an alternative to handing your kid a smartphone with a screen. They call their friends and the people you trust. You decide who,
+when, and for how long. It's free and open source, and it runs on a small computer in your own home.
 
-![The phone app, a call and the parents' controls](docs/img/ahoy.png)
+![The phone app, a call, and the parents' controls](docs/img/ahoy.png)
 
 **If you're a parent, start with [Ahoy for parents](docs/parents.md).** This page is for people who like to look inside.
 
-- **Use the phone you have.** Plug it into an adapter, and the adapter into a Raspberry Pi. The Pi joins your Wi-Fi. An old tablet or
-  cell phone works too, right in the browser.
+- **You build the phone together.** There are three main parts: a small computer called a Raspberry Pi, a sound board, and a keypad. An
+  old tablet or cell phone works too, right in the browser.
 - **You have the controls.** We call them the Helm. Pick the crew, set school hours and bedtime, limit the time with friends, or hush
   everything with one button.
-- **Your kid has a real phone.** They get their own flag, messages when nobody answers, and a way to ask you for more time or a new friend.
+- **Your kid has a real phone.** They get their own flag, and messages when they miss a call. In the app, they can also ask you for more
+  time or a new friend.
 - **Friends' parents keep their own rules.** Both families say yes first, and both families' hours count.
 - **It can have a real phone number.** Connect a [phone line](docs/lines.md), and Grandma can call from any phone.
 - **It stays at home.** Ahoy is one program with one file of data. It has no trackers, and nothing is sent to us.
@@ -29,8 +30,8 @@ people you trust. You decide who, when and for how long. It's free and open sour
 
 | | Good for | Where |
 |---|---|---|
-| **Join somebody's Ahoy** | Most families. There is nothing to install | They send you a link from their Helm |
-| **An Ahoy box** | A family that wants its own, with a home phone | [Ahoy for parents](docs/parents.md), and the [build guide](docs/build.md) |
+| **Join somebody's Ahoy** | Most families. There's nothing to install | They send you a link from their Helm |
+| **The phone you build** | A family that wants its own | [Ahoy for parents](docs/parents.md), and the [build guide](docs/build.md) |
 | **A server** | People who run one already, or want a name of their own | [Install Ahoy](docs/install.md) |
 
 ## Try it on your computer
@@ -59,10 +60,9 @@ For other devices the server needs a secure address (https), because browsers do
 | A friend | **Add somebody**, then **A friend**. Their parent gets the link and says yes for their family |
 | Grandma, or a neighbor | **Add somebody**, then **A grandparent or grown-up**. They get a link and call from their own phone |
 | Somebody with an ordinary phone | **Add somebody**, then **A phone number**. Needs a [phone line](docs/lines.md) |
-| A home phone on the box | It shows up in the Helm by itself. You say whose it is |
-| No home phone, but a Raspberry Pi and a sound board | [A 2-Mics Pi HAT](deploy/hat/README.md) with a button to call, answer and hang up |
+| The phone you built | It shows up in the Helm by itself. You say whose it is |
 
-On a home phone the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
+On the phone you built, the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
 any hour, and the star key plays messages.
 
 ## What has been tested
@@ -83,10 +83,11 @@ day yet. If you try something from the right side, please
 ## More
 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
-- [Build guide](docs/build.md): the parts, the memory card, and plugging it together
+- [Build guide](docs/build.md): the parts, the memory card, and putting it together
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
 - [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know
+- [A home phone on Ahoy](docs/home-phone.md): an ordinary home phone, through an adapter. Set aside for now
 - [Security](SECURITY.md): report a problem, and what Ahoy does and doesn't protect against
 - [Contributing](CONTRIBUTING.md)
 

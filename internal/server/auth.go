@@ -229,7 +229,7 @@ func (s *Server) AllLost() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	home := s.world().Owner
-	s.shout(home, "Somebody pressed “I’ve lost all my phones” on the page of your Ahoy box. If that wasn’t you, don’t sign in at Tailscale now, or they get into your Helm.")
+	s.shout(home, "Somebody pressed “I’ve lost all my phones” on the page at ahoy.local. If that wasn’t you, don’t sign in at Tailscale now, or they get into your Helm.")
 	_ = s.save("write down who lost their phones", func(tx *store.Tx) error {
 		return tx.AddChange(store.Change{Home: home, Who: "The box", Say: "heard that a captain has lost all their phones", At: time.Now()})
 	})

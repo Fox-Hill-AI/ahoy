@@ -14,12 +14,13 @@ On a computer at home that is always on, Linux or not:
 ahoy box
 ```
 
-Open that computer's address in a browser on the same network, without https. The page leads through the rest: a phone adapter if you have
-one, a secure address by way of a free Tailscale account, and the link that makes you captain. You forward no port and need no
+Open that computer's address in a browser on the same network, without https. The page leads through the rest: a phone on that
+computer if it has one, a secure address by way of a free Tailscale account, and the link that makes you captain. You forward no port and need no
 domain name, and other families need nothing from Tailscale. Later the same page says what works. It needs port 80, so on Linux run
 it with that right, or choose another port with `--listen :8000` (then phone adapters can't find it by themselves).
 
-On a Raspberry Pi, the [ready memory card](../deploy/card/README.md) does all this when it gets power.
+On a Raspberry Pi with a sound board and a keypad, all this comes with the [phone you build](build.md). There is also a
+[ready memory card](../deploy/card/README.md) for a [home phone on an adapter](home-phone.md), which is set aside for now.
 
 This way calls that find no direct path go through Tailscale's servers, still encrypted. Tailscale calls this feature (Funnel) a
 beta and limits how much goes through, without saying how much. We've tried it with one
