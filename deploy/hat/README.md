@@ -43,8 +43,8 @@ A newer program: copy the new `ahoy` folder over the old one on the card, and ru
 It hangs up by itself when a call or a message is over. When nobody answers, it says so and hangs up. It doesn't offer to
 record a message, as a telephone with a handset would: nobody would notice a microphone that stays on.
 
-It has no keys, so **it can't call 911**, not even over a [phone line](../../docs/lines.md) that can. It has no
-Help either, which is key 0 on a home phone. The Helm says so, too. Keep a phone in the house that can call for help.
+Without a keypad **it can't call 911**, not even over a [phone line](../../docs/lines.md) that can. It has no
+Help either, which is key 0. The Helm says so, too. Keep a phone in the house that can call for help.
 
 `hat.txt` on the card has the volume. It is read before every call.
 
@@ -70,7 +70,10 @@ During a call the other side hears the tones of the keys. Many voice menus under
 Asterisk that is set up as in our guide doesn't. The button does what it always did.
 
 A number that you press just after it stopped ringing calls nobody, because it was probably meant to answer. You hear a
-dial tone instead, so dial again. The first digit of 911 always counts, also when it is the key that answers.
+dial tone instead, so dial again.
+
+If the phone rings while you need 911, just dial it. The 9 answers, and the rest calls 911 and ends the other call. Where the
+phone can't call 911, you stay with whoever called. Later in a call, hang up first and then dial 911.
 
 The keypad belongs to the phone alone: what you press doesn't reach the login of the Raspberry Pi. If you do want to type
 there, press any letter on a keyboard. From then on the phone leaves that keyboard alone, until you plug it in again or

@@ -192,7 +192,12 @@ func (h *Hat) press(ctx context.Context, p *phone) {
 // keypads listens to the keys, wherever they are.
 func (h *Hat) keypads(ctx context.Context, p *phone) {
 	for ctx.Err() == nil {
-		err := h.keypad(ctx, func(n int) { h.mu.Lock(); h.pads = n; h.mu.Unlock() }, func(k byte) { p.key(k, time.Now()) })
+		err := h.keypad(ctx, func(n int) {
+			h.mu.Lock()
+			h.pads = n
+			h.mu.Unlock()
+			p.plug(n > 0, time.Now())
+		}, func(k byte) { p.key(k, time.Now()) })
 		if ctx.Err() == nil {
 			h.cfg.Log.Error("the keypad doesn't work, trying again every few seconds", "error", err)
 		}
@@ -250,9 +255,14 @@ type phone struct {
 	broken   bool
 	sounding bool // the sound card is on, or about to be
 
+	keys     bool      // there is a keypad
+	news     bool      // and whoever reads the events hasn't heard about it
+	plugged  time.Time // the last one came or went
 	missed   time.Time // it stopped ringing, and nobody had answered
 	first    byte      // the key that lifted, if it was meant to answer. It may begin a number after all
 	firstAt  time.Time
+	twice    bool      // it was pressed again, and that was passed on once
+	helpAt   time.Time // the last key that may be in the middle of 911, 112 or 999
 	answered bool      // and it did answer
 	waits    bool      // the dial tone is for somebody who hasn't dialed yet
 	toned    time.Time // it began
@@ -334,6 +344,10 @@ func (p *phone) tick(s State, now time.Time) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.state = s
+	if p.news && now.Sub(p.plugged) > plugFor { // also when it is as before: somebody may have asked in between
+		p.news = false
+		p.tell(line.Event{Kind: line.Keys})
+	}
 	switch {
 	case p.up:
 		if now.Sub(p.alive) > silentFor || p.waits && !p.toned.IsZero() && now.Sub(p.toned) > dialFor {
@@ -374,7 +388,8 @@ func (p *phone) hang(now time.Time) { // hold mu
 
 func (p *phone) clear() { // hold mu
 	p.play, p.over, p.talk, p.flowing = nil, -1, nil, false
-	p.waits, p.toned, p.first, p.beeps, p.sends = false, time.Time{}, 0, nil, nil
+	p.waits, p.toned, p.first, p.twice, p.beeps, p.sends = false, time.Time{}, 0, false, nil, nil
+	p.helpAt = time.Time{}
 }
 
 // breaks says that the sound doesn't work. The next look at it may repair that.
@@ -416,8 +431,8 @@ func (p *phone) ID() string { return "hat" }
 // Handsfree makes it a line.Handsfree.
 func (p *phone) Handsfree() {}
 
-// Keyless makes it a line.Keyless.
-func (p *phone) Keyless() {}
+// Keyless makes it a line.Keyless: without a keypad it has only the button.
+func (p *phone) Keyless() bool { p.mu.Lock(); defer p.mu.Unlock(); return !p.keys }
 
 func (p *phone) Events() <-chan line.Event { return p.events }
 
@@ -454,6 +469,9 @@ func (p *phone) Play(mulaw []byte) {
 		return
 	}
 	toDial, toHangUp := asks(mulaw)
+	if toDial && time.Since(p.helpAt) < startFor {
+		p.waits = true // the other side has hung up, and the rest of the number is still to come
+	}
 	switch {
 	case toDial && p.waits: // somebody is about to
 		if p.toned.IsZero() {

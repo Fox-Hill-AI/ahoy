@@ -195,7 +195,7 @@ test('a home phone makes the test call, too', o, async () => {
     await press(dad, 'We’re moving');
     await dad.getByLabel('Your address').fill('9 Mill Lane, Hudson NY 12534');
     await press(dad, 'Or dial 933 on a home phone');
-    await dad.getByText('Now pick up a home phone and dial 933.').waitFor();
+    await dad.getByText('Now dial 933 on a home phone.').waitFor();
     kitchen.type('lift');
     await kitchen.tone(350, 'the dial tone');
     kitchen.type('933');

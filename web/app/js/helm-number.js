@@ -258,7 +258,7 @@ function emergency(l) {
     h('button.link', { type: 'submit' }, 'I want to hear it again'));
   const test = typed('test', telephone(l.testNumber) || '933', { type: 'tel', maxlength: 24 });
   const call = h('div.part',
-    l.number && !/^1\d{10}$/.test(l.number) && h('p.warnbox', `This works in the US and Canada only. ${state.helm.server.box ? 'A box from our memory card can’t call the emergency number of another country yet.' : 'In another country, set its emergency number on your Ahoy first. The install guide shows how.'}`),
+    l.number && !/^1\d{10}$/.test(l.number) && h('p.warnbox', `This works in the US and Canada only. ${state.helm.server.box ? 'The phone you build can’t call the emergency number of another country yet.' : 'In another country, set its emergency number on your Ahoy first. The install guide shows how.'}`),
     d.wrong ? [h('p.warnbox', !l.emergency ? `Then 911 stays off${other ? ' on this line' : ''} for now.` : cc ? 'Fix this now. Until then, 911 sends help to the wrong place.' : 'Fix this now. Until then, 911 may not find your home.'),
       h('ol.steps', cc ? [h('li', 'Log in at Callcentric. At the top right there’s a link to change your 911 address.'), h('li', 'Wait for their email. It says if the address works.')]
         : [h('li', 'On their website, look that 911 is on for your number, and that it has this address. The address on your bill doesn’t count.'), h('li', 'Look that the login for Ahoy shows your number (step 4).'), h('li', 'Wait until they say that it’s ready.')], h('li', 'Make the test call again.'))]
@@ -287,7 +287,7 @@ function emergency(l) {
     if (Object.keys(x).length && !await busy(button, () => patch(x))) return;
     d = { open: d.open, again: true };
     document.activeElement?.blur();
-    if (button?.value === 'home') { toast('Now pick up a home phone and dial 933.', { slow: true }); redraw(); return; }
+    if (button?.value === 'home') { toast('Now dial 933 on a home phone.', { slow: true }); redraw(); return; }
     test911(l);
   }, question, call);
 }

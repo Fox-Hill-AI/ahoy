@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -55,7 +56,10 @@ type home struct {
 	said string // when a telephone was given to somebody
 }
 
-func newHome(t *testing.T) *home {
+func newHome(t *testing.T) *home { return newHomeWith(t, nil) }
+
+// newHomeWith is a home whose lines are pretend.
+func newHomeWith(t *testing.T, lines server.Trunk) *home {
 	t.Helper()
 	db, err := store.Open(t.TempDir() + "/ahoy.db")
 	if err != nil {
@@ -68,7 +72,9 @@ func newHome(t *testing.T) *home {
 		t.Fatal(err)
 	}
 	h.pbx = sipline.New(sipline.Config{Server: h.srv, Media: sound, Roots: trusted, Log: slog.New(slog.NewTextHandler(h.log, &slog.HandlerOptions{Level: slog.LevelDebug}))})
-	h.srv.SetTrunk(h.pbx)
+	if h.srv.SetTrunk(h.pbx); lines != nil {
+		h.srv.SetTrunk(lines)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	ran := make(chan struct{})
 	go func() { h.srv.Run(ctx); close(ran) }()
@@ -328,6 +334,113 @@ func TestNineOneOneIsNotNineOrOne(t *testing.T) {
 	}
 }
 
+// pretend is a line that always works, and only says what was dialed.
+type pretend chan string
+
+func (p pretend) Dial(_ store.Line, number string, _ func(protocol.Up)) func(protocol.Down) {
+	p <- number
+	return func(protocol.Down) {}
+}
+func (pretend) Lines([]store.Line)            {}
+func (pretend) Retry(string)                  {}
+func (pretend) State(string) (string, string) { return "ready", "" }
+
+// Somebody needs 911 while the telephone rings, so the first key answers it.
+func TestNineOneOneWhileItRings(t *testing.T) {
+	dialed := make(pretend, 9)
+	h := newHomeWith(t, dialed)
+	june, theo := h.child("June"), h.child("Theo")
+	a, b := simline.New("kitchen"), simline.New("hall")
+	h.plug(a, b)
+	h.adopt(a, june)
+	h.adopt(b, theo)
+	key := h.key(theo, june)
+	b.Say(low)
+	call := func() {
+		t.Helper()
+		b.Lift()
+		hearsTone(t, b, "the dial tone", 350, 440)
+		b.Dial(key)
+		within(t, 5*time.Second, "the bell", func() bool { _, on := a.Bell(); return on })
+		a.Forget()
+		a.Lift()
+	}
+
+	// Without a line for it the call goes on: Theo may help.
+	call()
+	a.Dial("911")
+	hearsTone(t, a, "Theo", 600)
+	a.Hang()
+	b.Hang()
+
+	house := h.people()["Mom"].HomeID
+	if err := h.db.Do(func(tx *store.Tx) error {
+		return tx.AddLine(store.Line{ID: "l", HomeID: house, Name: "Phone company", Server: "sip.example.com", Transport: "udp", User: "u", Country: "1", Emergency: true})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.do("POST", "people/"+june+"/hush", map[string]any{"minutes": 0}, nil) // so that the server looks again
+	call()
+	hearsTone(t, a, "Theo", 600)
+	for _, d := range []string{"9", "1", "1"} {
+		a.Dial(d)
+		time.Sleep(500 * time.Millisecond)
+	}
+	select {
+	case n := <-dialed:
+		if n != "911" {
+			t.Errorf("it dialed %q", n)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody called 911")
+	}
+	hears(t, b, "that the call is over", bye)
+	a.Hang()
+	b.Hang()
+
+	// The other side hangs up in the middle of the number.
+	call()
+	hearsTone(t, a, "Theo", 600)
+	a.Dial("91")
+	b.Hang()
+	hears(t, a, "that the call is over", bye)
+	a.Dial("1")
+	select {
+	case n := <-dialed:
+		if n != "911" {
+			t.Errorf("it dialed %q", n)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("nobody called 911")
+	}
+	a.Hang()
+
+	// Another call, soon after one that was answered: these keys are no part of that.
+	call()
+	a.Dial("91")
+	a.Hang()
+	b.Hang()
+	a.Forget()
+	a.Lift()
+	hearsTone(t, a, "the dial tone", 350, 440)
+	a.Dial("1#")
+	time.Sleep(time.Second)
+	a.Hang()
+	if len(dialed) > 0 {
+		t.Errorf("it dialed %q", <-dialed)
+	}
+
+	// Later in a call the keys are for the other side.
+	call()
+	hearsTone(t, a, "Theo", 600)
+	time.Sleep(insteadFor)
+	a.Dial("911")
+	hearsTone(t, a, "Theo still", 600)
+	if len(dialed) > 0 {
+		t.Errorf("it dialed %q in the middle of a call", <-dialed)
+	}
+}
+
 func TestWhatAnOldPhoneSays(t *testing.T) {
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
@@ -335,11 +448,15 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 	h.plug(p)
 	h.adopt(p, june)
 
-	// Help.
+	// Help. A pound key after the number doesn't cut that off.
 	p.Lift()
 	hearsTone(t, p, "the dial tone", 350, 440)
 	p.Dial("911")
-	hears(t, p, "that it can't", words(protocol.WhyEmergency))
+	time.Sleep(500 * time.Millisecond)
+	p.Dial("#")
+	within(t, 15*time.Second, "all of the sentence that it can't", func() bool {
+		return bytes.Contains(p.Heard(time.Minute), words(protocol.WhyEmergency))
+	})
 	p.Hang()
 
 	p.Lift()
@@ -392,16 +509,54 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 	hears(t, p, "that it is new", words("new"))
 }
 
-// open is a telephone without a handset.
-type open struct{ line.Line }
+// open is a telephone without a handset. Its keypad can be plugged in and out.
+type open struct {
+	line.Line
+	keys   *atomic.Bool
+	events chan line.Event
+}
 
-func (open) Handsfree() {}
-func (open) Keyless()   {}
+func (open) Handsfree()                  {}
+func (o open) Keyless() bool             { return !o.keys.Load() }
+func (o open) Events() <-chan line.Event { return o.events }
 
-type opened struct{ line.Provider }
+func (o open) plug(in bool) {
+	o.keys.Store(in)
+	o.events <- line.Event{Kind: line.Keys}
+}
+
+type opened struct {
+	line.Provider
+	as open
+}
 
 func (o opened) Run(ctx context.Context, found func(line.Line)) error {
-	return o.Provider.Run(ctx, func(l line.Line) { found(open{l}) })
+	return o.Provider.Run(ctx, func(l line.Line) {
+		o.as.Line = l
+		go func() {
+			for e := range l.Events() {
+				o.as.events <- e
+			}
+			close(o.as.events)
+		}()
+		found(o.as)
+	})
+}
+
+// keyless is what the server knows about the only telephone of a person.
+func (h *home) keyless(person string) (no bool) {
+	h.t.Helper()
+	if err := h.db.Do(func(tx *store.Tx) error {
+		d, err := tx.Devices(person)
+		if len(d) != 1 {
+			h.t.Fatalf("%d telephones", len(d))
+		}
+		no = d[0].NoKeys
+		return err
+	}); err != nil {
+		h.t.Fatal(err)
+	}
+	return no
 }
 
 // A microphone that nobody hangs up must not record the room after a call that nobody answered.
@@ -410,22 +565,22 @@ func TestNoMessageWithoutAHandset(t *testing.T) {
 	june, theo := h.child("June"), h.child("Theo")
 	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
 	a := simline.New("hat")
-	h.lines(opened{simline.Phones{a}})
+	hat := open{keys: new(atomic.Bool), events: make(chan line.Event, 256)}
+	h.lines(opened{simline.Phones{a}, hat})
 	h.said = "paired-button"
 	h.adopt(a, june)
 	a.Lift()
 	a.Dial(h.key(june, theo))
 	hears(t, a, "why nobody answers", words(protocol.WhyOffline))
 	// Nobody can call 911 on it. The server has to know, so that the Helm says so.
-	if err := h.db.Do(func(tx *store.Tx) error {
-		d, err := tx.Devices(june)
-		if len(d) != 1 || !d[0].NoKeys {
-			t.Errorf("the server doesn't know that it has no keys: %+v", d)
-		}
-		return err
-	}); err != nil {
-		t.Fatal(err)
+	if !h.keyless(june) {
+		t.Error("the server doesn't know that it has no keys")
 	}
+	// Then somebody plugs a keypad in, and pulls it out again. No call or connection has to end for that.
+	hat.plug(true)
+	within(t, 3*time.Second, "the server to know about the keypad", func() bool { return !h.keyless(june) })
+	hat.plug(false)
+	within(t, 3*time.Second, "the server to know that the keypad is gone", func() bool { return h.keyless(june) })
 	time.Sleep(3 * time.Second)
 	if bytes.Contains(a.Heard(time.Minute), words("leave")[:3000]) {
 		t.Error("it asks for a message")

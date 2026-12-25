@@ -292,12 +292,12 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 		s.dialEmergency(p, m.Ref, me, digits)
 		return
 	}
-	if s.talking(me.ID) {
-		s.refuse(p, m.Ref, protocol.WhyBusy, "This phone is already on a call.", time.Time{})
+	if m.To.Help && !s.helping(me.ID, p) { // before the look at other calls: those may be on another phone
+		s.dialHelp(p, m.Ref, me)
 		return
 	}
-	if m.To.Help {
-		s.dialHelp(p, m.Ref, me)
+	if s.talking(me.ID) {
+		s.refuse(p, m.Ref, protocol.WhyBusy, "This phone is already on a call.", time.Time{})
 		return
 	}
 	if !s.limits.spend("dial "+me.ID, 6) { // ten calls in a row, then one every six seconds
@@ -376,6 +376,7 @@ func (s *Server) dialHelp(p *phone, ref string, me store.Person) {
 			c.callees = append(c.callees, &callee{person: g.ID, peer: from, seen: protocol.Peer{Name: g.Name, Flag: g.Flag, Grown: true, Via: "ahoy"}})
 		}
 	}
+	s.makeWay(c)
 	peer := protocol.Peer{Name: "A grown-up", Grown: true, Help: true, Via: "ahoy"}
 	p.send(protocol.Down{Type: protocol.Calling, Ref: ref, Call: c.id, Peer: &peer, State: "trying"})
 	if len(c.callees) == 0 {
@@ -390,7 +391,7 @@ func (s *Server) dialHelp(p *phone, ref string, me store.Person) {
 func (s *Server) dialEmergency(p *phone, ref string, me store.Person, number string) {
 	if l, ok := s.bestLine(me.HomeID, func(l store.Line) bool { return l.Emergency }); ok {
 		for _, c := range s.calls { // whatever this person is doing, this is more important
-			if c.caller == me.ID || (c.who != nil && c.who.person == me.ID) {
+			if c.has(me.ID) {
 				s.end(c, nil, protocol.WhyHungUp)
 			}
 		}
@@ -967,11 +968,52 @@ func (s *Server) talking(person string) bool { return s.talkingExcept(person, ni
 
 func (s *Server) talkingExcept(person string, not *call) bool {
 	for _, c := range s.calls {
-		if c != not && (c.caller == person || (c.who != nil && c.who.person == person)) {
+		if c != not && c.has(person) {
 			return true
 		}
 	}
 	return false
+}
+
+// same is whether two connections belong to one phone. An app that was opened again has a new one.
+func same(a, b *phone) bool {
+	return a == b || a != nil && b != nil && a.device.ID != "" && a.device.ID == b.device.ID
+}
+
+// helping is whether somebody is in a call for help already, on another phone than p. A phone that asks for help isn't
+// in a call any more, whatever the server thinks.
+func (s *Server) helping(person string, p *phone) bool {
+	for _, c := range s.calls {
+		if c.help && c.has(person) && !same(c.from, p) && !same(c.to, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// makeWay ends what would keep a call for help from being heard: the caller's calls with the grown-ups it rings, because
+// a phone that is in a call doesn't show another one. Every other call goes on, and so does whoever may help there.
+func (s *Server) makeWay(help *call) {
+	rings := func(e *callee) bool {
+		return slices.ContainsFunc(help.callees, func(g *callee) bool { return g.person == e.person })
+	}
+	for _, c := range s.calls {
+		if c == help || !c.has(help.caller) {
+			continue
+		}
+		others := c.callees
+		if c.who != nil {
+			others = []*callee{c.who}
+		}
+		if same(c.from, help.from) || same(c.to, help.from) || rings(&callee{person: c.caller}) || slices.ContainsFunc(others, rings) {
+			s.end(c, nil, protocol.WhyHungUp)
+		}
+	}
+}
+
+// has is whether somebody is in this call. A phone that only rings is not.
+func (c *call) has(person string) bool {
+	return c.caller == person || c.who != nil && c.who.person == person
 }
 
 func onlyDigits(s string) string {

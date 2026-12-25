@@ -80,6 +80,7 @@ func TestKeysWhileRinging(t *testing.T) {
 	for keys, want := range map[string][]string{
 		"911": {"answer", "9", "1", "1"}, "112": {"answer", "1", "1", "2"}, "999": {"answer", "9", "9", "9"},
 		"91*": {"answer", "9", "1", "*"}, "55": {"answer", "5"}, "20": {"answer", "0"}, "*1": {"answer", "1"},
+		"9911": {"answer", "9", "1", "1"}, "1112": {"answer", "1", "1", "2"}, "11": {"answer", "1"}, // another try
 	} {
 		p.Ring(line.Caller{})
 		did(p, 100*time.Millisecond)
@@ -92,6 +93,29 @@ func TestKeysWhileRinging(t *testing.T) {
 		p.Release()
 		did(p, 10*time.Millisecond)
 	}
+
+	// After a long call it is no part of any number. Somebody who presses 1 twice then wants the first in the crew.
+	p.Ring(line.Caller{})
+	did(p, 100*time.Millisecond)
+	p.key('9', now)
+	p.key('1', now.Add(startFor+time.Second))
+	p.key('1', now.Add(startFor+2*time.Second))
+	same(t, did(p, 10*time.Millisecond), "answer", "1", "1")
+	p.Release()
+	did(p, 10*time.Millisecond)
+
+	// It answered a call, and the other side hangs up in the middle of 911. Then it doesn't hang up by itself.
+	p.Ring(line.Caller{})
+	did(p, 100*time.Millisecond)
+	p.key('9', time.Now())
+	p.key('1', time.Now())
+	time.Sleep(settle)
+	p.Play(media.Tone(1000, .1, 350, 440))
+	same(t, did(p, 500*time.Millisecond), "answer", "9", "1")
+	p.key('1', time.Now())
+	same(t, did(p, 10*time.Millisecond), "1")
+	p.Release()
+	did(p, 10*time.Millisecond)
 
 	// The caller gave up just before. The first key was meant to answer, so it only gives a dial tone, and whoever
 	// dials after that starts anew. A number that somebody knows by heart comes faster, and 911 always counts.
@@ -107,6 +131,11 @@ func TestKeysWhileRinging(t *testing.T) {
 		{"999", 2 * time.Second, []string{"lift", "9", "9", "9"}},
 		{"55", 2 * time.Second, []string{"lift", "5"}},
 		{"11", 4 * time.Second, []string{"lift", "1"}},
+		{"11", 2 * time.Second, []string{"lift", "1"}},
+		{"112", 2 * time.Second, []string{"lift", "1", "1", "2"}},
+		{"112", 200 * time.Millisecond, []string{"lift", "1", "1", "2"}},
+		{"9911", 2 * time.Second, []string{"lift", "9", "1", "1"}},
+		{"911", 6 * time.Second, []string{"lift", "1", "1"}},
 		{"5512", 200 * time.Millisecond, []string{"lift", "5", "5", "1", "2"}},
 		{"20", 1200 * time.Millisecond, []string{"lift", "0"}},
 		{"2*", 1200 * time.Millisecond, []string{"lift", "*"}},
@@ -218,4 +247,30 @@ func TestNotes(t *testing.T) {
 	if long := time.Duration(len(p.beeps)) * time.Second / media.Rate; long > 5*time.Second {
 		t.Errorf("it beeps for %v", long)
 	}
+}
+
+// Who can call 911 with it is news. A loose plug is told once, when it has come to rest: the server may have asked
+// in the middle of it.
+func TestPlug(t *testing.T) {
+	p, _ := table(t)
+	now := time.Now()
+	is := func(when string, keyless bool, want ...string) {
+		t.Helper()
+		now = now.Add(plugFor + beat)
+		p.tick(Ready, now)
+		if got := did(p, 10*time.Millisecond); !slices.Equal(got, want) || p.Keyless() != keyless {
+			t.Errorf("%s: %v, keyless %v", when, got, p.Keyless())
+		}
+	}
+	is("with the button only", true)
+	p.plug(true, now)
+	is("with a keypad", false, "keys")
+	is("later", false)
+	p.plug(false, now)
+	p.plug(true, now)
+	is("after a loose plug", false, "keys")
+	is("and later", false)
+	p.key('1', now)
+	p.plug(false, now)
+	is("pulled out during a call", true, "lift", "1", "keys")
 }

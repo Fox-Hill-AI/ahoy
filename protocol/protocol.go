@@ -21,7 +21,7 @@ const Version = 1
 
 // Messages a phone sends.
 const (
-	// Hello comes first, and again after every reconnect. App, Tab, NoKeys.
+	// Hello comes first, again after every reconnect, and whenever NoKeys has changed. App, Tab, NoKeys.
 	Hello = "hello"
 	// Dial starts a call. To, and Ref to match the answer. The server replies
 	// with Calling or Refused.

@@ -489,6 +489,70 @@ func TestHelpRingsEveryCaptain(t *testing.T) {
 		g.quiet() // a guest is not in charge
 		d.say(protocol.Answer)
 		j.last(protocol.Join)
+
+		// A second phone doesn't break that off.
+		k := f.phone(f.juniper, "j2")
+		k.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		if r := k.last(protocol.Refused); r.Why != protocol.WhyBusy {
+			t.Errorf("got %+v", r)
+		}
+	})
+}
+
+// A call on another phone may be somebody else's, or one that lost its network a moment ago.
+func TestHelpComesBeforeAnotherCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		tablet, kitchen, m, d := f.phone(f.juniper, "j1"), f.phone(f.juniper, "j2"), f.phone(f.milo, "m1"), f.phone(f.dad, "d1")
+		help := func() {
+			t.Helper()
+			kitchen.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+			if r := d.last(protocol.Ring); !r.Peer.Help {
+				t.Error("dad should see that this is a call for help")
+			}
+		}
+
+		// Whoever talks to Milo goes on with that.
+		talk(tablet, m)
+		tablet.got, m.got = nil, nil
+		help()
+		tablet.quiet()
+		m.quiet()
+
+		// The phone lost its network and doesn't know that this is still going on. It may ask again.
+		help()
+		if len(f.s.calls) != 2 {
+			t.Errorf("%d calls", len(f.s.calls))
+		}
+
+		// So may one that was switched off and on again, before the server has noticed.
+		kitchen = f.phone(f.juniper, "j2")
+		help()
+		if len(f.s.calls) != 2 {
+			t.Errorf("%d calls after a restart", len(f.s.calls))
+		}
+		kitchen.say(protocol.HangUp)
+		tablet.say(protocol.HangUp)
+
+		// Dad's phone would not show the call for help while he talks to her, so that ends first.
+		talk(tablet, d)
+		d.got = nil
+		kitchen.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		if len(d.got) < 2 || d.got[0].Type != protocol.Stop || d.got[1].Type != protocol.Ring {
+			t.Errorf("dad got %+v", d.got)
+		}
+		tablet.last(protocol.Stop)
+		kitchen.say(protocol.HangUp)
+
+		// Nobody rings for a captain who is alone, so nothing has to end.
+		mum, hall := f.phone(f.mum, "mum1"), f.phone(f.mum, "mum2")
+		talk(mum, m)
+		mum.got, m.got = nil, nil
+		hall.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		hall.last(protocol.Stop)
+		mum.quiet()
+		m.quiet()
 	})
 }
 
