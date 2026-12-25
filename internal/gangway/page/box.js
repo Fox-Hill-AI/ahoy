@@ -150,11 +150,11 @@ function board() {
       h('p.fine', 'What the box says: ' + s.broke), skip(), copy())];
   }
   if (is('up') || is('used')) return ['worked' + !!s.keypad, () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', s.keypad ? 'The box answered.' : 'You pressed the button, and the box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
-  if (is('ringing')) return ['ringing' + !!s.keypad, () => page(1, 'Your box is ringing', bell('on'), h('p.sub', `Press ${s.keypad ? 'any number' : 'its button once'} and listen. It has something to say.`), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'))];
+  if (is('ringing')) return ['ringing' + !!s.keypad, () => page(1, 'Your box is ringing', bell('on'), h('p.sub', `Press ${s.keypad ? 'any number' : 'its button once'} and listen. It has something to say.`), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'), copy())];
   if (is('quiet')) {
     return ['found' + !!s.keypad, () => page(1, s.keypad ? 'Try the keypad' : 'Try the button', bell(''), h('p.sub', s.keypad ? 'Press any number and listen. The box talks to you.' : 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
       h('details.why', h('summary', icon('question'), 'I don’t hear anything'), h('p', 'The board has no speaker of its own. Headphones or a speaker go into its round socket.')),
-      h('button.link', { onclick: () => go('address') }, 'Go on'))];
+      h('button.link', { onclick: () => go('address') }, 'Go on'), copy())];
   }
   return ['waking', () => page(1, 'One moment', wait('The box is getting its sound ready'), skip(), copy())];
 }

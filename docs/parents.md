@@ -127,7 +127,7 @@ instead.
 | **You lost your phone** | Another captain can add your new phone in the Helm, and remove the lost one. Are you the only captain? Open `http://ahoy.local`, press **I've lost all my phones**, and sign in at Tailscale |
 | **You forgot the four digits** | Press **I've lost all my phones** too. The digits are gone after that, and the Helm opens again |
 | **Your phone says that somebody lost all their phones, and it wasn't you** | Don't sign in at Tailscale for the next 15 minutes, whoever asks you to. Whoever pressed that button wants to become a captain |
-| **The Raspberry Pi or the card is broken** | Unplug it, and get a new one ready with the build guide. Open `http://ahoy.local`, press **Go on**, and choose **I have a copy from my old box** before you do anything else |
+| **The Raspberry Pi or the card is broken** | Unplug it, and get a new one ready with the build guide. Open `http://ahoy.local` and choose **I have a copy from my old box** before you do anything else |
 | **Tailscale wants you to sign in again** | That happens after half a year. The page at `http://ahoy.local` reminds you before, and shows how to make the sign-in last |
 
 ## Straight answers

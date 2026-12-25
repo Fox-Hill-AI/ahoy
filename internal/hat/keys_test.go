@@ -47,6 +47,19 @@ func TestKeys(t *testing.T) {
 	p.key('1', now)
 	push(p, &now, 100*time.Millisecond)
 	same(t, did(p, 10*time.Millisecond), "lift", "1", "hang")
+
+	// A button that was down before the key doesn't call anybody once the call is over.
+	now = now.Add(calmFor)
+	p.press(true, now)
+	p.key('5', now.Add(beat))
+	p.press(false, now.Add(2*beat))
+	p.key(putDown, now.Add(3*beat))
+	p.tick(Ready, now.Add(3*time.Second))
+	same(t, did(p, 10*time.Millisecond), "lift", "5", "hang")
+	now = now.Add(4 * time.Second)
+	push(p, &now, 100*time.Millisecond) // and the button works again
+	p.tick(Ready, now.Add(time.Second))
+	same(t, did(p, 10*time.Millisecond), "lift", "1", "#")
 }
 
 func TestKeysWhileRinging(t *testing.T) {
@@ -63,8 +76,25 @@ func TestKeysWhileRinging(t *testing.T) {
 		same(t, did(p, 10*time.Millisecond), "hang")
 	}
 
-	// The caller gave up just before. One key was meant to answer, so it only gives a dial tone. But three are a
-	// number, however slowly they come, and the same key again is another try. Help never waits.
+	// But it may have been the 9 of 911, and not every bell is a call: supper is ready, or the caller gave up.
+	for keys, want := range map[string][]string{
+		"911": {"answer", "9", "1", "1"}, "112": {"answer", "1", "1", "2"}, "999": {"answer", "9", "9", "9"},
+		"91*": {"answer", "9", "1", "*"}, "55": {"answer", "5"}, "20": {"answer", "0"}, "*1": {"answer", "1"},
+	} {
+		p.Ring(line.Caller{})
+		did(p, 100*time.Millisecond)
+		for i, k := range []byte(keys) {
+			p.key(k, now.Add(time.Duration(i)*400*time.Millisecond))
+		}
+		if got := did(p, 10*time.Millisecond); !slices.Equal(got, want) {
+			t.Errorf("%s while it rings: %v", keys, got)
+		}
+		p.Release()
+		did(p, 10*time.Millisecond)
+	}
+
+	// The caller gave up just before. The first key was meant to answer, so it only gives a dial tone, and whoever
+	// dials after that starts anew. A number that somebody knows by heart comes faster, and 911 always counts.
 	for _, x := range []struct {
 		keys string
 		each time.Duration
@@ -78,6 +108,11 @@ func TestKeysWhileRinging(t *testing.T) {
 		{"55", 2 * time.Second, []string{"lift", "5"}},
 		{"11", 4 * time.Second, []string{"lift", "1"}},
 		{"5512", 200 * time.Millisecond, []string{"lift", "5", "5", "1", "2"}},
+		{"20", 1200 * time.Millisecond, []string{"lift", "0"}},
+		{"2*", 1200 * time.Millisecond, []string{"lift", "*"}},
+		{"2*", 200 * time.Millisecond, []string{"lift", "*"}},
+		{"75", 1200 * time.Millisecond, []string{"lift", "5"}},
+		{"5PP2", 200 * time.Millisecond, []string{"lift", "#", "#", "2"}},
 		{"0", 0, []string{"lift", "0"}},
 		{"*", 0, []string{"lift", "*"}},
 	} {
@@ -119,6 +154,16 @@ func TestDialTone(t *testing.T) {
 	same(t, did(p, 10*time.Millisecond))
 	p.tick(Ready, now.Add(dialFor+time.Second))
 	same(t, did(p, 10*time.Millisecond), "hang")
+
+	// It is the same when another telephone of the box has trouble. Only this one has to be online, and the tone says so.
+	now = time.Now()
+	p.tick(Trouble, now)
+	p.key(pickUp, now)
+	p.Play(tone)
+	same(t, did(p, 1900*time.Millisecond), "lift")
+	p.Flush()
+	p.Play(media.Tone(1000, .1, 480, 620))
+	same(t, did(p, 100*time.Millisecond), "hang")
 
 	// After a number the same tone means that the call is over.
 	p.key(pickUp, time.Now())

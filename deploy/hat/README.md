@@ -67,7 +67,7 @@ During a call the other side hears the tones of the keys. Many voice menus under
 Asterisk that is set up as in our guide doesn't. The button does what it always did.
 
 A number that you press just after it stopped ringing calls nobody, because it was probably meant to answer. You hear a
-dial tone instead. Dial again, or go on with the rest of a number.
+dial tone instead, so dial again. The first digit of 911 always counts, also when it is the key that answers.
 
 The keypad belongs to the phone alone: what you press doesn't reach the login of the Raspberry Pi. If you do want to type
 there, press any letter on a keyboard. From then on the phone leaves that keyboard alone, until you plug it in again or

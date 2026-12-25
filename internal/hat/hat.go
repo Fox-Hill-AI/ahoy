@@ -250,13 +250,14 @@ type phone struct {
 	broken   bool
 	sounding bool // the sound card is on, or about to be
 
-	missed time.Time // it stopped ringing, and nobody had answered
-	late   byte      // a key that may have been meant to answer
-	lateAt time.Time
-	waits  bool      // the dial tone is for somebody who hasn't dialed yet
-	toned  time.Time // it began
-	beeps  []byte    // the notes of the keys, for whoever presses them
-	sends  []byte    // and for the other side
+	missed   time.Time // it stopped ringing, and nobody had answered
+	first    byte      // the key that lifted, if it was meant to answer. It may begin a number after all
+	firstAt  time.Time
+	answered bool      // and it did answer
+	waits    bool      // the dial tone is for somebody who hasn't dialed yet
+	toned    time.Time // it began
+	beeps    []byte    // the notes of the keys, for whoever presses them
+	sends    []byte    // and for the other side
 
 	state   State
 	check   int    // the samples of a check of the sound that are over, 0 for none
@@ -355,6 +356,7 @@ func (p *phone) tick(s State, now time.Time) {
 func (p *phone) lift(k line.Kind, digits string, now time.Time) { // hold mu
 	p.bell, p.presses, p.check = nil, 0, 0
 	p.up, p.since, p.alive = true, now, now
+	p.ignore = p.isDown // a press that began before a key did this doesn't call somebody afterwards
 	p.talked = time.Time{}
 	p.clear()
 	p.tell(line.Event{Kind: k})
@@ -372,7 +374,7 @@ func (p *phone) hang(now time.Time) { // hold mu
 
 func (p *phone) clear() { // hold mu
 	p.play, p.over, p.talk, p.flowing = nil, -1, nil, false
-	p.waits, p.toned, p.late, p.beeps, p.sends = false, time.Time{}, 0, nil, nil
+	p.waits, p.toned, p.first, p.beeps, p.sends = false, time.Time{}, 0, nil, nil
 }
 
 // breaks says that the sound doesn't work. The next look at it may repair that.
@@ -448,15 +450,15 @@ func (p *phone) Play(mulaw []byte) {
 	if !p.up {
 		return
 	}
-	over := isOver(mulaw)
+	toDial, toHangUp := asks(mulaw)
 	switch {
-	case over && p.waits: // but not now: somebody is about to dial
+	case toDial && p.waits: // somebody is about to
 		if p.toned.IsZero() {
 			p.toned = time.Now()
 		}
-	case over:
-		// On an ordinary telephone this sound means: put the handset down. Here nobody has
-		// one in the hand, so it happens by itself when everything before it was heard.
+	case toDial || toHangUp:
+		// On an ordinary telephone somebody puts the handset down now. Here nobody has one
+		// in the hand, so it happens by itself when everything before it was heard.
 		if p.over < 0 {
 			p.over = len(p.play)
 		}

@@ -17,10 +17,11 @@ const (
 var errKeyboard = errors.New("somebody typed a letter, so this is the keyboard of the computer")
 
 const (
-	keyFor   = 120              // milliseconds of its two notes. Telephone menus want at least 40
-	keyApart = 60               // before those of the next key
-	keysMost = 20               // that wait to be heard
-	dialFor  = 20 * time.Second // of dial tone without a number. Nobody puts a handset down here
+	keyFor   = 120                    // milliseconds of its two notes. Telephone menus want at least 40
+	keyApart = 60                     // before those of the next key
+	keysMost = 20                     // that wait to be heard
+	dialFor  = 20 * time.Second       // of dial tone without a number. Nobody puts a handset down here
+	soon     = 700 * time.Millisecond // between two keys of one number, when somebody knows it by heart
 )
 
 // The two notes of every key. The other side of a call hears them too, because that is how one gets through a menu.
@@ -42,46 +43,61 @@ func (p *phone) key(k byte, now time.Time) {
 	case p.bell != nil:
 		if k != putDown { // whoever hurries to a ringing telephone presses anything
 			p.lift(line.Answer, "", now)
+			p.first, p.firstAt, p.answered = k, now, true
 		}
 	case p.up && k == putDown:
 		p.hang(now)
-	case p.up && k == pickUp:
-		p.tell(line.Event{Kind: line.Digit, Digit: '#'}) // without its notes: it is not for the other side
 	case p.up:
-		if l := p.late; l != 0 && !(k == l && again(k, now.Sub(p.lateAt))) {
-			p.dial(l)
+		first, after := p.first, now.Sub(p.firstAt)
+		p.first = 0
+		switch {
+		case k == pickUp:
+			k = 0
+			p.tell(line.Event{Kind: line.Digit, Digit: '#'}) // without its notes: it is not for the other side
+		case first == 0:
+		case p.answered && isHelp(first, k, after):
+			p.tell(line.Event{Kind: line.Digit, Digit: first}) // without them too. In a call this does nothing
+		case !p.answered && (isHelp(first, k, after) || isDigit(k) && after < soon):
+			p.dial(first)
 		}
-		p.dial(k)
+		if k != 0 {
+			p.dial(k)
+		}
 	case p.check > 0:
 		p.check = 0
 	case k == putDown:
 	case k == pickUp || k == '#':
 		p.lift(line.Lift, "", now)
-		p.waits = p.state == Ready
+		p.waits = true
 	case k >= '1' && k <= '9' && now.Sub(p.missed) < calmFor:
-		// Too late to answer, most likely. So it calls nobody and gives a dial tone. But if more keys follow,
-		// somebody dials, and it may be 911. Zero is never late: it calls for help.
+		// Too late to answer, most likely. So it calls nobody and gives a dial tone.
+		// Zero is never late: it calls for help.
 		p.lift(line.Lift, "", now)
-		p.waits = p.state == Ready
-		p.late, p.lateAt = k, now
+		p.first, p.firstAt, p.answered, p.waits = k, now, false, true
 	default:
 		p.lift(line.Lift, "", now)
 		p.dial(k)
 	}
 }
 
-// again is whether somebody tries the same key once more, and doesn't dial a number that begins with it twice.
-func again(k byte, after time.Duration) bool {
-	if k == '1' || k == '9' {
-		return after > 3*time.Second // never lose a digit of 112 or 999
+// isHelp is whether two keys can begin 911, 112 or 999. Nobody may lose the first digit of those,
+// not even after a key that was meant to answer.
+func isHelp(first, k byte, after time.Duration) bool {
+	switch {
+	case first == '9' && k == '1':
+		return true
+	case first == k:
+		return (k == '1' || k == '9') && after < 3*time.Second // later it is another try
 	}
-	return after > 700*time.Millisecond
+	return false
 }
+
+func isDigit(k byte) bool { return k >= '0' && k <= '9' }
 
 // dial passes one key on, and lets it be heard.
 func (p *phone) dial(k byte) { // hold mu
 	if k != '#' {
-		p.waits, p.late = false, 0
+		p.waits = false
 	}
 	p.tell(line.Event{Kind: line.Digit, Digit: k})
 	if n := notes[k]; len(p.beeps) < keysMost*len(n) {

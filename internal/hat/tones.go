@@ -6,15 +6,15 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 )
 
-// isOver recognizes the two sounds that ask to put the handset down or to dial:
-// the dial tone, and the fast beeping of a telephone that was left off the hook.
-func isOver(mulaw []byte) bool {
+// asks recognizes the two sounds of an ordinary telephone that ask for something: the dial tone, and the fast
+// beeping of a telephone that was left off the hook.
+func asks(mulaw []byte) (toDial, toHangUp bool) {
 	x := mulaw[:min(len(mulaw), 2400)]
 	if len(x) < 1600 {
-		return false
+		return false, false
 	}
 	has := func(a, b float64) bool { return media.Share(x, a) > .3 && media.Share(x, b) > .3 }
-	return has(350, 440) || has(480, 620)
+	return has(350, 440), has(480, 620)
 }
 
 // loudest gives the byte with the most sound in it.

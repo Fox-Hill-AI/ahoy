@@ -255,7 +255,7 @@ func TestCallEnds(t *testing.T) {
 		"silence":  media.Hush(1000),
 		"beep":     media.Tone(400, .2, 1000),
 	} {
-		if isOver(tone) {
+		if toDial, toHangUp := asks(tone); toDial || toHangUp {
 			t.Errorf("%s counts as the end of a call", name)
 		}
 	}
