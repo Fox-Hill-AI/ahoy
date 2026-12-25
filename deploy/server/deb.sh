@@ -11,8 +11,12 @@ chmod 755 "$tree"
 put() { install -D -m "$1" "$2" "$tree$3"; }
 put 755 "$program" /usr/bin/ahoy
 put 644 "$here/ahoy.service" /usr/lib/systemd/system/ahoy.service
+put 644 "$here/ahoy-box.service" /usr/lib/systemd/system/ahoy-box.service
+put 644 "$here/ahoy-phone.service" /usr/lib/systemd/system/ahoy-phone.service
 put 644 "$here/ahoy.sysusers" /usr/lib/sysusers.d/ahoy-server.conf
 put 640 "$here/ahoy.conf" /etc/ahoy/ahoy.conf
+put 640 "$here/box.conf" /etc/ahoy/box.conf
+put 640 "$here/phone.conf" /etc/ahoy/phone.conf
 put 644 "$here/../../LICENSE" /usr/share/doc/ahoyphone/copyright
 put 644 "$here/../../THIRD_PARTY.md" /usr/share/doc/ahoyphone/THIRD_PARTY.md
 mkdir -m 755 "$tree/DEBIAN"
@@ -28,9 +32,10 @@ Installed-Size: $(du -sk "$tree" | cut -f1)
 Homepage: https://github.com/Fox-Hill-AI/ahoy
 Description: private phone system for your family
  A server that lets kids call the people their family has said yes to, from
- a phone app in the browser or an old home phone.
+ a phone app in the browser or a phone the family has built. With a headset
+ and a number pad, this computer can be such a phone itself.
 END
-echo /etc/ahoy/ahoy.conf > "$tree/DEBIAN/conffiles"
+printf '%s\n' /etc/ahoy/ahoy.conf /etc/ahoy/box.conf /etc/ahoy/phone.conf > "$tree/DEBIAN/conffiles"
 cat > "$tree/DEBIAN/postinst" <<'END'
 #!/bin/sh
 set -e
@@ -39,17 +44,22 @@ systemd-sysusers ahoy-server.conf
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload
 if [ -z "$2" ]; then
-	# The first time, a person writes the name of the server into the settings before it starts.
-	echo "Ahoy is installed. Next: sudo nano /etc/ahoy/ahoy.conf, then: sudo systemctl enable --now ahoy"
+	# The first time, a person decides which one starts.
+	cat <<'NEXT'
+Ahoy is installed. There are two ways to go on:
+  At home, set up from a cell phone:   sudo systemctl enable --now ahoy-box
+  A server with an address you have:   sudo nano /etc/ahoy/ahoy.conf, then sudo systemctl enable --now ahoy
+Should this computer be a phone, too? Say so in /etc/ahoy/box.conf first.
+NEXT
 else
-	systemctl try-restart ahoy.service
+	systemctl try-restart ahoy.service ahoy-box.service ahoy-phone.service
 fi
 END
 cat > "$tree/DEBIAN/prerm" <<'END'
 #!/bin/sh
 set -e
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-	systemctl disable --now ahoy.service || true
+	systemctl disable --now ahoy.service ahoy-box.service ahoy-phone.service || true
 fi
 END
 cat > "$tree/DEBIAN/postrm" <<'END'

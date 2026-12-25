@@ -31,7 +31,7 @@ Your kid's friends don't need any of this. They join yours.
    [build it](../deploy/hat/README.md).
 3. In Imager, choose your Raspberry Pi. Then choose **Raspberry Pi OS (other)**, **Raspberry Pi OS Lite (64-bit)**, and your card.
 4. Imager asks a few questions. For the host name, write `ahoypi`. Make up a user name and a password. Then give it the name and the
-   password of your home Wi-Fi, and press **Write**.
+   password of your home Wi-Fi. If you'd like to do the [projects](projects.md) later, turn on SSH, too. Press **Write**.
 5. Take the card out and put it back in. A drive called `bootfs` shows up. Unpack the zip file onto it, so that `ahoy`, `vendor-data`,
    and `hat.txt` lie next to `config.txt`.
 
@@ -58,6 +58,11 @@ three lights blink green. Press any number key and listen. A voice says what to 
 **Parent.** Open [http://ahoy.local](http://ahoy.local) on your cell phone. That page comes from the Raspberry Pi in your house, and it
 shows you what's next. When it says "the box," it means the Raspberry Pi. If you'd like to read along, go to **Get your address** in
 [Ahoy for parents](parents.md#set-it-up-together). It goes all the way to the first call and the first friend.
+
+## What next
+
+[Things to try](projects.md) has small science projects for the phone you built. The first one takes ten minutes, and you'll see your voice as
+numbers.
 
 ## If something doesn't work
 

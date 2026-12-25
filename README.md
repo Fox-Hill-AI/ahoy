@@ -12,8 +12,9 @@ when, and for how long. It's free and open source, and it runs on a small comput
 
 **If you're a parent, start with [Ahoy for parents](docs/parents.md).** This page is for people who like to look inside.
 
-- **You build the phone together.** There are three main parts: a small computer called a Raspberry Pi, a sound board, and a keypad. An
-  old tablet or cell phone works too, right in the browser.
+- **You choose the phone.** Build one with a Raspberry Pi, make one from an old computer and a headset, or put together our kit. An old
+  tablet or cell phone works too, right in the browser.
+- **It's a project.** You and your kid find out how a phone works, and there are [experiments](docs/projects.md) to go on with.
 - **You have the controls.** We call them the Helm. Pick the crew, set school hours and bedtime, limit the time with friends, or hush
   everything with one button.
 - **Your kid has a real phone.** They get their own flag, and messages when they miss a call. In the app, they can also ask you for more
@@ -33,6 +34,19 @@ when, and for how long. It's free and open source, and it runs on a small comput
 | **Join somebody's Ahoy** | Most families. There's nothing to install | They send you a link from their Helm |
 | **The phone you build** | A family that wants its own | [Ahoy for parents](docs/parents.md), and the [build guide](docs/build.md) |
 | **A server** | People who run one already, or want a name of their own | [Install Ahoy](docs/install.md) |
+
+## Pick your hardware
+
+Ahoy isn't tied to one device. [Choose your hardware](docs/hardware.md) compares all of these, with prices.
+
+| Phone | Guide |
+|---|---|
+| A Raspberry Pi with a sound board and a keypad | [Build guide](docs/build.md) |
+| Any Linux computer with a USB headset and a USB number pad | [Make a phone from any Linux computer](docs/any-computer.md) |
+| An old cell phone, a tablet, or a laptop | [Use an old cell phone or tablet](docs/old-phones.md) |
+| Your own design | [Things to try](docs/projects.md) |
+
+The server runs on any of these computers, too, on Linux, macOS, or Windows. It needs about 256 MB of memory.
 
 ## Try it on your computer
 
@@ -78,12 +92,15 @@ day yet. If you try something from the right side, please
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
 | A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, and a first call. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a real keypad |
-| The Linux package, in a container | The Docker image, and home routers |
+| A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
+| The Linux package, in a container and on an emulated PC | The Docker image, and home routers |
 
 ## More
 
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
+- [Choose your hardware](docs/hardware.md): every kind of phone and server, with prices
 - [Build guide](docs/build.md): the parts, the memory card, and putting it together
+- [Things to try](docs/projects.md): five small science projects with a phone
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
 - [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know

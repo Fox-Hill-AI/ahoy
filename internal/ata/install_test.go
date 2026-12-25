@@ -134,8 +134,8 @@ func TestInstall(t *testing.T) {
 			try := func(label string) error { return s.Install(context.Background(), f, label) }
 
 			var wrong WrongPassword
-			if err := try("somethingElse1"); !errors.As(err, &wrong) || wrong.Left != 4 || !store.empty() {
-				t.Fatal(err, "and it is ours:", !store.empty())
+			if err := try("somethingElse1"); !errors.As(err, &wrong) || wrong.Left != 4 || !store.Empty() {
+				t.Fatal(err, "and it is ours:", !store.Empty())
 			}
 			if err := try(" abc12DEF\n"); err != nil {
 				t.Fatal(err)

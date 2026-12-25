@@ -13,12 +13,14 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/ata"
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
 	"github.com/Fox-Hill-AI/ahoy/internal/chest"
 	"github.com/Fox-Hill-AI/ahoy/internal/gangway"
+	"github.com/Fox-Hill-AI/ahoy/internal/hat"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/mooring"
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
@@ -34,7 +36,7 @@ import (
 const localServer = "http://localhost"
 
 func runBox(ctx context.Context, args []string) error {
-	f := newFlags("box", "All of Ahoy in one small computer at home: the server, the family's old telephones and a free secure\naddress. Set it up from a cell phone on the same network, at http://"+gangway.Name)
+	f := newFlags("box", "All of Ahoy in one small computer at home: the server, a free secure address and, if you like, a\nphone. Set it up from a cell phone on the same network, at http://"+gangway.Name)
 	var b given
 	dir := f.data()
 	f.StringVar(&b.listen, "listen", ":80", "`address` of the page that sets the box up. Phone adapters find it on port 80 only")
@@ -43,7 +45,7 @@ func runBox(ctx context.Context, args []string) error {
 	card := f.String("card", "", "a `folder` with phone.txt, settings that a person can change with any computer")
 	f.StringVar(&b.emergency, "emergency", "911", "`numbers` that are emergency calls where you live, with commas")
 	f.IntVar(&b.relayPort, "relay-port", 3478, "UDP `port` that helps phones at home")
-	board, sound := f.hat()
+	self := f.self()
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
 		return err
@@ -57,7 +59,10 @@ func runBox(ctx context.Context, args []string) error {
 	}
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	var err error
-	b.dir, b.card, b.board, b.sound, b.keeper = *dir, *card, *board, *sound, os.Getenv("AHOY_KEEPER")
+	b.dir, b.keeper = *dir, os.Getenv("AHOY_KEEPER")
+	if b.self, err = self(*card, b.log); err != nil {
+		return err
+	}
 	if b.phone, err = ata.ReadPhone(filepath.Join(*card, "phone.txt")); err != nil {
 		b.log.Warn("left out a line about the phone", "error", err)
 	}
@@ -123,7 +128,7 @@ func (b *box) live(ctx context.Context) error {
 		// The adapter still has the passwords of the other box, or of this one before the copy came. And it may be
 		// younger than the copy.
 		if err := b.keep(func(k *kept) {
-			if k.Home != "" {
+			if k.Home != "" && !b.store.Empty() {
 				k.Wake = b.began.Unix()
 			}
 		}); err != nil {
@@ -131,8 +136,11 @@ func (b *box) live(ctx context.Context) error {
 		}
 		b.welcome = b.began.Add(time.Hour)
 	}
-	if b.board {
-		b.more = append(slices.Clip(b.more), b.front.hat(b.card, b.sound, b.log))
+	if b.elsewhere() {
+		b.log.Error("the family here belongs to the server with an address of its own, which is off now. To go back to it: systemctl disable --now ahoy-box, then systemctl enable --now ahoy")
+	}
+	if b.self != nil {
+		b.more = append(slices.Clip(b.more), b.front.hat(*b.self))
 	}
 	return b.run(ctx)
 }
@@ -188,9 +196,7 @@ type given struct {
 	log       *slog.Logger
 	dir       string
 	phone     ata.Phone
-	card      string // the folder with the settings
-	board     bool   // there is a sound board on top
-	sound     string // another sound card for it
+	self      *hat.Config // this computer is a telephone itself, with a sound board on top or any sound card
 	listen    string
 	cable     string
 	harbor    mooring.Harbor // looks after our networks, nil when somebody else does
@@ -215,6 +221,13 @@ const (
 	here  = "here"
 	there = "there"
 )
+
+// elsewhere is true when "ahoy serve" has a family in this folder. A box can't take it over: all phones of that family
+// know it by the address that the server has.
+func (b *box) elsewhere() bool {
+	_, home, err := b.owner()
+	return err == nil && home && b.memory().Where == ""
+}
 
 func (b *box) file() string { return filepath.Join(b.dir, "box.json") }
 
@@ -610,8 +623,12 @@ func (b *box) telephones(ctx context.Context, where berth, at string) error {
 	if web || where.port == "" {
 		settings = "http://" + where.net.Addr().String() + "/"
 	}
-	adapters := ata.New(ata.Config{Listen: sip, Store: b.store, Settings: settings, Welcome: b.mayCome, Log: b.log})
-	link := &ata.Cable{Interface: where.port, Net: where.net, SIP: sip, Store: b.store, Phone: b.phone, Where: adapters.Where, Zone: b.zone, Log: b.log, Trouble: b.front.cable, Guarded: !where.guard, Web: web}
+	exchange := ata.New(ata.Config{Listen: sip, Store: b.store, Settings: settings, Welcome: b.mayCome, Log: b.log})
+	link := &ata.Cable{Interface: where.port, Net: where.net, SIP: sip, Store: b.store, Phone: b.phone, Where: exchange.Where, Zone: b.zone, Log: b.log, Trouble: b.front.cable, Guarded: !where.guard, Web: web}
+	var adapters line.Provider = exchange
+	if b.self != nil {
+		adapters = besides{exchange, b.log}
+	}
 	b.mu.Lock()
 	b.bridge, b.without = br, time.Now()
 	b.settings = link.Settings()
@@ -635,6 +652,30 @@ func (b *box) telephones(ctx context.Context, where berth, at string) error {
 		err = e
 	}
 	return err
+}
+
+// besides are the phone adapters of a computer that is a telephone itself. That one goes on working when another program,
+// such as an Asterisk, has the port for adapters.
+type besides struct {
+	line.Provider
+	log *slog.Logger
+}
+
+// Run implements line.Provider.
+func (s besides) Run(ctx context.Context, found func(line.Line)) error {
+	for said := false; ; said = true {
+		err := s.Provider.Run(ctx, found)
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			return err
+		}
+		if !said {
+			s.log.Warn("another program has the port for phone adapters, so none can be used here. This phone works all the same", "error", err)
+		}
+		pause(ctx, 10*time.Second)
+		if ctx.Err() != nil {
+			return nil
+		}
+	}
 }
 
 // everywhere says whether our page listens at port 80 of every address of this computer.

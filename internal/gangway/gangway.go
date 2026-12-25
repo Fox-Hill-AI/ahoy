@@ -25,8 +25,12 @@ type State struct {
 	Cable   string `json:"cable,omitempty"` // "adapter" when the adapter belongs into the box itself, and not into the router
 	Wifi    string `json:"wifi,omitempty"`  // the Wi-Fi that the box is on
 
-	// A telephone on top of the box itself, see package hat.
+	Elsewhere bool `json:"elsewhere,omitempty"` // the family in here belongs to a server with an address of its own
+
+	// The box itself is a telephone, see package hat.
 	Board  bool   `json:"board,omitempty"`
+	Plain  bool   `json:"plain,omitempty"`  // with whatever sound card the computer has, not with the board for the Raspberry Pi
+	Button bool   `json:"button,omitempty"` // and it has a button all the same
 	Broke  string `json:"broke,omitempty"`  // why its sound doesn't work
 	Keypad bool   `json:"keypad,omitempty"` // it has one, to dial with
 

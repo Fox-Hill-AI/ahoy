@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
-	"strings"
+	"slices"
 	"syscall"
 	"time"
 	"unsafe"
@@ -59,37 +58,49 @@ const (
 	rangeBuffer                     = 17 - 8
 
 	interleaved = 3
-	s16le       = 2
 
 	ahead = 4 // blocks that wait in the sound card: 64 ms, in which this program may be late
 	fit   = 12
 )
 
+// What a sound card may work with, the best first. The chip on the board can do 8000 by itself, and then there is
+// nothing to convert.
+var (
+	speeds = []int{8000, 16000, 48000, 32000, 24000, 96000}
+	widths = []int{2, 1, 4, 6, 8}
+)
+
 // stream is one direction of a sound card.
 type stream struct {
-	f     *os.File
-	write bool
-	buf   []int16
+	f        *os.File
+	write    bool
+	speed    int
+	channels int
+	form     form
+	buf      []byte
+	wave     []float64 // the same as buf, one channel
+	size     int       // how many frames the sound card holds
+	*resample
 }
 
-func openStream(path string, write bool, rate int) (*stream, error) {
+func openStream(path string, write bool) (*stream, error) {
 	// Without O_NONBLOCK a card that somebody else uses would keep us waiting.
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if errors.Is(err, syscall.EBUSY) {
+		return nil, fmt.Errorf("another program is using the sound card (%w)", err)
+	}
 	if err != nil {
 		return nil, err
 	}
-	s := &stream{f: f, write: write, buf: make([]int16, 2*block*rate/media.Rate)}
-	if err := s.setUp(rate); err != nil {
+	if err := syscall.SetNonblock(int(f.Fd()), false); err != nil { // from now on it keeps our pace
 		_ = f.Close()
-		return nil, fmt.Errorf("%s at %d Hz: %w", path, rate, err)
+		return nil, err
 	}
-	return s, nil
+	return &stream{f: f, write: write}, nil
 }
 
-func (s *stream) setUp(rate int) error {
-	if err := syscall.SetNonblock(int(s.f.Fd()), false); err != nil { // from now on it keeps our pace
-		return err
-	}
+// wish asks for a way to work. A speed or a number of channels that is 0 is left open.
+func wish(speed, channels int, how []form, exact bool) hwParams {
 	var h hwParams
 	for i := range h.masks {
 		for j := range h.masks[i] {
@@ -99,23 +110,78 @@ func (s *stream) setUp(rate int) error {
 	for i := range h.intervals {
 		h.intervals[i].max = ^uint32(0)
 	}
-	only := func(m, bit int) { h.masks[m] = [8]uint32{1 << bit} }
-	only(maskAccess, interleaved)
-	only(maskFormat, s16le)
-	only(maskSub, 0)
+	h.masks[maskAccess] = [8]uint32{1 << interleaved}
+	h.masks[maskSub] = [8]uint32{1}
+	h.masks[maskFormat] = [8]uint32{}
+	for _, f := range how {
+		h.masks[maskFormat][f.number/32] |= 1 << (f.number % 32)
+	}
 	const whole = 1 << 2 // only whole numbers
-	period := uint32(block * rate / media.Rate)
-	h.intervals[rangeChannels] = interval{2, 2, whole}
-	h.intervals[rangeRate] = interval{uint32(rate), uint32(rate), whole}
-	h.intervals[rangePeriod] = interval{period, period, whole}
-	h.intervals[rangePeriods] = interval{ahead + 2, fit, whole}
+	if channels > 0 {
+		h.intervals[rangeChannels] = interval{uint32(channels), uint32(channels), whole}
+	}
+	if speed > 0 {
+		h.intervals[rangeRate] = interval{uint32(speed), uint32(speed), whole}
+		period := uint32(block * speed / media.Rate)
+		if exact {
+			h.intervals[rangePeriod] = interval{period, period, whole}
+			h.intervals[rangePeriods] = interval{ahead + 2, fit, whole}
+		} else { // some cards have a beat of their own
+			h.intervals[rangePeriod] = interval{period / 4, 2 * period, whole}
+			h.intervals[rangeBuffer] = interval{(ahead + 2) * period, 4 * fit * period, whole}
+		}
+	}
 	h.wanted = ^uint32(0)
+	return h
+}
+
+// can asks the sound card without changing anything.
+func (s *stream) can(h hwParams) bool {
+	return ioctl(s.f, iowr('A', 0x10, unsafe.Sizeof(h)), unsafe.Pointer(&h)) == nil
+}
+
+// speeds are those of ours that it knows.
+func (s *stream) speeds() (all []int) {
+	for _, v := range speeds {
+		if s.can(wish(v, 0, forms, false)) {
+			all = append(all, v)
+		}
+	}
+	return all
+}
+
+// setUp decides how it works.
+func (s *stream) setUp(as how) error {
+	speed := as.speed
+	s.speed, s.resample = speed, newResample(speed/media.Rate)
+	exact := s.can(wish(speed, 0, forms, true))
+	s.form, s.channels = form{}, as.channels
+	for _, f := range forms {
+		if s.form.bytes == 0 && s.can(wish(speed, 0, []form{f}, exact)) {
+			s.form = f
+		}
+	}
+	for _, c := range widths {
+		if s.channels == 0 && s.can(wish(speed, c, []form{s.form}, exact)) {
+			s.channels = c
+		}
+	}
+	if s.form.bytes == 0 || s.channels == 0 {
+		return errors.New("it wants a kind of sound that we don't know")
+	}
+	h := wish(speed, s.channels, []form{s.form}, exact)
 	if err := ioctl(s.f, iowr('A', 0x11, unsafe.Sizeof(h)), unsafe.Pointer(&h)); err != nil {
 		return err
 	}
-	size := uintptr(h.intervals[rangeBuffer].min)
-	w := swParams{step: 1, avail: uintptr(period), align: 1, start: 1 << 30, stop: size}
+	n := block * speed / media.Rate
+	s.wave, s.buf = make([]float64, n), make([]byte, n*s.channels*s.form.bytes)
+	s.size = int(h.intervals[rangeBuffer].min)
+	w := swParams{step: 1, avail: uintptr(n), align: 1, start: 1 << 30, stop: uintptr(s.size)}
 	return ioctl(s.f, iowr('A', 0x13, unsafe.Sizeof(w)), unsafe.Pointer(&w))
+}
+
+func (s *stream) String() string {
+	return fmt.Sprintf("%d Hz, %d channels of %d bits", s.speed, s.channels, s.form.bits)
 }
 
 // move writes or reads the whole buffer.
@@ -124,89 +190,145 @@ func (s *stream) move() error {
 	if s.write {
 		nr = iow('A', 0x50, unsafe.Sizeof(transfer{}))
 	}
+	frame := s.channels * s.form.bytes
 	for b := s.buf; len(b) > 0; {
-		t := transfer{buffer: unsafe.Pointer(&b[0]), frames: uintptr(len(b) / 2)}
+		t := transfer{buffer: unsafe.Pointer(&b[0]), frames: uintptr(len(b) / frame)}
 		if err := ioctl(s.f, nr, unsafe.Pointer(&t)); err != nil {
 			return err
 		}
 		if t.done <= 0 {
 			return errors.New("the sound card does nothing")
 		}
-		b = b[2*t.done:]
+		b = b[frame*t.done:]
 	}
 	return nil
 }
 
 func (s *stream) do(nr uintptr) error { return ioctl(s.f, io('A', nr), nil) }
 
+// late says how many frames wait in the sound card.
+func (s *stream) late() (n int, err error) {
+	err = ioctl(s.f, ior('A', 0x21, unsafe.Sizeof(n)), unsafe.Pointer(&n))
+	return n, err
+}
+
 const (
 	prepare = 0x40
-	start   = 0x42
+	begin   = 0x42
 	drop    = 0x43
 )
 
-// pcm is a sound card in use.
+// pcm is a sound card in use, or two: one plays, and the other one listens.
 type pcm struct {
-	out, in  *stream
-	linked   bool
-	up, down *resample
-	waiting  [][block]float64 // was written and not played yet
-	log      *slog.Logger
-	broke    int // times in a row
-	last     time.Time
+	out, in *stream
+	linked  bool
+	two     bool             // each has a clock of its own, and no two clocks are alike
+	waiting [][block]float64 // was written and not played yet
+	log     *slog.Logger
+	broke   int // times in a row
+	last    time.Time
 }
 
-// openCard opens a sound card for both directions. An empty name finds the board.
-func openCard(name string, s settings, log *slog.Logger) (card, error) {
-	name, device, _ := strings.Cut(name, ":")
-	if device == "" {
-		device = "0"
-	}
-	n, err := findCard(name)
+// openCard opens the sound card that belongs to c.
+func openCard(c Config, s settings) (card, error) {
+	at, err := find(c)
 	if err != nil {
 		return nil, err
 	}
-	setMixer("/dev/snd/controlC"+n, s, log)
-	path := "/dev/snd/pcmC" + n + "D" + device
-	// The chip on the board can do 8000 by itself. The others are for sound cards that can't.
-	var why []error
-	for _, rate := range []int{8000, 16000, 48000} {
-		c, err := openPCM(path, rate, log)
+	return openPCM(at.speaker.path("p"), at.mic.path("c"), func() { at.mix(s, c.Log) }, c.Log)
+}
+
+// openPCM opens both directions. Before that it calls free: nobody else has the sound card now, so we may set its volume.
+func openPCM(play, listen string, free func(), log *slog.Logger) (*pcm, error) {
+	out, err := speedsOf(play, true)
+	if err != nil {
+		return nil, err
+	}
+	in, err := speedsOf(listen, false)
+	if err != nil {
+		return nil, err
+	}
+	free()
+	var pairs [][2]how
+	for _, v := range out { // the same speed for both, if there is one. Some cards can't do anything else
+		if slices.Contains(in, v) {
+			pairs = append(pairs, [2]how{{speed: v}, {speed: v}})
+		}
+	}
+	for _, v := range out {
+		for _, w := range in {
+			if v != w {
+				pairs = append(pairs, [2]how{{speed: v}, {speed: w}})
+			}
+		}
+	}
+	var why error
+	for i, p := range pairs {
+		c, err := openAt(play, listen, p, log)
 		if err == nil {
+			log.Debug("the sound is on", "plays", c.out, "listens", c.in)
 			return c, nil
 		}
-		why = append(why, err)
+		if i < 3 {
+			why = errors.Join(why, err)
+		}
 	}
-	return nil, errors.Join(why...)
+	return nil, why
 }
 
-func openPCM(path string, rate int, log *slog.Logger) (*pcm, error) {
-	out, err := openStream(path+"p", true, rate)
+func speedsOf(path string, write bool) ([]int, error) {
+	s, err := openStream(path, write)
 	if err != nil {
 		return nil, err
 	}
-	in, err := openStream(path+"c", false, rate)
+	defer s.f.Close()
+	all := s.speeds()
+	if all == nil {
+		return nil, fmt.Errorf("the sound card of %s can't take 48000 numbers a second, or another multiple of 8000. Try another one", path)
+	}
+	return all, nil
+}
+
+// how one direction works. Without a number of channels, the sound card chooses.
+type how struct{ speed, channels int }
+
+func openAt(play, listen string, at [2]how, log *slog.Logger) (*pcm, error) {
+	out, err := openStream(play, true)
+	if err != nil {
+		return nil, err
+	}
+	in, err := openStream(listen, false)
 	if err != nil {
 		_ = out.f.Close()
 		return nil, err
 	}
-	c := &pcm{out: out, in: in, up: newResample(rate / media.Rate), down: newResample(rate / media.Rate), log: log}
-	// The board's sound chip makes the clock for both directions, and only runs once the
-	// speaker is prepared. Without a clock the Raspberry Pi can't empty what is left from
-	// last time on the microphones' side, and newer kernels then refuse. A linked pair is
-	// prepared in the order that the kernel likes, so this has to come first.
-	if err := errors.Join(out.do(prepare), in.do(prepare)); err != nil {
-		_ = errors.Join(out.f.Close(), in.f.Close())
-		return nil, fmt.Errorf("%s at %d Hz can't start: %w", path, rate, err)
-	}
-	// Linked, both directions start at the same moment.
-	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, out.f.Fd(), iow('A', 0x60, 4), in.f.Fd())
-	c.linked = e == 0
-	if err := c.begin(); err != nil {
+	c := &pcm{out: out, in: in, two: cardOf(play) != cardOf(listen), log: log}
+	if err := c.start(at); err != nil {
 		_ = c.Close()
 		return nil, err
 	}
 	return c, nil
+}
+
+func (c *pcm) start(at [2]how) error {
+	if err := c.out.setUp(at[0]); err != nil {
+		return fmt.Errorf("%s at %d Hz: %w", c.out.f.Name(), at[0].speed, err)
+	}
+	if err := c.in.setUp(at[1]); err != nil {
+		return fmt.Errorf("%s at %d Hz: %w", c.in.f.Name(), at[1].speed, err)
+	}
+	// The board's sound chip makes the clock for both directions, and only runs once the
+	// speaker is prepared. Without a clock the Raspberry Pi can't empty what is left from
+	// last time on the microphones' side, and newer kernels then refuse. A linked pair is
+	// prepared in the order that the kernel likes, so this has to come first.
+	if err := errors.Join(c.out.do(prepare), c.in.do(prepare)); err != nil {
+		return fmt.Errorf("%s at %d Hz can't start: %w", c.out.f.Name(), at[0].speed, err)
+	}
+	if !c.two { // linked, both directions start at the same moment
+		_, _, e := syscall.Syscall(syscall.SYS_IOCTL, c.out.f.Fd(), iow('A', 0x60, 4), c.in.f.Fd())
+		c.linked = e == 0
+	}
+	return c.begin()
 }
 
 // begin starts from silence.
@@ -225,27 +347,39 @@ func (c *pcm) begin() error {
 		}
 		c.waiting = append(c.waiting, [block]float64{})
 	}
-	if err := c.out.do(start); err != nil {
+	if err := c.out.do(begin); err != nil {
 		return err
 	}
 	if !c.linked {
-		return c.in.do(start)
+		return c.in.do(begin)
 	}
 	return nil
 }
 
+var errSlow = errors.New("the speaker has fallen behind the microphone")
+
 func (c *pcm) Swap(play *[block]float64) (heard, played [block]float64, err error) {
+	side := "microphone"
 	err = c.in.move()
 	if err == nil {
-		c.up.up(play, c.out.buf)
+		side = "speaker"
+		c.out.up(play, c.out.wave)
+		c.out.form.spread(c.out.wave, c.out.buf, c.out.channels)
 		err = c.out.move()
+	}
+	if err == nil && c.two {
+		// Two sound cards never run equally fast. After a quarter of an hour or so one is ahead by a few
+		// blocks. Then both begin again, before anybody hears the delay.
+		if n, e := c.out.late(); e == nil && n > (ahead+3)*len(c.out.wave) {
+			err = errSlow
+		}
 	}
 	if err != nil {
 		// This program was late, or something else shook the sound card. It starts again.
 		if c.broke++; c.broke > 5 || errors.Is(err, syscall.ENODEV) {
 			return heard, played, err
 		}
-		c.log.Debug(errHole.Error(), "why", err, "since", time.Since(c.last).Round(time.Millisecond))
+		c.log.Debug(errHole.Error(), "at", side, "why", err, "since", time.Since(c.last).Round(time.Millisecond))
 		c.last = time.Now()
 		_ = c.out.do(drop)
 		_ = c.in.do(drop)
@@ -255,83 +389,20 @@ func (c *pcm) Swap(play *[block]float64) (heard, played [block]float64, err erro
 		return heard, played, errHole
 	}
 	c.broke, c.last = 0, time.Now()
-	c.down.down(c.in.buf, &heard)
+	c.in.form.gather(c.in.buf, c.in.channels, c.in.wave)
+	c.in.down(c.in.wave, &heard)
 	played = c.waiting[0]
 	copy(c.waiting, c.waiting[1:])
 	c.waiting[len(c.waiting)-1] = *play
 	return heard, played, nil
 }
 
-func (c *pcm) Close() error {
-	_ = c.out.do(drop)
-	_ = c.in.do(drop)
-	return errors.Join(c.out.f.Close(), c.in.f.Close())
-}
-
-// findCard gives the number of a sound card.
-func findCard(name string) (string, error) {
-	all, _ := filepath.Glob("/proc/asound/card[0-9]*/id")
-	var names []string
-	for _, path := range all {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			continue
-		}
-		id := strings.TrimSpace(string(b))
-		if id == name || name == "" && strings.HasPrefix(id, "seeed2mic") {
-			return strings.TrimPrefix(filepath.Base(filepath.Dir(path)), "card"), nil
-		}
-		names = append(names, id)
-	}
-	if name == "" {
-		name = "the 2-Mics Pi HAT"
-	}
-	if names == nil {
-		return "", fmt.Errorf("no sound card, looked for %s", name)
-	}
-	return "", fmt.Errorf("no sound card for %s, only %s", name, strings.Join(names, ", "))
-}
-
-// setMixer sets the volume. The names are those of the TLV320AIC3104, the sound
-// chip of version 2.0. Its numbers are steps of half a dB.
-func setMixer(path string, s settings, log *slog.Logger) {
-	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		log.Warn("can't set the volume", "error", err)
-		return
-	}
-	defer f.Close()
-	var missing []string
-	loud := 118 + 2*s.speaker()
-	for _, c := range []struct {
-		name  string
-		value int
-	}{
-		{"PCM Playback Volume", 127},
-		// The board doesn't say which of the outputs its speaker hangs on, so all get the same.
-		{"HP DAC Playback Volume", loud},
-		{"HPCOM DAC Playback Volume", loud},
-		{"Line DAC Playback Volume", loud},
-		// Up to 9 dB more, which would come on top of what the settings say.
-		{"HP Playback Volume", 0},
-		{"HPCOM Playback Volume", 0},
-		{"Line Playback Volume", 0},
-		{"HP Playback Switch", 1},
-		{"HPCOM Playback Switch", 1},
-		{"Line Playback Switch", 1},
-		{"Left PGA Mixer Line1L Switch", 1},
-		{"Right PGA Mixer Line1R Switch", 1},
-		{"AGC Switch", 0}, // it would confuse the echo filter
-		{"PGA Capture Volume", 2 * s.mics()},
-		{"PGA Capture Switch", 1},
-	} {
-		v := elemValue{id: elemID{kind: 2}, value: [128]int{c.value, c.value}}
-		copy(v.id.name[:], c.name)
-		if err := ioctl(f, iowr('U', 0x13, unsafe.Sizeof(v)), unsafe.Pointer(&v)); err != nil {
-			missing = append(missing, c.name)
+func (c *pcm) Close() (err error) {
+	for _, s := range []*stream{c.out, c.in} {
+		if s != nil {
+			_ = s.do(drop)
+			err = errors.Join(err, s.f.Close())
 		}
 	}
-	if missing != nil {
-		log.Info("the sound chip has no such settings", "names", missing)
-	}
+	return err
 }

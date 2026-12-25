@@ -76,6 +76,11 @@ jobs:
           sudo ahoy backup "$RUNNER_TEMP/copy.db"
           sudo systemctl stop ahoy
           sudo journalctl -u ahoy --no-pager | tail -20
+          sudo systemctl start ahoy-box
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost/
+          grep -qi ahoy page.html
+          sudo systemctl stop ahoy-box
+          sudo journalctl -u ahoy-box --no-pager | tail -20
       - name: Build the image and start it as the guide says
         run: |
           sed -i 's/AHOY_DOMAIN: ahoy.example.com/AHOY_LISTEN: ":8080"/' compose.yaml

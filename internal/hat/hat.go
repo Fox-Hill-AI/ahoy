@@ -13,6 +13,9 @@
 // With a keypad next to it, it dials like any telephone. Any keypad will do that is a keyboard
 // to the kernel, such as a number pad with a USB plug, see keys.go.
 //
+// Any other Linux computer can be the telephone as well, with whatever sound card it has: a headset, a speakerphone,
+// or a speaker and a microphone. Then the keypad does everything, and there are no lights.
+//
 // The microphones are on only while it rings, while it is up and for that check. What
 // they hear leaves this package only while it is up, so never during the ringing or the
 // check, and package bridge passes it on only during a call. It never answers by itself.
@@ -35,6 +38,10 @@ import (
 type Config struct {
 	Settings string // a file with the volume, see hat.txt; may be missing
 	Sound    string // the name of the sound card in /proc/asound; empty finds the board's own
+	Mic      string // the name of another one for the microphone, when it isn't the same
+	Any      bool   // this is some other computer: any sound card will do, and there is neither button nor lights
+	Volume   int    // from 1 to 10, 0 for what the settings say
+	Button   int    // the pin of a button on any Raspberry Pi, 0 for none. The board has its own
 	Log      *slog.Logger
 }
 
@@ -81,13 +88,25 @@ func New(cfg Config) *Hat {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
-	h := &Hat{cfg: cfg, button: watchButton, keypad: watchKeypads(cfg.Log), lights: openLights(cfg.Log), lookIn: 5 * time.Second}
+	h := &Hat{cfg: cfg, keypad: watchKeypads(cfg.Log), lookIn: 5 * time.Second}
+	if !cfg.Any {
+		h.lights = openLights(cfg.Log)
+		if cfg.Button == 0 {
+			h.cfg.Button = boardButton
+		}
+	}
+	if pin := h.cfg.Button; pin > 0 {
+		h.button = func(ctx context.Context, press func(bool)) error { return watchButton(ctx, pin, press) }
+	}
 	h.open = func() (card, error) {
 		s, err := readSettings(cfg.Settings)
 		if err != nil {
 			cfg.Log.Warn("left out a line of the settings", "error", err)
 		}
-		return openCard(cfg.Sound, s, cfg.Log)
+		if cfg.Volume > 0 {
+			s.Volume = min(10, cfg.Volume)
+		}
+		return openCard(cfg, s)
 	}
 	return h
 }
@@ -102,10 +121,23 @@ func (h *Hat) Show(s State) {
 // Why says what is wrong with the sound of the board, and nothing when it works.
 func (h *Hat) Why() string { h.mu.Lock(); defer h.mu.Unlock(); return h.why }
 
+// Button says whether there is one.
+func (h *Hat) Button() bool { return h.button != nil }
+
+// Board says whether this is the board, and not another computer with a sound card.
+func (h *Hat) Board() bool { return !h.cfg.Any }
+
 // Keypad says whether there is one now.
 func (h *Hat) Keypad() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.pads > 0 }
 
 func (h *Hat) explain(why string) { h.mu.Lock(); h.why = why; h.mu.Unlock() }
+
+func (h *Hat) what() string {
+	if h.cfg.Any {
+		return "computer"
+	}
+	return "board"
+}
 
 const beat = 20 * time.Millisecond
 
@@ -136,7 +168,9 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 		all.Wait()
 	}()
 	all.Go(func() { h.shine(ctx, p, h.now) })
-	all.Go(func() { h.press(ctx, p) })
+	if h.button != nil {
+		all.Go(func() { h.press(ctx, p) })
+	}
 	all.Go(func() { h.keypads(ctx, p) })
 	offered, said := false, ""
 	for {
@@ -151,14 +185,14 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 				p.repaired(offered)
 				if !offered {
 					offered = true
-					h.cfg.Log.Info("the sound works, this board is a telephone now")
+					h.cfg.Log.Info("the sound works, this " + h.what() + " is a telephone now")
 					found(p)
 				}
 			case err.Error() != said:
 				said = err.Error()
 				h.explain(said)
 				p.breaks(err)
-				h.cfg.Log.Error("the sound of the board doesn't work, trying again every few seconds", "error", err)
+				h.cfg.Log.Error("the sound doesn't work, trying again every few seconds", "error", err)
 			}
 		}
 		select {
@@ -210,10 +244,15 @@ func (h *Hat) shine(ctx context.Context, p *phone, state func() State) {
 	for n := 0; ; n++ {
 		select {
 		case <-ctx.Done():
-			_ = h.lights([3]color{})
+			if h.lights != nil {
+				_ = h.lights([3]color{})
+			}
 			return
 		case now := <-t.C:
 			p.tick(state(), now)
+			if h.lights == nil {
+				continue
+			}
 			if is := p.look(now); is != last || n%250 == 0 {
 				last = is
 				_ = h.lights(is) // a board without lights works just as well
@@ -410,7 +449,7 @@ func (p *phone) lost() bool {
 
 /* ---------- line.Line ---------- */
 
-// ID is always the same: a Raspberry Pi has room for one such board.
+// ID is always the same: a computer is one telephone.
 func (p *phone) ID() string { return "hat" }
 
 // Handsfree makes it a line.Handsfree.
@@ -530,7 +569,7 @@ func (p *phone) sound() { // hold mu
 		c, err := p.open()
 		if err != nil {
 			p.off()
-			p.log.Error("the sound of the board doesn't work", "error", err)
+			p.log.Error("the sound doesn't work", "error", err)
 			p.breaks(err)
 			return
 		}
@@ -550,7 +589,7 @@ func (p *phone) sound() { // hold mu
 			}
 			if err != nil {
 				p.off()
-				p.log.Error("the sound of the board has stopped", "error", err)
+				p.log.Error("the sound has stopped", "error", err)
 				p.breaks(err)
 				return
 			}

@@ -26,7 +26,8 @@ const usage = `Ahoy: a private phone system for your family.
 
   ahoy box       all of it in one small computer at home, set up from a cell phone
   ahoy serve     run the server, with the phone app and the Helm in it
-  ahoy bridge    make an old telephone an Ahoy phone
+  ahoy bridge    make this computer an Ahoy phone, or an old telephone
+  ahoy sound     try the speaker, the microphone and the keypad of a phone you build
   ahoy link      sign a captain in again who lost every phone
   ahoy backup    save a copy of everything while the server runs
   ahoy version   say which version this is
@@ -61,6 +62,8 @@ func run(ctx context.Context, args []string) error {
 		return runBox(ctx, args)
 	case "bridge":
 		return runBridge(ctx, args)
+	case "sound":
+		return sound(ctx, args)
 	case "link":
 		return link(args)
 	case "backup":

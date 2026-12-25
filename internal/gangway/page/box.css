@@ -57,4 +57,5 @@ details.why p { color: var(--ink-2); font-size: 15px; margin-top: 8px; text-wrap
 .bars i:nth-child(3) { height: 14px }
 .bars i:nth-child(4) { height: 18px }
 .bars i.on { background: var(--doubloon) }
+.box pre { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all }
 .nb { white-space: nowrap; }

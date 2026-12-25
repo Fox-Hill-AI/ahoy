@@ -8,10 +8,12 @@ g=/sys/kernel/config/gpio-sim/ahoy; mkdir -p $g/bank0/line17; echo pinctrl-sim >
 ip link set lo up; ip link set eth0 up; ip addr add 10.0.2.15/24 dev eth0; ip route add default via 10.0.2.2
 echo "nameserver 10.0.2.3" > /etc/resolv.conf; echo "127.0.0.1 localhost" > /etc/hosts
 cat /proc/asound/cards; ls /dev/spidev* /dev/gpiochip* /dev/snd
-for w in $(cat /proc/cmdline); do case $w in server=*) server=${w#server=};; esac; done
+for w in $(cat /proc/cmdline); do case $w in server=*) server=${w#server=};; kind=*) export KIND=${w#kind=};; esac; done
 /room -test.run TestRoom -test.v -test.timeout 0 2>&1 | sed 's/^/room: /' &
 i=0; while ! netstat -ltn | grep -q :7000 && [ $i -lt 100 ]; do sleep .1; i=$((i+1)); done
 printf 'volume = 6\n' > /tmp/hat.txt
-[ -z "$server" ] || /ahoy bridge --hat --name "Home phone" --sound Loopback --card /tmp --data /data --debug --server $server
+[ "$KIND" = phone ] && how="--phone --volume 6 --button 17" || how="--hat --card /tmp"
+[ -z "$server" ] || /ahoy sound --sound Loopback
+[ -z "$server" ] || /ahoy bridge $how --name "Home phone" --sound Loopback --data /data --debug --server $server
 case $server in "") /room -test.run xxx -test.bench Echo -test.benchtime 300x;; esac
 echo "init: over"; poweroff -f

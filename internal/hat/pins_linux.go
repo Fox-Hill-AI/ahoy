@@ -36,7 +36,7 @@ func ioctl(f *os.File, nr uintptr, arg unsafe.Pointer) error {
 
 /* ---------- the button ---------- */
 
-const buttonPin = 17
+const boardButton = 17
 
 // From linux/gpio.h, version 2 of its interface.
 type (
@@ -83,21 +83,21 @@ const (
 
 // watchButton tells about every press, until ctx ends or the button is gone. The
 // button connects its pin to ground.
-func watchButton(ctx context.Context, press func(down bool)) error {
+func watchButton(ctx context.Context, pin int, press func(down bool)) error {
 	chip, err := openPins()
 	if err != nil {
 		return err
 	}
 	defer chip.Close()
 	r := lineRequest{lines: 1}
-	r.offsets[0] = buttonPin
+	r.offsets[0] = uint32(pin)
 	copy(r.consumer[:], "ahoy")
 	r.config.flags = input | activeLow | pullUp | edgeRising | edgeFalling
 	r.config.attributes = 1
 	r.config.attrs[0] = lineAttribute{id: debounce, mask: 1}
 	*(*uint32)(unsafe.Pointer(&r.config.attrs[0].value)) = 10_000 // microseconds
 	if err := ioctl(chip, iowr(0xB4, 7, unsafe.Sizeof(r)), unsafe.Pointer(&r)); err != nil {
-		return fmt.Errorf("pin %d: %w", buttonPin, err)
+		return fmt.Errorf("pin %d: %w", pin, err)
 	}
 	if err := syscall.SetNonblock(int(r.fd), true); err != nil { // so that closing it ends the reading
 		return err

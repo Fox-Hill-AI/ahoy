@@ -85,8 +85,10 @@ func (b *box) State(r *http.Request) gangway.State {
 	if s.Name == "" {
 		s.Name = b.kept.Name
 	}
-	if b.front.other != nil {
-		s.Board, s.Broke, s.Keypad = true, b.front.other.Why(), b.front.other.Keypad()
+	s.Elsewhere = home && b.kept.Where == ""
+	if own := b.front.other; own != nil {
+		s.Board, s.Broke, s.Keypad = true, own.Why(), own.Keypad()
+		s.Plain, s.Button = !own.Board(), own.Button()
 	}
 	if b.bridge != nil {
 		for _, t := range b.bridge.Telephones() {
@@ -95,8 +97,9 @@ func (b *box) State(r *http.Request) gangway.State {
 	}
 	if !b.without.IsZero() {
 		s.Waited = int(time.Since(b.without).Seconds())
-		s.Moved = moored && b.kept.Home != "" && b.kept.Home != at.net.Addr().String()
-		s.Wake = time.Since(time.Unix(b.kept.Wake, 0)) < 7*24*time.Hour // after that they do without that phone
+		adapter := b.store != nil && !b.store.Empty() // nothing else has to be told where we are
+		s.Moved = adapter && moored && b.kept.Home != "" && b.kept.Home != at.net.Addr().String()
+		s.Wake = adapter && time.Since(time.Unix(b.kept.Wake, 0)) < 7*24*time.Hour // after that they do without that phone
 	}
 	for _, f := range b.found {
 		if !f.Ours || s.Waited > 0 {
@@ -206,13 +209,15 @@ func stateOf(t bridge.Telephone) string {
 // internet a box is well too, because that isn't ours to mend. Without a cable nobody can tell yet, so that counts only
 // after a while: the keeper would keep a new version that has shown nothing.
 func (b *box) Well() bool {
-	if _, _, err := b.owner(); err != nil {
+	_, home, err := b.owner()
+	if err != nil {
 		return false
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	_, moored := b.berth()
-	return (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !moored && time.Since(b.began) > noCable)
+	elsewhere := home && b.kept.Where == ""
+	return !elsewhere && (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !moored && time.Since(b.began) > noCable)
 }
 
 // noCable leaves the keeper enough of its ten minutes for three good ones.
@@ -381,6 +386,7 @@ func (b *box) Restore(ctx context.Context, password string, copied io.Reader) (e
 	if busy {
 		return gangway.Sorry("One moment, somebody is sending a copy already.")
 	}
+	b.log.Info("a copy of another box is on its way")
 	defer func() {
 		if err != nil { // or nothing else happens here any more
 			b.mu.Lock()

@@ -33,15 +33,10 @@ func newResample(by int) *resample {
 	return r
 }
 
-func toInt(v float64) int16 { return int16(math.Round(32767 * max(-1, min(1, v)))) }
-
-// up fills out, both channels.
-func (r *resample) up(x *[block]float64, out []int16) {
+// up fills out, which is by times as long as a block.
+func (r *resample) up(x *[block]float64, out []float64) {
 	if r.by == 1 {
-		for i, v := range x {
-			out[2*i] = toInt(v)
-			out[2*i+1] = out[2*i]
-		}
+		copy(out, x[:])
 		return
 	}
 	in := append([]float64(nil), r.past...)
@@ -54,25 +49,18 @@ func (r *resample) up(x *[block]float64, out []int16) {
 		for j := (r.by - (i+len(r.past)-len(r.taps)+1)%r.by) % r.by; j < len(r.taps); j += r.by { // the rest is zero
 			sum += in[i+j] * r.taps[j]
 		}
-		out[2*i] = toInt(sum)
-		out[2*i+1] = out[2*i]
+		out[i] = sum
 	}
 	copy(r.past, in[len(in)-len(r.past):])
 }
 
-// down takes both channels together.
-func (r *resample) down(in []int16, x *[block]float64) {
-	one := func(i int) float64 { return (float64(in[2*i]) + float64(in[2*i+1])) / 65536 }
+// down is the other way round.
+func (r *resample) down(in []float64, x *[block]float64) {
 	if r.by == 1 {
-		for i := range x {
-			x[i] = one(i)
-		}
+		copy(x[:], in)
 		return
 	}
-	all := append([]float64(nil), r.past...)
-	for i := range block * r.by {
-		all = append(all, one(i))
-	}
+	all := append(append([]float64(nil), r.past...), in...)
 	for i := range x {
 		sum := 0.
 		for j, t := range r.taps {

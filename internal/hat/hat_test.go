@@ -561,9 +561,9 @@ func TestLevel(t *testing.T) {
 }
 
 func TestResample(t *testing.T) {
-	for _, by := range []int{1, 2, 6} {
+	for _, by := range []int{1, 2, 3, 4, 6, 12} {
 		up, down := newResample(by), newResample(by)
-		buf := make([]int16, 2*block*by)
+		buf := make([]float64, block*by)
 		var in, out []float64
 		for i := range 40 {
 			var x, y [block]float64

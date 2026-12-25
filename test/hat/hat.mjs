@@ -1,5 +1,6 @@
 // A Raspberry Pi with a 2-Mics Pi HAT and a browser call each other. The Raspberry
 // Pi is an emulated computer with a pretend sound card and button, see README.md.
+// With KIND=phone it is any computer, with a sound card like that of a USB headset.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
@@ -53,7 +54,7 @@ test('it starts, and reads out its numbers after a press', async () => {
   dad = await setUp(v, 'Dad', 'Fox Hill', { reducedMotion: 'reduce', deviceScaleFactor: 1 });
   await addKid(dad, 'Juniper');
   pi = emulate(v.url.replace('localhost', '10.0.2.2').replace(/\/$/, ''));
-  await pi.says(/this board is a telephone now/, 60000);
+  await pi.says(/this (board|computer) is a telephone now/, 60000);
   await pi.push();
   const [, a, b] = await pi.says(/numbers="(\d+) (\d+)"/);
   await pi.loud(.01, 'the numbers');

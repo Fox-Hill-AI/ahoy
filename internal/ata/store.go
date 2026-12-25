@@ -160,7 +160,8 @@ func (s *Store) has(mac string) bool {
 	return slices.ContainsFunc(s.list, func(a *Adapter) bool { return a.MAC == mac })
 }
 
-func (s *Store) empty() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.list) == 0 }
+// Empty says whether there is no adapter at all.
+func (s *Store) Empty() bool { s.mu.Lock(); defer s.mu.Unlock(); return len(s.list) == 0 }
 
 func (s *Store) port(user string) *Port {
 	s.mu.Lock()

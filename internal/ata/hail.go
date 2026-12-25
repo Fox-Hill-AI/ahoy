@@ -215,7 +215,7 @@ func (b *Box) welcome(h *hails, mac string) bool {
 	if b.cfg.Welcome != nil {
 		return b.cfg.Welcome(mac)
 	}
-	if !b.cfg.Store.empty() {
+	if !b.cfg.Store.Empty() {
 		return false
 	}
 	if h.first != mac && time.Since(h.since) < 10*time.Minute { // the first may still be on its way to its settings

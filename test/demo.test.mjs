@@ -57,7 +57,7 @@ test('the try-out page: every step it suggests', async t => {
 
   // At night friends have to wait, unless Dad opens the phone.
   await page.getByLabel('Time of day').selectOption('Night');
-  await dad.getByText(/^Night until 7/).waitFor();
+  await dad.getByText(/^Night until \d/).waitFor(); // 7 or later, because a weekend starts later
   await juniper.locator('.dial').getByRole('button', { name: /^Theo/ }).click();
   await juniper.getByRole('button', { name: 'Ask to call Theo' }).click();
   await dad.getByRole('heading', { name: 'Juniper would like to call Theo now' }).waitFor();

@@ -117,11 +117,49 @@ test('the box’s own Wi-Fi', async () => {
   await shows({ ...own, tries: 3, tried: 'Hidden', why: 'other' }, 'Which Wi-Fi is yours?', /Try once more/);
 });
 
+test('a computer that is a phone with whatever sound it has', async () => {
+  const b = { board: true, plain: true }, hat = { ...phone('quiet'), name: 'hat' };
+  await shows({ ...b, broke: 'this computer has no sound card' }, 'The sound isn’t working yet', 'Plug in a headset or a speakerphone', /this computer has no sound card/);
+  await shows({ ...b, phones: [hat] }, 'Plug in a number pad', 'Looking for the keys');
+  await shows({ ...b, phones: [hat], keypad: true }, 'Try the keypad', /Press any number and listen/, 'I don’t hear anything');
+  assert.equal(await page.getByText('Hold the button').count(), 0);
+  await shows({ ...b, phones: [hat], button: true }, 'Try the button', /Press it once/);
+  await shows({ ...b, phones: [{ ...hat, state: 'ringing' }] }, 'Your box is ringing', /^Plug in a number pad, press any number, and listen/);
+  await shows({ ...b, phones: [{ ...hat, state: 'used' }], keypad: true }, 'It works!', /^The box answered/);
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', 'This box: no keys');
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }], keypad: true }, 'All is well', /Every number answers, and Backspace hangs up/);
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }], keypad: true, button: true }, 'All is well', /Backspace or the button hangs up/);
+  await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Plug in a number pad and press any number');
+});
+
+test('a server with a family and an address of its own', async () => {
+  await shows({ elsewhere: true, home: true }, 'This computer has another Ahoy', /enable --now ahoy$/, /turn on ahoy-phone next to it/);
+  assert.equal(await page.getByRole('button').count(), 0); // nothing here can change what the server has
+});
+
+// The page gives somebody two minutes to plug the phone in, before it says what may be wrong.
+const later = () => page.evaluate(() => { const real = Date.now.bind(Date); Date.now = () => real() + 121e3; });
+
+test('a computer that only connects phones', async () => {
+  await shows({}, 'Your Ahoy is running', 'Next: an address');
+  await shows({ waited: 200, adapters: ['0A:0B:0C'] }, 'Your Ahoy is running'); // it may belong to somebody else's phone
+  await page.getByRole('button', { name: 'Next: an address' }).click();
+  await shows({}, 'Give it an address', /you need no box of your own/);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await shows({ where: 'here', step: 'ready', name, link }, 'Ready for its captain', 'Set up their phone');
+  await shows({ ...mine, phones: [] }, 'All is well', 'Reachable from everywhere');
+  assert.equal(await page.getByText('No home phone').count(), 0);
+});
+
 test('the phone', async () => {
+  await shows({}, 'Your Ahoy is running');
+  await page.getByRole('button', { name: /home phone on an adapter/ }).click();
   await shows({}, 'Plug the phone in', 'Looking for your phone');
+  await shows({ waited: 5000 }, 'Plug the phone in'); // the computer has been on for a while, and the adapter hasn't
+  await later();
   await shows({ cable: 'adapter' }, 'Plug the phone in', 'The adapter into the Raspberry Pi');
   await shows({ waited: 200, cable: 'adapter' }, 'No phone yet', /the other in the Raspberry Pi/);
-  await shows({ waited: 200 }, 'No phone yet', /in your router/);
+  await shows({ waited: 200 }, 'No phone yet', /in your router/, /small socket marked Phone/);
   await page.getByRole('button', { name: 'Look again' }).click();
   await shows({ waited: 200, adapters: ['0A:0B:0C'] }, 'We found the adapter', '0A:0B:0C');
   await page.getByLabel('Password on the label').fill('Secret 1');
@@ -173,8 +211,8 @@ test('a box that is set up', async () => {
   assert.equal(posts.at(-1)[0], '/renew');
   await shows({ ...mine, step: 'sign-in', url: 'https://login.tailscale.com/a/2' }, 'Something needs a look', 'Needs you to sign in');
   await shows(mine, 'All is well');
-  await page.getByRole('button', { name: 'Add a phone' }).click();
-  await shows({ ...mine, phones: [phone('quiet', true), { ...phone('quiet'), name: '1A:1B:1C' }] }, 'Another phone', 'Home phone: new');
+  await page.getByRole('button', { name: 'Add a home phone' }).click();
+  await shows({ ...mine, phones: [phone('quiet', true), { ...phone('quiet'), name: '1A:1B:1C' }] }, 'Another home phone', 'Home phone: new');
   await page.getByRole('button', { name: 'Done' }).click();
   await shows(mine, 'All is well');
   await page.getByRole('button', { name: 'I’ve lost all my phones' }).click();
@@ -206,11 +244,13 @@ test('a copy from the old box', async () => {
   await page.getByText('That isn’t the password').waitFor();
   answer = { json: { say: '' } };
   await use.click();
-  await shows({}, 'Plug the phone in'); // until the box is back with the family
+  await shows({}, 'Your Ahoy is running'); // until the box is back with the family
   assert.match(said.at(-1), /name="password"\s+nine purple boats[^]*name="copy"[^]*locked/);
   await page.getByRole('button', { name: 'I have a copy from my old box' }).click();
   await page.getByRole('button', { name: 'Back' }).click();
-  await shows({}, 'Plug the phone in');
+  await shows({}, 'Your Ahoy is running');
+  await page.getByRole('button', { name: /home phone on an adapter/ }).click();
+  await later();
   // Somebody who went ahead with the adapter or the address still finds the way back to the copy.
   const w = { where: 'here' };
   for (const [state, title] of [[{ waited: 200, adapters: ['0A:0B:0C'] }, 'We found the adapter'], [{ waited: 200 }, 'No phone yet'], [{ ...w, step: 'starting' }, 'One moment'], [{ ...w, step: 'sign-in', url: 'https://login.tailscale.com/a/1' }, 'Sign in at Tailscale'], [{ ...w, step: 'ready', name, link }, 'Ready for its captain']]) {

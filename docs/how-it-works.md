@@ -87,7 +87,11 @@ one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook an
 dials like any other phone. A speaker and microphones in the open need what a handset doesn't: `internal/hat` takes the
 speaker's sound out of what the microphones hear, so nobody hears their own echo. The microphones are on only while it rings,
 while somebody has pressed the button or a key to call or to listen, and for a check of the sound, which somebody starts by
-holding the button while calls don't work yet. When nobody answers, such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
+holding the button while calls don't work yet, or with `ahoy sound --try`. When nobody answers, such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
+
+Any other Linux computer can do the same with `--phone`, see [the guide](any-computer.md). It uses the sound card it finds. That one
+has to do 48,000 numbers a second, as nearly all of them can, or another multiple of 8,000. Ahoy turns them into the 8,000 of a
+telephone. A sound card that can both play and listen comes first, and one with a USB plug before one that is built in.
 
 ## The parts
 
@@ -104,6 +108,6 @@ holding the button while calls don't work yet. When nobody answers, such a telep
 | `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
 | `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
 | `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
-| `internal/hat`, `deploy/hat` | the Raspberry Pi with a sound board on top |
+| `internal/hat`, `deploy/hat` | a computer that is a phone itself: the Raspberry Pi with a sound board on top, or any other with a headset |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

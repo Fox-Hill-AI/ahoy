@@ -20,6 +20,8 @@ done
 # A running program can't be written over, but it can be replaced.
 install -D -m 755 "$here/ahoy" /opt/ahoy/ahoy.new
 mv /opt/ahoy/ahoy.new /opt/ahoy/ahoy
+ln -sf /opt/ahoy/ahoy /usr/local/bin/ahoy # so that a person can type "ahoy sound"
+mkdir -p /etc/ahoy
 install -m 644 "$here/LICENSE" "$here/THIRD_PARTY.md" /opt/ahoy/
 put 644 ahoy.sysusers /usr/lib/sysusers.d/ahoy.conf
 put 644 ahoy-box.service /etc/systemd/system/ahoy-box.service
