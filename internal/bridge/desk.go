@@ -81,6 +81,7 @@ type desk struct {
 	talked bool      // the call was live
 	broke  bool      // the sound is lost; a new path may come
 	leg    *media.Leg
+	lost   lost // the server may still hold a call for this telephone
 	flow   flow
 	over   []byte // mixed over the far voice
 
@@ -116,6 +117,9 @@ type ringing struct {
 	call string
 	peer protocol.Peer
 }
+
+// lost is a call that was not connected yet when the server went away.
+type lost struct{ ref, call string }
 
 // step is one piece of sound, and what to do when it has been heard.
 type step struct {
@@ -458,7 +462,7 @@ func (d *desk) drop() {
 		d.leg.Close()
 		d.leg = nil
 	}
-	d.call, d.ref, d.talked, d.broke, d.over = "", "", false, false, nil
+	d.call, d.ref, d.talked, d.broke, d.over, d.lost = "", "", false, false, nil, lost{}
 	d.flow = flow{}
 }
 
@@ -556,7 +560,7 @@ func (d *desk) dial() {
 	d.digits, d.dialed, d.joined = "", time.Now(), time.Time{}
 	d.quiet()
 	d.ref = strconv.FormatUint(rand.Uint64(), 36)
-	d.phase, d.call = trying, ""
+	d.phase, d.call, d.lost = trying, "", lost{}
 	to, first := &protocol.Target{Digits: digits}, []step(nil)
 	if digits == "0" {
 		to, first = &protocol.Target{Help: true}, []step{{sound: words("help")}}
@@ -621,8 +625,10 @@ func (d *desk) hear(ctx context.Context, x any) {
 				d.line.StopRing()
 			}
 			if d.phase == trying || (d.phase == joining && !d.talked) {
+				was := lost{d.ref, d.call}
 				d.drop()
 				d.again(step{sound: words("no-server")})
+				d.lost = was
 			} else if d.broke {
 				d.later(joinTries)
 			}
@@ -698,6 +704,18 @@ func (d *desk) gone(ctx context.Context) {
 	}
 }
 
+// found takes a call back that was lost with the server, if somebody still waits for it here and has dialed nothing else.
+func (d *desk) found(m protocol.Down) bool {
+	if d.phase != ready && d.phase != resting || d.digits != "" || (m.Ref == "" || m.Ref != d.lost.ref) && (m.Call == "" || m.Call != d.lost.call) {
+		return false
+	}
+	d.log.Info("the call is back")
+	d.quiet()
+	d.phase, d.ref, d.call, d.lost = trying, d.lost.ref, m.Call, lost{}
+	d.say(nil)
+	return true
+}
+
 func (d *desk) server(m protocol.Down) {
 	switch m.Type {
 	case protocol.PhoneIs:
@@ -712,13 +730,14 @@ func (d *desk) server(m protocol.Down) {
 			d.ringAhoy(supper, bellFor)
 		}
 	case protocol.Calling:
-		switch {
-		case m.Ref != "" && (m.Ref != d.ref || d.phase != trying):
+		if !d.found(m) && (m.Ref != "" && (m.Ref != d.ref || d.phase != trying) || m.Ref == "" && m.Call != d.call) {
 			d.send(protocol.Up{Type: protocol.HangUp, Call: m.Call}) // the handset is down again already
-		case m.Ref != "":
-			d.call = m.Call
-		case m.Call == d.call && m.State == "ringing" && d.phase == trying:
+			break
+		}
+		d.call = m.Call
+		if m.State == "ringing" && d.phase == trying {
 			d.loop = ringback
+			d.sound()
 		}
 	case protocol.Refused:
 		if m.Ref == d.ref && d.phase == trying {
@@ -910,7 +929,8 @@ func (d *desk) why(m protocol.Down) []byte {
 /* ---------- talking ---------- */
 
 func (d *desk) join(m protocol.Down) {
-	if m.Call != d.call || d.call == "" {
+	if (m.Call != d.call || d.call == "") && !d.found(m) {
+		d.send(protocol.Up{Type: protocol.HangUp, Call: m.Call}) // it was over here already, while the server was away
 		return
 	}
 	if d.leg != nil {
