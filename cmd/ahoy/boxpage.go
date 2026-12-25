@@ -86,7 +86,7 @@ func (b *box) State(r *http.Request) gangway.State {
 		s.Name = b.kept.Name
 	}
 	if b.front.other != nil {
-		s.Board, s.Broke = true, b.front.other.Why()
+		s.Board, s.Broke, s.Keypad = true, b.front.other.Why(), b.front.other.Keypad()
 	}
 	if b.bridge != nil {
 		for _, t := range b.bridge.Telephones() {

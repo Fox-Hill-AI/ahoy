@@ -143,16 +143,16 @@ function phone() {
 // board is for a box with microphones, a speaker and a button on top, which needs no old phone.
 function board() {
   const is = x => here().some(p => p.state === x);
-  const alone = h('details.why', h('summary', icon('question'), 'Try the sound without a call'), h('p', 'Hold the button until all three lights turn pink. Speak after the beep, for as long as they stay pink. When one white light is left, you hear yourself.'));
+  const alone = h('details.why', h('summary', icon('question'), 'Try the sound without a call'), h('p', 'Hold the button on the board until all three lights turn pink. Speak after the beep, for as long as they stay pink. When one white light is left, you hear yourself.'));
   if (s.broke) {
     return ['broke' + s.broke, () => page(1, 'The sound isn’t working yet', h('p.sub', 'The box can’t find or use the sound board on top of it.'),
       h('ol.todo', h('li', h('span', h('b', 'Unplug the box'), 'Never move the board while it has power.')), h('li', h('span', h('b', 'Press the board all the way down'), 'It has to sit on all 40 pins, and lie over the box, not beside it.')), h('li', h('span', h('b', 'Plug it in again'), 'This page goes on by itself.'))),
       h('p.fine', 'What the box says: ' + s.broke), skip(), copy())];
   }
-  if (is('up') || is('used')) return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'You pressed the button, and the box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
-  if (is('ringing')) return ['ringing', () => page(1, 'Your box is ringing', bell('on'), h('p.sub', 'Press its button once and listen. It has something to say.'), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'))];
+  if (is('up') || is('used')) return ['worked' + !!s.keypad, () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', s.keypad ? 'The box answered.' : 'You pressed the button, and the box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
+  if (is('ringing')) return ['ringing' + !!s.keypad, () => page(1, 'Your box is ringing', bell('on'), h('p.sub', `Press ${s.keypad ? 'any number' : 'its button once'} and listen. It has something to say.`), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'))];
   if (is('quiet')) {
-    return ['found', () => page(1, 'Try the button', bell(''), h('p.sub', 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
+    return ['found' + !!s.keypad, () => page(1, s.keypad ? 'Try the keypad' : 'Try the button', bell(''), h('p.sub', s.keypad ? 'Press any number and listen. The box talks to you.' : 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
       h('details.why', h('summary', icon('question'), 'I don’t hear anything'), h('p', 'The board has no speaker of its own. Headphones or a speaker go into its round socket.')),
       h('button.link', { onclick: () => go('address') }, 'Go on'))];
   }
@@ -244,7 +244,7 @@ const phones = () => [s.board && onTop(), ...s.phones.filter(p => p.name !== 'ha
 const onTop = () => {
   const p = s.phones.find(p => p.name === 'hat');
   if (s.broke || !p) return row('off', 'This box: no sound', s.broke || 'It is getting ready.');
-  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown('Press its button.'));
+  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), s.keypad ? 'Dial on its keypad. Every number answers, and Backspace or the button hangs up.' : 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown(s.keypad ? 'Press any number.' : 'Press its button.'));
 };
 const asleep = () => s.wake || s.moved && s.waited > 180;
 const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'The white adapter is still looking for this box in the old place. Unplug it for ten seconds, then plug it back in.'));
@@ -270,7 +270,7 @@ const more = () => page(0, 'Another phone', h('p.sub', 'Plug the new adapter int
 
 const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box connects your home phone to the Ahoy at ' + s.server.replace('https://', '') + '.'),
   h('section.card', phones(), !s.board && !s.phones.length && row('new', 'No home phone yet', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug the adapter into your router and the wall.')), moved(),
-  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.board ? 'Press the button on the box' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
+  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.keypad ? 'Press any number on its keypad' : s.board ? 'Press the button on the box' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
   h('a.btn.wide', { href: s.server }, 'Open Ahoy'),
   !s.phones.some(p => p.ours) && press('wide.q', 'Use another Ahoy', () => post('there', { server: '' }), () => go('address')));
 
@@ -290,7 +290,7 @@ function view() {
     return ashore();
   }
   if (s.wrecked) return ['wrecked', wrecked];
-  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi]);
+  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi, s.keypad]);
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];
   if (went === 'copy') return ['copy', restore];

@@ -14,6 +14,10 @@ func openCard(string, settings, *slog.Logger) (card, error) { return nil, errEls
 
 func watchButton(context.Context, func(bool)) error { return errElsewhere }
 
+func watchKeypads(*slog.Logger) func(context.Context, func(int), func(byte)) error {
+	return func(ctx context.Context, _ func(int), _ func(byte)) error { return errElsewhere }
+}
+
 func openLights(*slog.Logger) func([3]color) error {
 	return func([3]color) error { return errElsewhere }
 }

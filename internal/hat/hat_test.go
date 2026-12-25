@@ -374,6 +374,7 @@ func TestAlone(t *testing.T) {
 	d := &desktop{}
 	h := &Hat{cfg: Config{Log: slog.New(slog.DiscardHandler)}, open: d.Open, lookIn: time.Second,
 		button: func(ctx context.Context, _ func(bool)) error { <-ctx.Done(); return ctx.Err() },
+		keypad: func(ctx context.Context, _ func(int), _ func(byte)) error { <-ctx.Done(); return ctx.Err() },
 		lights: func(is [3]color) error {
 			mu.Lock()
 			defer mu.Unlock()
@@ -440,6 +441,7 @@ func TestBrokenSound(t *testing.T) {
 	d := &desktop{fail: errors.New("no board")}
 	h := &Hat{cfg: Config{Log: slog.New(slog.DiscardHandler)}, open: d.Open,
 		button: func(ctx context.Context, _ func(bool)) error { <-ctx.Done(); return ctx.Err() },
+		keypad: func(ctx context.Context, _ func(int), _ func(byte)) error { <-ctx.Done(); return ctx.Err() },
 		lights: func([3]color) error { return errors.New("no lights") }, lookIn: 300 * time.Millisecond}
 	ctx, stop := context.WithCancel(t.Context())
 	found := make(chan *phone, 1)

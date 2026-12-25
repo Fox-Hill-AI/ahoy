@@ -139,7 +139,7 @@ type front struct {
 }
 
 func (f flags) hat() (on *bool, sound *string) {
-	return f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, so it needs no old telephone"),
+	return f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, and so does a USB number pad, so it needs no old telephone"),
 		f.String("sound", "", "with --hat: the `name` of another sound card to use, from /proc/asound/cards")
 }
 
