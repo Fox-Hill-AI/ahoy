@@ -1,5 +1,7 @@
 # Ahoy Bridge: an ordinary home phone on Ahoy
 
+> Set aside since December 24, 2026, for a later version. The phone to build is in the [build guide](../../docs/build.md).
+
 An Ahoy Bridge is a Raspberry Pi and a ready-made phone adapter, the Grandstream HT801 V2. An ordinary home phone plugs into
 the adapter, the adapter into the Raspberry Pi, and the Pi is on the home Wi-Fi. **Nobody has built one yet.** Everything here
 was tried with a pretend adapter on a PC and in an emulator, never with a real adapter or on a real Raspberry Pi.

@@ -1,5 +1,8 @@
 # The ready memory card
 
+> For a home phone on an adapter, which is set aside since December 24, 2026. The card for the phone to build is in
+> [deploy/hat](../hat/README.md).
+
 One image for every family and for the Raspberry Pi 3B, 3B+, 4 and 5. Whoever writes it types nothing: no Wi-Fi, no user, no
 password.
 

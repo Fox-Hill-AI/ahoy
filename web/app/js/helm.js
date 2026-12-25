@@ -54,7 +54,7 @@ export function locked() {
   setTimeout(() => code.focus());
   return h('main.scr.helm', h('header.top', mark(), h('button.pill', { onclick: () => go('') }, icon('phone'), 'My phone')), h('h1', 'Four digits'), h('p.sub', 'The Helm is locked on this phone.'),
     h('form.sheetless', { onsubmit: open }, code, h('button.btn.wide', { type: 'submit' }, 'Open the Helm')),
-    h('p.fine', 'Forgot them? Another grown-up can set new ones in Settings. If you’re the only one, the page of your Ahoy box or server lets you in.'));
+    h('p.fine', 'Forgot them? Another grown-up can set new ones in Settings. If you’re the only one, the page at ahoy.local lets you in, or the server itself.'));
 }
 
 setInterval(() => { for (const t of document.querySelectorAll('[data-since]')) t.textContent = count((Date.now() - t.dataset.since) / 1000); }, 1000);
