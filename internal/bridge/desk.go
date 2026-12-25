@@ -457,9 +457,9 @@ func (d *desk) digit(c byte) {
 	}
 	if d.digits == "" {
 		d.say(nil)
-		if c == '*' {
-			d.again()
-			d.messages(true)
+		if c == '*' && d.phone != nil && d.link != nil {
+			d.later(restAfter)
+			d.messages(true) // with a dial tone only after them, or one that hangs up by itself is gone before
 			return
 		}
 	}

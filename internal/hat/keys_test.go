@@ -74,7 +74,9 @@ func TestKeysWhileRinging(t *testing.T) {
 		{"5", 0, []string{"lift"}}, // it doesn't add up
 		{"911", 400 * time.Millisecond, []string{"lift", "9", "1", "1"}},
 		{"911", 4 * time.Second, []string{"lift", "9", "1", "1"}},
+		{"999", 2 * time.Second, []string{"lift", "9", "9", "9"}},
 		{"55", 2 * time.Second, []string{"lift", "5"}},
+		{"11", 4 * time.Second, []string{"lift", "1"}},
 		{"5512", 200 * time.Millisecond, []string{"lift", "5", "5", "1", "2"}},
 		{"0", 0, []string{"lift", "0"}},
 		{"*", 0, []string{"lift", "*"}},

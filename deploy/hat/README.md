@@ -63,8 +63,8 @@ Take a pad with a cable. A wireless one seems to be there as long as its receive
 | Backspace, `-`, Esc or Delete | hangs up |
 | `/` or `.` | the `#` key, which number pads don't have |
 
-During a call the other side hears the tones of the keys. Many voice menus understand them, but not all. The button does
-what it always did.
+During a call the other side hears the tones of the keys. Many voice menus understand them, but not all: an
+Asterisk that is set up as in our guide doesn't. The button does what it always did.
 
 A number that you press just after it stopped ringing calls nobody, because it was probably meant to answer. You hear a
 dial tone instead. Dial again, or go on with the rest of a number.

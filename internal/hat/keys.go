@@ -17,11 +17,10 @@ const (
 var errKeyboard = errors.New("somebody typed a letter, so this is the keyboard of the computer")
 
 const (
-	keyFor   = 120                    // milliseconds of its two notes. Telephone menus want at least 40
-	keyApart = 60                     // before those of the next key
-	keysMost = 20                     // that wait to be heard
-	dialFor  = 20 * time.Second       // of dial tone without a number. Nobody puts a handset down here
-	twiceFor = 700 * time.Millisecond // the same key sooner is a second digit, later it is another try
+	keyFor   = 120              // milliseconds of its two notes. Telephone menus want at least 40
+	keyApart = 60               // before those of the next key
+	keysMost = 20               // that wait to be heard
+	dialFor  = 20 * time.Second // of dial tone without a number. Nobody puts a handset down here
 )
 
 // The two notes of every key. The other side of a call hears them too, because that is how one gets through a menu.
@@ -49,7 +48,7 @@ func (p *phone) key(k byte, now time.Time) {
 	case p.up && k == pickUp:
 		p.tell(line.Event{Kind: line.Digit, Digit: '#'}) // without its notes: it is not for the other side
 	case p.up:
-		if l := p.late; l != 0 && (k != l || now.Sub(p.lateAt) < twiceFor) { // but not when somebody tries the same key again
+		if l := p.late; l != 0 && !(k == l && again(k, now.Sub(p.lateAt))) {
 			p.dial(l)
 		}
 		p.dial(k)
@@ -69,6 +68,14 @@ func (p *phone) key(k byte, now time.Time) {
 		p.lift(line.Lift, "", now)
 		p.dial(k)
 	}
+}
+
+// again is whether somebody tries the same key once more, and doesn't dial a number that begins with it twice.
+func again(k byte, after time.Duration) bool {
+	if k == '1' || k == '9' {
+		return after > 3*time.Second // never lose a digit of 112 or 999
+	}
+	return after > 700*time.Millisecond
 }
 
 // dial passes one key on, and lets it be heard.
