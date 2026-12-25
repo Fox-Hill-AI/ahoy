@@ -84,13 +84,14 @@ type desk struct {
 	owed   bool      // there was news, and nobody could hear it
 	tries  int       // how often it was tried again since then
 
-	play   []step // sentences to come, in order
-	loop   []byte // plays when there is nothing else
-	timer  *time.Timer
-	rec    []byte
-	pair   context.CancelFunc
-	code   string
-	played map[string]bool // messages that were played since the handset came up
+	play     []step // sentences to come, in order
+	loop     []byte // plays when there is nothing else
+	timer    *time.Timer
+	rec      []byte
+	pair     context.CancelFunc
+	code     string
+	played   map[string]bool // messages that were played since the handset came up
+	fetching string          // the message that is on its way
 }
 
 // What the bell can ring for besides a call.
@@ -414,7 +415,7 @@ func (d *desk) hang() {
 	}
 	d.finishMessage()
 	d.hangUp()
-	d.phase, d.play, d.loop, d.digits = down, nil, nil, ""
+	d.phase, d.play, d.loop, d.digits, d.fetching = down, nil, nil, "", ""
 	d.quiet()
 	d.line.Flush()
 	d.ringNext()
@@ -452,11 +453,14 @@ func (d *desk) digit(c byte) {
 	if d.phase == resting {
 		d.phase = ready
 	}
+	if c == '*' && d.fetching != "" {
+		return // a message is on its way already
+	}
 	if d.digits == "" {
 		d.say(nil)
-		if c == '*' {
-			d.again()
-			d.messages(true)
+		if c == '*' && d.phone != nil && d.link != nil {
+			d.later(restAfter)
+			d.messages(true) // with a dial tone only after them, or one that hangs up by itself is gone before
 			return
 		}
 	}
@@ -982,6 +986,7 @@ func (d *desk) messages(all bool) {
 		again := len(d.played) > 0
 		d.played[m.ID] = true
 		id, key := m.ID, d.link.key
+		d.fetching = id
 		word := "message"
 		if again {
 			word = "next"
@@ -1007,6 +1012,10 @@ func (d *desk) messages(all bool) {
 }
 
 func (d *desk) playMessage(x fetched) {
+	if x.id != d.fetching {
+		return // somebody has hung up since
+	}
+	d.fetching = ""
 	if d.phase != ready || d.digits != "" || d.link == nil {
 		return
 	}

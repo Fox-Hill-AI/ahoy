@@ -91,7 +91,7 @@ export function steps(p) {
   const list = [
     ['Together', 'Go through the hours', 'When may friends call? Talk it over, then set it.', !!store.get(hoursSeen(p.id)), () => go(`helm/p/${p.id}/hours`), 'clock'],
     ['Parent', 'Add the first friend or grandparent', 'You send a link. They say yes.', others || state.helm.invites.some(i => i.for === p.id && i.kind !== 'device'), () => addToCrew(p), 'user-plus'],
-    ['Together', 'Set up a phone', 'An old phone, a tablet, or a home phone on the Ahoy box.', p.devices.length > 0, () => addPhone(p), 'phone'],
+    ['Together', 'Set up a phone', 'A phone you built, a tablet, or an old cell phone.', p.devices.length > 0, () => addPhone(p), 'phone'],
     ['Kid', 'Pick a flag', noScreen ? 'A home phone has no screen, so pick it here.' : `The first thing on ${p.name}’s phone. It fills a friend’s screen.`, !!p.chose, () => editPerson(p), 'flag'],
     ['Together', 'Make the first call', `${p.name} calls you from the next room. Pick up on “My phone”.`, state.helm.log.some(e => e.person === p.id && e.seconds > 0), () => toast(`Take ${p.name}’s phone, pick your flag and press Call`), 'phone-call'],
   ].map(([who, title, sub, done, on, i]) => ({ who, title, sub, done, on, icon: i }));
@@ -122,7 +122,7 @@ export function person(id) {
     crewCard(p),
     mine && hoursCard(p),
     mine && friendTime(p),
-    card('Phones', h('p', p.devices.length ? '' : 'An old phone, a tablet, a laptop, or the box that a home phone plugs into.'),
+    card('Phones', h('p', p.devices.length ? '' : 'A phone you built, a tablet, a laptop, or an old cell phone.'),
       h('div.items', p.devices.map(device)),
       !p.above && h('button.btn.wide', { class: p.devices.length ? 'q' : '', onclick: () => addPhone(p) }, icon('plus'), p.devices.length ? 'Add another phone' : 'Set up a phone')),
     card('How it works',

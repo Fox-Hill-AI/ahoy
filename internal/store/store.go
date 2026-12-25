@@ -363,7 +363,7 @@ func scanHome(h *Home, scan func(...any) error) error {
 
 // Homes lists every home on the server.
 func (t *Tx) Homes() ([]Home, error) {
-	return all(t, scanHome, "SELECT "+homeCols+" FROM homes ORDER BY created")
+	return all(t, scanHome, "SELECT "+homeCols+" FROM homes ORDER BY created, rowid")
 }
 
 // Home finds one home.
@@ -416,7 +416,7 @@ func (t *Tx) Person(id string) (Person, error) {
 
 // People lists a home, children first.
 func (t *Tx) People(home string) ([]Person, error) {
-	return all(t, scanPerson, "SELECT "+personCols+" FROM people WHERE home_id = ? ORDER BY grown, created, id", home)
+	return all(t, scanPerson, "SELECT "+personCols+" FROM people WHERE home_id = ? ORDER BY grown, created, rowid", home)
 }
 
 // AddPerson stores a new person.
@@ -463,7 +463,7 @@ func (t *Tx) Device(id string) (Device, error) {
 
 // Devices lists a person's devices.
 func (t *Tx) Devices(person string) ([]Device, error) {
-	return all(t, scanDevice, "SELECT "+deviceCols+" FROM devices WHERE person_id = ? ORDER BY created, id", person)
+	return all(t, scanDevice, "SELECT "+deviceCols+" FROM devices WHERE person_id = ? ORDER BY created, rowid", person)
 }
 
 // AddDevice pairs a device with the key it will sign in with.
@@ -507,7 +507,7 @@ func (t *Tx) Contact(id string) (Contact, error) {
 
 // Contacts lists a person's crew in order.
 func (t *Tx) Contacts(owner string) ([]Contact, error) {
-	return all(t, scanContact, "SELECT "+contactCols+" FROM contacts WHERE owner_id = ? ORDER BY pos, created, id", owner)
+	return all(t, scanContact, "SELECT "+contactCols+" FROM contacts WHERE owner_id = ? ORDER BY pos, created, rowid", owner)
 }
 
 // ContactOf finds how owner knows another person on this server.
@@ -565,7 +565,7 @@ func (t *Tx) InviteByToken(token string) (Invite, error) {
 
 // Invites lists a home's open invites.
 func (t *Tx) Invites(home string) ([]Invite, error) {
-	return all(t, scanInvite, "SELECT "+inviteCols+" FROM invites WHERE home_id = ? AND expires > ? ORDER BY created", home, now())
+	return all(t, scanInvite, "SELECT "+inviteCols+" FROM invites WHERE home_id = ? AND expires > ? ORDER BY created, rowid", home, now())
 }
 
 // AddInvite stores an invite and the token its link carries.
@@ -604,7 +604,7 @@ func (t *Tx) Line(id string) (Line, error) {
 
 // Lines lists a home's lines, or every line when home is empty.
 func (t *Tx) Lines(home string) ([]Line, error) {
-	return all(t, scanLine, "SELECT "+lineCols+" FROM lines WHERE home_id = ? OR ? = '' ORDER BY created, id", home, home)
+	return all(t, scanLine, "SELECT "+lineCols+" FROM lines WHERE home_id = ? OR ? = '' ORDER BY created, rowid", home, home)
 }
 
 // AddLine stores a new line.
@@ -737,7 +737,7 @@ func (t *Tx) MessageSound(id string) (b []byte, err error) {
 
 // Messages lists a person's messages, newest first.
 func (t *Tx) Messages(person string) ([]Message, error) {
-	return all(t, scanMessage, "SELECT "+messageCols+" FROM messages WHERE person_id = ? ORDER BY created DESC, id", person)
+	return all(t, scanMessage, "SELECT "+messageCols+" FROM messages WHERE person_id = ? ORDER BY created DESC, rowid DESC", person)
 }
 
 // AddMessage stores a recording.
@@ -779,12 +779,12 @@ func scanAsk(a *Ask, scan func(...any) error) error {
 
 // Asks lists what a person has asked for, oldest first.
 func (t *Tx) Asks(person string) ([]Ask, error) {
-	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE person_id = ? ORDER BY created, id", person)
+	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE person_id = ? ORDER BY created, rowid", person)
 }
 
 // Wishes lists the open questions of one kind, from every home.
 func (t *Tx) Wishes(kind string) ([]Ask, error) {
-	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE kind = ? ORDER BY created, id", kind)
+	return all(t, scanAsk, "SELECT "+askCols+" FROM asks WHERE kind = ? ORDER BY created, rowid", kind)
 }
 
 // Ask finds one question.

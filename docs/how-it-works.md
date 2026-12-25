@@ -5,9 +5,8 @@ flowchart LR
   A["A kid's phone<br>(browser)"] <-- "sound, encrypted all the way" --> B["A friend's phone<br>(browser)"]
   A -- "who, when, ringing" --> S["Ahoy server"]
   B -- "who, when, ringing" --> S
-  O["Home phone"] --- G["Phone adapter<br>and the box"]
-  G -- "who, when, ringing" --> S
-  G <-- "sound" --> A
+  G["The phone you build<br>(keypad, no screen)"] -- "who, when, ringing" --> S
+  G <-- "sound, encrypted all the way" --> A
   S <-- "SIP" --> P["Another phone system"]
 ```
 
@@ -16,7 +15,7 @@ that find no direct way. It keeps everything in one SQLite file.
 
 ## A call
 
-1. A phone asks the server to ring somebody. It only names somebody in its crew. An old phone sends the digits that were dialed.
+1. A phone asks the server to ring somebody. It only names somebody in its crew. A phone with a keypad sends the digits that were dialed.
 2. The server checks the rules of both homes: is each in the other's crew, is it a good hour, are there minutes left?
 3. It rings every phone of that person. The first to answer gets the call.
 4. The two phones find a way to each other (WebRTC). They try the home network, then the internet, then the server's relay.
@@ -59,8 +58,8 @@ numbers that a captain types, or with a link that works once. A captain can remo
 
 ## Home phones
 
-A home phone plugs into an adapter that you can buy, and the adapter plugs into the box. It can also plug into the router.
-The program tells the adapter what to do, and to the server the telephone is a phone like any other. It speaks where an app
+[A home phone on an adapter](home-phone.md) is set aside for now, but its code is here and works in our tests. The phone plugs
+into an adapter that you can buy, and the adapter plugs into the box. It can also plug into the router. The program tells the adapter what to do, and to the server the telephone is a phone like any other. It speaks where an app
 would show words, and plays the tones a home phone expects. The telephone itself can't encrypt anything, so its calls are
 unlocked in the box and travel from there to the adapter as they are, on your home network or on the cable.
 
@@ -68,9 +67,10 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
 
 ## The box
 
-`ahoy box` is the server, the home phone and a setup page in one, for a family that wants its own.
+`ahoy box` is the server, a phone and a setup page in one, for a family that wants its own. The phone you build runs it.
 
-- **The Wi-Fi.** A Raspberry Pi with our memory card has no screen, so somebody has to tell it the password of the home Wi-Fi. It opens a
+- **The Wi-Fi.** For now this belongs to the memory card for a home phone. The phone you build gets its Wi-Fi while you write its card.
+  A Raspberry Pi has no screen, so somebody has to tell it the password of the home Wi-Fi. It opens a
   small Wi-Fi of its own called Ahoy, with one page on it, and a grown-up types the password there on a cell phone. The page locks the
   password before it sends it. Once a family lives in the box, only somebody at the home phone can open that Wi-Fi again, with the # key,
   and only while calls don't get out. A program of its own does this, `deploy/card/mooring`, because Ahoy itself has no right to change networks.
@@ -83,11 +83,11 @@ unlocked in the box and travel from there to the adapter as they are, on your ho
   Then it is as it was on that day, with phones and people that have been removed since. So the Helm asks a captain to look them over.
 
 A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
-one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. A speaker and microphones in
-the open need what a handset doesn't: `internal/hat` takes the speaker's sound out of what the microphones hear, so nobody
-hears their own echo. The microphones are on only while it rings, while somebody has pressed the button to call or to listen,
-and for a check of the sound, which somebody starts by holding the button while calls don't work yet. When nobody answers,
-such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
+one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. With a USB number pad it
+dials like any other phone. A speaker and microphones in the open need what a handset doesn't: `internal/hat` takes the
+speaker's sound out of what the microphones hear, so nobody hears their own echo. The microphones are on only while it rings,
+while somebody has pressed the button or a key to call or to listen, and for a check of the sound, which somebody starts by
+holding the button while calls don't work yet. When nobody answers, such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
 
 ## The parts
 

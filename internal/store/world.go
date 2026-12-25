@@ -49,7 +49,7 @@ func (t *Tx) World() (*World, error) {
 	for _, p := range people {
 		w.People[p.ID] = p
 	}
-	contacts, err := all(t, scanContact, "SELECT "+contactCols+" FROM contacts ORDER BY pos, created, id")
+	contacts, err := all(t, scanContact, "SELECT "+contactCols+" FROM contacts ORDER BY pos, created, rowid")
 	if err != nil {
 		return nil, err
 	}

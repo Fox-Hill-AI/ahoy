@@ -13,7 +13,7 @@ put() { install -D -m "$1" "$here/files/$2" "$3"; }
 [ "$(uname -m)" = aarch64 ] || stop "this needs the 64-bit system"
 [ -f $boot/config.txt ] || stop "this is not Raspberry Pi OS: there is no $boot/config.txt"
 [ -f "$here/ahoy" ] || stop "the program 'ahoy' is not next to this file"
-for g in audio gpio spi; do
+for g in audio gpio spi input; do
 	getent group $g > /dev/null || stop "this system has no group $g, is it Raspberry Pi OS?"
 done
 

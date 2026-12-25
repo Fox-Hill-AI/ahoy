@@ -102,6 +102,36 @@ func TestAFailedChangeLeavesNothing(t *testing.T) {
 	must(t, db.Do(func(tx *Tx) error { _, err := tx.Person("p"); return err }))
 }
 
+// The clock counts milliseconds, and two things can happen in the same one. They still come back in the order they came in.
+func TestTheSameMomentKeepsItsOrder(t *testing.T) {
+	db := open(t, filepath.Join(t.TempDir(), "ahoy.db"))
+	must(t, db.Do(fill))
+	at := time.Now().Add(time.Second)
+	must(t, db.Do(func(tx *Tx) error {
+		for _, id := range []string{"z", "a", "y", "b"} { // as random as real ones
+			must(t, tx.AddAsk(Ask{ID: id, PersonID: "p", Kind: "time", Created: at}))
+			must(t, tx.AddMessage(Message{ID: id, PersonID: "p", Mime: "audio/wav", Created: at}, []byte("sound")))
+		}
+		asks, err := tx.Asks("p")
+		must(t, err)
+		wishes, err := tx.Wishes("time")
+		must(t, err)
+		messages, err := tx.Messages("p")
+		must(t, err)
+		var got [3]string
+		for i := range asks {
+			got[0], got[1] = got[0]+asks[i].ID, got[1]+wishes[i].ID
+		}
+		for _, m := range messages {
+			got[2] += m.ID
+		}
+		if got != [3]string{"zayb", "zayb", "byazm"} { // the newest message comes first
+			t.Errorf("got %q", got)
+		}
+		return nil
+	}))
+}
+
 func TestTidy(t *testing.T) {
 	db := open(t, ":memory:")
 	must(t, db.Do(fill))

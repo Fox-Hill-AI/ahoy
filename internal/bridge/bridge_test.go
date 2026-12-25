@@ -463,6 +463,7 @@ func TestAMessageOnAnOldPhone(t *testing.T) {
 	within(t, 5*time.Second, "him to come back", func() bool { return strings.Count(h.log.String(), "connected to the server") >= 3 })
 	time.Sleep(200 * time.Millisecond)
 	b.Lift()
+	b.Dial("*") // as a keypad does that has no handset. It must not get in the way of the new message
 	hears(t, b, "that there is one", words("message"))
 	hearsTone(t, b, "what she said", 600)
 	hearsTone(t, b, "the dial tone", 350, 440)

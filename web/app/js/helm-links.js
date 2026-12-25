@@ -81,7 +81,7 @@ export async function addPhone(p) {
       h('ol.steps', h('li', 'On the new phone, open ', h('b', address().replace(/^https?:\/\//, ''))), h('li', 'Tap ', h('b', 'Show the numbers')), h('li', 'Type the six numbers it shows:')),
       h('form', { onsubmit: async e => { e.preventDefault(); const r = await busy(e.submitter, () => act(api('POST', 'pair/look', { code: code.value }))); if (r) sure(r); } }, code, h('button.btn.wide', { type: 'submit' }, 'Next')),
       apple(),
-      state.helm.server.box ? h('p.fine', 'A home phone on the Ahoy box? Plug it in, and a card shows up at the Helm.') : '');
+      state.helm.server.box ? h('p.fine', 'Is it the phone you built? Turn it on, and a card shows up at the Helm.') : '');
     code.focus();
   };
   const sure = r => {
@@ -124,6 +124,6 @@ function editDevice(d) {
   const name = h('input', { type: 'text', maxlength: 30, value: d.name });
   sheet(d.name, close => [
     field('Name', name), h('button.btn.wide', { onclick: async () => { if (await act(api('PATCH', 'devices/' + d.id, { name: name.value }), 'Saved')) close(); } }, 'Save'),
-    h('button.link.bad', { onclick: async () => { if (await ask(d.this ? 'Sign out here?' : `Remove ${d.name}?`, d.this ? 'This phone leaves the home. To get back in, you need another grown-up’s phone, or the page of the Ahoy box itself.' : 'It stops working at once. You can add it again any time.', d.this ? 'Sign out' : 'Remove', { danger: true }) && await act(api('DELETE', 'devices/' + d.id))) { close(); if (d.this) location.replace('./'); } } }, d.this ? 'Sign out on this phone' : 'Remove this phone'),
+    h('button.link.bad', { onclick: async () => { if (await ask(d.this ? 'Sign out here?' : `Remove ${d.name}?`, d.this ? 'This phone leaves the home. To get back in, you need another grown-up’s phone, or the page at ahoy.local in your home.' : 'It stops working at once. You can add it again any time.', d.this ? 'Sign out' : 'Remove', { danger: true }) && await act(api('DELETE', 'devices/' + d.id))) { close(); if (d.this) location.replace('./'); } } }, d.this ? 'Sign out on this phone' : 'Remove this phone'),
   ]);
 }

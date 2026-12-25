@@ -70,8 +70,8 @@ function thisPhone() {
 // health says in plain words what works, and what to do about what doesn't.
 function health() {
   const s = state.helm.server, yes = (t, sub) => h('li', icon('check'), h('span', t, sub && h('small', sub))), no = (t, sub) => h('li.no', icon('warning-circle'), h('span', t, sub && h('small', sub)));
-  const box = 'You can change that on the page of your Ahoy box.', guide = 'The install guide shows how.', how = s.owner ? (s.box ? box : guide) : 'The family that runs it can change that.';
-  return card('Your Ahoy', h('p', s.owner ? (s.box ? 'It runs on the box in your home. Everything it knows stays there.' : 'It runs on a computer of yours. Everything it knows stays there.') : 'Another family runs this Ahoy. Your kids, hours and calls are kept on their computer. Ahoy never shows them to that family, but whoever runs the computer could look them up there.'),
+  const box = 'You can change that at home, on the page at ahoy.local.', guide = 'The install guide shows how.', how = s.owner ? (s.box ? box : guide) : 'The family that runs it can change that.';
+  return card('Your Ahoy', h('p', s.owner ? (s.box ? 'It runs on a small computer in your home. Everything it knows stays there.' : 'It runs on a computer of yours. Everything it knows stays there.') : 'Another family runs this Ahoy. Your kids, hours and calls are kept on their computer. Ahoy never shows them to that family, but whoever runs the computer could look them up there.'),
     h('ul.facts', s.secure ? yes('Phones can use their microphone') : no('Phones can’t use their microphone', `They need a secure address. ${how}`),
       homeOnly() ? no('Works on your own Wi-Fi only', `Friends and grandparents need an address on the internet. ${how}`) : yes('Works away from home too', address().replace(/^https?:\/\//, '')),
       s.full && no('No room for new messages', 'The card in the box is full. Delete old messages, or keep them for fewer days.'),

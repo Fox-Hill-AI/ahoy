@@ -110,4 +110,41 @@ test('one press calls the browser, another one hangs up', async () => {
   await pi.quiet('after hanging up');
 });
 
+test('a number pad is plugged in: it calls, answers and hangs up', async () => {
+  const one = 79, five = 76, enter = 96, back = 14; // as the kernel calls its keys
+  await pi.ask('plug');
+  await pi.says(/a keypad is here/);
+  await wait(1600);
+  await pi.ask(`keys ${one}`);
+  await dad.locator('.over.ringing.in').getByText('Juniper', { exact: true }).waitFor();
+  await answer(dad);
+  await live(dad);
+  // The other side hears the keys, as it has to for the menu of a voice mail.
+  await wait(1500);
+  const press = pi.ask(`keys ${Array(16).fill(five).join(' ')}`);
+  const [low, high] = await Promise.all([toneShare(dad, 770), toneShare(dad, 1336)]);
+  await press;
+  assert.ok(low > .2 && high > .2 && low + high > .8, `key 5 is ${low.toFixed(2)} at 770 Hz and ${high.toFixed(2)} at 1336 Hz`);
+  await pi.ask(`keys ${back}`);
+  await dad.getByText('Bye!').waitFor();
+  await pi.quiet('after hanging up with a key');
+
+  await dad.goto(v.url + '#');
+  await ring(dad, 'Juniper');
+  await pi.loud(.05, 'the bell');
+  await pi.ask(`keys ${five}`);
+  await live(dad);
+  await hangUp(dad);
+  await pi.quiet('it hangs up by itself after the call');
+
+  await wait(1600);
+  await pi.ask(`keys ${enter}`);
+  await pi.loud(.01, 'the dial tone');
+  await pi.ask(`keys ${back}`);
+  await pi.quiet('after putting the handset down with a key');
+
+  await pi.ask('plug');
+  await pi.says(/a keypad is gone/);
+});
+
 test('nothing went wrong in the browser', () => assert.deepEqual(v.problems, []));

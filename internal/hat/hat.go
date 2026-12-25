@@ -10,6 +10,9 @@
 //	not in a home yet   press to hear what to do next
 //	                    hold it, speak after the beep, and hear yourself
 //
+// With a keypad next to it, it dials like any telephone. Any keypad will do that is a keyboard
+// to the kernel, such as a number pad with a USB plug, see keys.go.
+//
 // The microphones are on only while it rings, while it is up and for that check. What
 // they hear leaves this package only while it is up, so never during the ringing or the
 // check, and package bridge passes it on only during a call. It never answers by itself.
@@ -40,6 +43,7 @@ type Hat struct {
 	cfg    Config
 	open   func() (card, error)
 	button func(ctx context.Context, press func(down bool)) error
+	keypad func(ctx context.Context, here func(n int), press func(key byte)) error
 	lights func([3]color) error
 	lookIn time.Duration // between two looks for a board that isn't there
 
@@ -47,6 +51,7 @@ type Hat struct {
 	mu    sync.Mutex
 	state State
 	why   string
+	pads  int // keypads that are plugged in
 }
 
 // State is what the lights say while nothing else is going on.
@@ -76,7 +81,7 @@ func New(cfg Config) *Hat {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
-	h := &Hat{cfg: cfg, button: watchButton, lights: openLights(cfg.Log), lookIn: 5 * time.Second}
+	h := &Hat{cfg: cfg, button: watchButton, keypad: watchKeypads(cfg.Log), lights: openLights(cfg.Log), lookIn: 5 * time.Second}
 	h.open = func() (card, error) {
 		s, err := readSettings(cfg.Settings)
 		if err != nil {
@@ -96,6 +101,9 @@ func (h *Hat) Show(s State) {
 
 // Why says what is wrong with the sound of the board, and nothing when it works.
 func (h *Hat) Why() string { h.mu.Lock(); defer h.mu.Unlock(); return h.why }
+
+// Keypad says whether there is one now.
+func (h *Hat) Keypad() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.pads > 0 }
 
 func (h *Hat) explain(why string) { h.mu.Lock(); h.why = why; h.mu.Unlock() }
 
@@ -129,6 +137,7 @@ func (h *Hat) Run(ctx context.Context, found func(line.Line)) error {
 	}()
 	all.Go(func() { h.shine(ctx, p, h.now) })
 	all.Go(func() { h.press(ctx, p) })
+	all.Go(func() { h.keypads(ctx, p) })
 	offered, said := false, ""
 	for {
 		if !offered || p.lost() {
@@ -172,6 +181,20 @@ func (h *Hat) press(ctx context.Context, p *phone) {
 		if err != nil && err.Error() != said {
 			said = err.Error()
 			h.cfg.Log.Error("the button doesn't work, trying again every few seconds", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(h.lookIn):
+		}
+	}
+}
+
+// keypads listens to the keys, wherever they are.
+func (h *Hat) keypads(ctx context.Context, p *phone) {
+	for ctx.Err() == nil {
+		err := h.keypad(ctx, func(n int) { h.mu.Lock(); h.pads = n; h.mu.Unlock() }, func(k byte) { p.key(k, time.Now()) })
+		if ctx.Err() == nil {
+			h.cfg.Log.Error("the keypad doesn't work, trying again every few seconds", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -226,6 +249,15 @@ type phone struct {
 	closed   bool
 	broken   bool
 	sounding bool // the sound card is on, or about to be
+
+	missed   time.Time // it stopped ringing, and nobody had answered
+	first    byte      // the key that lifted, if it was meant to answer. It may begin a number after all
+	firstAt  time.Time
+	answered bool      // and it did answer
+	waits    bool      // the dial tone is for somebody who hasn't dialed yet
+	toned    time.Time // it began
+	beeps    []byte    // the notes of the keys, for whoever presses them
+	sends    []byte    // and for the other side
 
 	state   State
 	check   int    // the samples of a check of the sound that are over, 0 for none
@@ -304,8 +336,8 @@ func (p *phone) tick(s State, now time.Time) {
 	p.state = s
 	switch {
 	case p.up:
-		if now.Sub(p.alive) > silentFor {
-			p.log.Info("nothing to hear for a while, hanging up")
+		if now.Sub(p.alive) > silentFor || p.waits && !p.toned.IsZero() && now.Sub(p.toned) > dialFor {
+			p.log.Info("nothing has happened for a while, hanging up")
 			p.hang(now)
 		}
 	case p.isDown && !p.ignore && now.Sub(p.at) >= holdFor && p.state == Starting:
@@ -324,6 +356,7 @@ func (p *phone) tick(s State, now time.Time) {
 func (p *phone) lift(k line.Kind, digits string, now time.Time) { // hold mu
 	p.bell, p.presses, p.check = nil, 0, 0
 	p.up, p.since, p.alive = true, now, now
+	p.ignore = p.isDown // a press that began before a key did this doesn't call somebody afterwards
 	p.talked = time.Time{}
 	p.clear()
 	p.tell(line.Event{Kind: k})
@@ -341,6 +374,7 @@ func (p *phone) hang(now time.Time) { // hold mu
 
 func (p *phone) clear() { // hold mu
 	p.play, p.over, p.talk, p.flowing = nil, -1, nil, false
+	p.waits, p.toned, p.first, p.beeps, p.sends = false, time.Time{}, 0, nil, nil
 }
 
 // breaks says that the sound doesn't work. The next look at it may repair that.
@@ -409,6 +443,7 @@ func (p *phone) StopRing() {
 	defer p.mu.Unlock()
 	if p.bell != nil {
 		p.bell, p.stopped = nil, time.Now()
+		p.missed = p.stopped
 	}
 }
 
@@ -418,14 +453,21 @@ func (p *phone) Play(mulaw []byte) {
 	if !p.up {
 		return
 	}
-	if isOver(mulaw) {
-		// On an ordinary telephone this sound means: put the handset down. Here nobody has
-		// one in the hand, so it happens by itself when everything before it was heard.
+	toDial, toHangUp := asks(mulaw)
+	switch {
+	case toDial && p.waits: // somebody is about to
+		if p.toned.IsZero() {
+			p.toned = time.Now()
+		}
+	case toDial || toHangUp:
+		// On an ordinary telephone somebody puts the handset down now. Here nobody has one
+		// in the hand, so it happens by itself when everything before it was heard.
 		if p.over < 0 {
 			p.over = len(p.play)
 		}
 		mulaw = media.Hush(len(mulaw) * 1000 / media.Rate)
-	} else if p.over < 0 && media.Decode(loudest(mulaw)) != 0 {
+	case p.over < 0 && media.Decode(loudest(mulaw)) != 0:
+		p.toned = time.Time{} // a message, for example. The dial tone comes back after it
 		p.alive = time.Now().Add(time.Duration(len(p.play)+len(mulaw)) * time.Second / media.Rate)
 	}
 	p.play = append(p.play, mulaw...)
@@ -526,6 +568,7 @@ func (p *phone) sound() { // hold mu
 				if p.checked(f) {
 					continue
 				}
+				p.keyed(f)
 				select {
 				case p.audio <- f:
 				default: // the reader is slow: a hole is better than a delay
@@ -566,6 +609,11 @@ func (p *phone) next() (out [block]float64, listen, on bool) {
 		for i, b := range from {
 			out[i] = float64(media.Decode(b)) / 32768
 		}
+		n := min(len(p.beeps), block)
+		for i, b := range p.beeps[:n] {
+			out[i] += float64(media.Decode(b)) / 32768
+		}
+		p.beeps = p.beeps[n:]
 	case p.bell != nil:
 		if !p.rang {
 			p.rang = true

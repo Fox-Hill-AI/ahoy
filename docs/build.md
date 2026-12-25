@@ -1,91 +1,73 @@
 # Build guide
 
-**An ordinary home phone, with controls for you.** You plug the phone into an adapter, plug the adapter into a Raspberry Pi, and
-put the Pi on your Wi-Fi. You don't have to solder anything or write any code. Do it with your kid, and give it an afternoon.
-
-![A red home phone, a white phone adapter, and a small black Raspberry Pi, joined by two cables. The Pi is on Wi-Fi](img/line.webp)
+**A home phone you build, with controls for you.** You press a sound board onto a Raspberry Pi, plug in a keypad and a speaker, and turn
+it on. You don't have to solder anything or write any code. Do it with your kid, and give it an afternoon.
 
 > [!WARNING]
 > **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kid which one it is.
 
-**Nobody has built this with real parts yet.** So far it has only run in a simulation. You'd be the first, so something may not go
-as written.
-
 ## What you need
 
-| Part | Price |
+| Part | |
 |---|---|
-| **A home phone.** Any ordinary one with push buttons, corded or cordless | Yours, or [a new one](https://telephones.att.com/pd/201/210M-White-Trimline-Corded-Phone) for about $20 |
-| **A phone adapter,** the [Grandstream HT801 V2](https://www.thetelecomspot.com/products/grandstream-ht801-v2). It connects the phone to the Pi. Its power supply and the cable to the Pi are in the box | $36.99 |
-| **A Raspberry Pi,** for example the [3 Model B+](https://www.pishop.us/product/raspberry-pi-3-model-b-plus/). It's a computer about the size of a deck of cards, and it runs Ahoy | $40.00 |
-| **For the Pi:** a [power supply](https://www.pishop.us/product/raspberry-pi-12-5w-power-supply-us-white/), a [case](https://www.pishop.us/product/highpi-raspberry-pi-b23-case-black/), and a [32 GB memory card](https://www.pishop.us/product/microsd-card-32-gb-class-10-blank/) | $32.70 |
+| **A Raspberry Pi** | The [3 Model B](https://www.pishop.us/product/raspberry-pi-3-model-b-armv8-with-1g-ram/), about $35. It's a computer about the size of a deck of cards. It has Wi-Fi, and it runs Ahoy |
+| **A sound board** | The [ReSpeaker 2-Mics Pi HAT **V2.0**](https://www.seeedstudio.com/ReSpeaker-2-Mics-Pi-HAT.html), about $13. The version is printed on it, and V1 doesn't work. It has two microphones, a button, and three lights |
+| **A keypad** | A number pad with a USB cable, the kind people add to a laptop, for $10 to $15. The [Manhattan 176354](https://www.microcenter.com/product/689766/manhattan-numeric-wired-keypad) has every key you need. On some of the cheapest pads only the numbers work, and you want the star key, because it plays the messages. Don't get a wireless one: nobody notices when its battery is empty. To try things out, any USB keyboard will do |
+| **A small speaker or headphones** | With a round plug. The sound board has no speaker of its own |
+| **A memory card and a power supply** | For the Raspberry Pi |
 
-That's about $110 without the phone, before tax and shipping. There's no monthly bill, unless you add a real phone number. If you
-already have a Raspberry Pi 3B, 3B+, 4, or 5, it should work too.
+The prices are from December 2026, before tax and shipping.
 
 You also need a Windows or Mac computer that can read microSD cards. If it has no slot for them, a small USB reader does it.
 
 Your kid's friends don't need any of this. They join yours.
 
-**Is our phone the right kind?** Look under the phone, or under its base. If the label says REN, it's the right kind. An office
-desk phone won't work, and neither will a cordless handset without its base. If the phone has an answering machine or a call
-blocker, switch that off.
+## 1. Get the memory card ready
 
-## Put Ahoy on the memory card
-
-**Parent.** You do this once, at your computer.
+**Parent.** You do this once, at your computer. Everything on the card gets erased.
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/). It's free.
-2. Get the file for the memory card, `ahoy-box` with a version number and `.img.zip`. Leave it zipped. There's no download yet, so
-   somebody who knows Go has to [build it](../deploy/card/README.md).
-3. Put the memory card into the computer and open Imager.
-4. Under **Device**, choose your Raspberry Pi.
-5. Under **OS**, scroll down to **Use custom** and pick the file.
-6. Under **Storage**, choose the memory card. Everything on it gets erased.
-7. If Imager offers to set a name, a password, or Wi-Fi, skip that. Then press **Write**.
-
-When it's done, take the card out. If Windows asks to format it, press **Cancel**.
+2. Get the files for the card, `ahoy-hat-card.zip`. There's no download yet, so somebody who knows Go has to
+   [build it](../deploy/hat/README.md).
+3. In Imager, choose your Raspberry Pi. Then choose **Raspberry Pi OS (other)**, **Raspberry Pi OS Lite (64-bit)**, and your card.
+4. Imager asks a few questions. For the host name, write `ahoypi`. Make up a user name and a password. Then give it the name and the
+   password of your home Wi-Fi, and press **Write**.
+5. Take the card out and put it back in. A drive called `bootfs` shows up. Unpack the zip file onto it, so that `ahoy`, `vendor-data`,
+   and `hat.txt` lie next to `config.txt`.
 
 **Kid.** While that runs, draw the keys 1 to 9 on a piece of paper. Who goes on which one?
 
-## 1. Plug it in
+## 2. Put the sound board on the Raspberry Pi
 
-**Together.** Your kid plugs, and you read the steps out loud. Nothing goes into the phone jack in the wall. Leave the adapter
-closed, because the current that rings a phone can give you a jolt.
+**Kid.** Nothing is plugged in yet, and that matters: never put the board on or take it off while there's power.
 
-1. Put the Pi into its case and turn it over. Slide the memory card into the slot underneath, with the printed side facing you.
-2. Plug the phone into the small socket on the adapter, the one marked **Phone**. Use the thin cord that would go into the wall.
-   On a cordless phone, it's the one on the base.
-3. Plug the adapter into the Pi with the cable from the adapter's box.
-4. Plug in the power, first the Pi, then the adapter. The two power supplies look alike, so don't mix them up.
+1. Slide the memory card into the slot underneath the Raspberry Pi.
+2. Hold the sound board over the Raspberry Pi, so that it lies on top and doesn't stick out to the side.
+3. Press it down onto the two rows of pins, all the way.
 
-After a few minutes the phone rings. Pick it up, and a voice tells you what to do next. When it says "the box," it means the Pi.
+## 3. Connect the keypad and the speaker
 
-## 2. Put it on your Wi-Fi
+**Kid.** The keypad goes into any USB socket. The speaker or the headphones go into the round socket on the sound board, not the one on
+the Raspberry Pi.
 
-**Parent.** Have your Wi-Fi password ready, and use your own cell phone.
+## 4. Turn it on
 
-1. Open the Wi-Fi settings and join the network called **Ahoy**. If your cell phone says there's no internet, stay on it anyway.
-2. A page opens. If it doesn't, tap **Ahoy** once more, or type `4.3.2.1` into your browser.
-3. Pick your home Wi-Fi, type its password, and press **Connect**.
+**Together.** Plug in the power. The first time takes a few minutes, because it installs itself and restarts once. Then it rings and all
+three lights blink green. Press any number key and listen. A voice says what to do next.
 
-The page closes. Put your cell phone back on your home Wi-Fi. Most do that by themselves.
-
-## 3. Answer the phone
-
-**Kid.** After about a minute the phone rings again. Pick it up, and the voice says whether it worked. If it didn't, go back to
-step 2.
-
-**Parent.** Open [http://ahoy.local](http://ahoy.local) on your cell phone. That page is on the Pi in your house, and it shows you
-what's next. If you'd like to read along, go to step 4 in [Ahoy for parents](parents.md#set-it-up-together). It goes all the way
-to the first call and the first friend.
+**Parent.** Open [http://ahoy.local](http://ahoy.local) on your cell phone. That page comes from the Raspberry Pi in your house, and it
+shows you what's next. When it says "the box," it means the Raspberry Pi. If you'd like to read along, go to **Get your address** in
+[Ahoy for parents](parents.md#set-it-up-together). It goes all the way to the first call and the first friend.
 
 ## If something doesn't work
 
 | What happens | What to try |
 |---|---|
-| The phone doesn't ring | Pick it up anyway. If you hear the voice, all is well. If it's silent, check the two cords and the two power supplies. Then unplug the adapter for 10 seconds, give it five minutes, and pick up again |
-| It's still silent | Do step 2 anyway, then open `http://ahoy.local`. The page may ask for the password on the adapter's label |
-| It rings once and stops | An answering machine or a call blocker picked up. Switch it off, then pick up the phone yourself |
-| There's no Wi-Fi called **Ahoy** | It goes away once the Pi is on your home Wi-Fi, so try `http://ahoy.local` first. If that doesn't open, unplug the Pi for 10 seconds and give it five minutes. If there's still nothing, put Ahoy on the memory card again |
-| `http://ahoy.local` doesn't open | Your cell phone has to be on your home Wi-Fi, without a VPN. If it is, pick up the home phone. The voice also reads you the address in numbers |
+| It doesn't ring | Give it ten minutes the first time. Is the speaker switched on, and is it plugged into the sound board? |
+| A key does nothing | Pull the plug of the keypad out and put it back in. If it's a big keyboard, that also helps after somebody typed a letter: then Ahoy thinks you're working on the computer |
+| It's too loud or too quiet | Turn the speaker up or down. If that isn't enough, unplug the power and put the card into your computer. The file `hat.txt` has the volume, from 1 to 10 |
+| One light, slowly blinking orange | It can't find your home network. A network cable from the Raspberry Pi to your router works right away, and it can stay there |
+| One light, slowly blinking red | The sound doesn't work. Unplug the power, press the board all the way down, and plug it in again. The page on your cell phone says why |
+| The page doesn't open | Your cell phone has to be on your home Wi-Fi, without a VPN |
+
+What all the lights mean, and what to do on a command line, is in [the notes about the sound board](../deploy/hat/README.md).

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -23,10 +24,12 @@ import (
 )
 
 // TestRoom is not a test by itself. It is the room around a pretend board in an
-// emulated computer: the kernel's snd-aloop is the sound card, gpio-sim the button.
+// emulated computer: the kernel's snd-aloop is the sound card, gpio-sim the button, and uinput the keypad.
 // See test/hat/README.md. It takes commands over the network, one on a line:
 //
 //	press 100     hold the button for 100 ms
+//	plug          plug a number pad in, or out again
+//	keys 79 96    press these keys on it, with the numbers that the kernel gives them
 //	say 600       hum a tone of 600 Hz into the microphones, 0 stops
 //	hear 440 600  how loud the last second at the speaker was, and how much of it is each tone
 func TestRoom(t *testing.T) {
@@ -52,6 +55,9 @@ func TestRoom(t *testing.T) {
 	}
 	pull("pull-up")
 
+	var pad *os.File // hold mu
+	var mu sync.Mutex
+
 	n, err := findCard("Loopback")
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +66,6 @@ func TestRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var mu sync.Mutex
 	var heard []float64
 	var hum float64
 	go func() {
@@ -121,6 +126,30 @@ func TestRoom(t *testing.T) {
 					time.Sleep(time.Duration(num[0]) * time.Millisecond)
 					pull("pull-up")
 					fmt.Fprintln(conn, `{}`)
+				case "plug":
+					mu.Lock()
+					if pad != nil {
+						_ = pad.Close()
+						pad = nil
+					} else if pad, err = plugPad(); err != nil {
+						t.Error("the number pad: ", err)
+					}
+					mu.Unlock()
+					fmt.Fprintln(conn, `{}`)
+				case "keys":
+					mu.Lock()
+					for _, k := range num {
+						for _, down := range []int32{1, 0} {
+							for _, e := range []keyEvent{{kind: kindKey, code: uint16(k), value: down}, {}} { // each ends with an empty one
+								if _, err := pad.Write(unsafe.Slice((*byte)(unsafe.Pointer(&e)), unsafe.Sizeof(e))); err != nil {
+									t.Error("a key: ", err)
+								}
+							}
+							time.Sleep(60 * time.Millisecond)
+						}
+					}
+					mu.Unlock()
+					fmt.Fprintln(conn, `{}`)
 				case "say":
 					mu.Lock()
 					hum = num[0]
@@ -167,4 +196,35 @@ func volumeWorks(path string) error {
 		}
 	}
 	return nil
+}
+
+// plugPad makes a keyboard, as a number pad with a USB plug is one: most of them claim to have letters, too. The
+// numbers are from linux/uinput.h.
+func plugPad() (*os.File, error) {
+	f, err := os.OpenFile("/dev/uinput", os.O_WRONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	set := func(nr, v uintptr) {
+		if _, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), iow('U', nr, 4), v); e != 0 && err == nil {
+			err = e
+		}
+	}
+	set(100, kindKey)
+	for k := range uintptr(120) {
+		set(101, k)
+	}
+	setup := struct {
+		id   [4]uint16
+		name [80]byte
+		_    uint32
+	}{id: [4]uint16{3, 1, 1, 1}}
+	copy(setup.name[:], "Number pad")
+	if e := ioctl(f, iow('U', 3, unsafe.Sizeof(setup)), unsafe.Pointer(&setup)); e != nil && err == nil {
+		err = e
+	}
+	if e := ioctl(f, io('U', 1), nil); e != nil && err == nil {
+		err = e
+	}
+	return f, err
 }

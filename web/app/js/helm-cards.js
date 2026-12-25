@@ -63,7 +63,7 @@ function first(p, name) {
 
 /* ---------- what waits ---------- */
 
-export const homePhones = () => (state.helm.waiting || []).map(w => h('section.card.ask', h('h3', 'A new home phone is here'), h('p', state.helm.people.length > 1 || kids().length ? 'It’s plugged into the Ahoy box and works. Whose is it?' : 'It’s plugged into the Ahoy box and works. Add a kid, and you can give it to them.'),
+export const homePhones = () => (state.helm.waiting || []).map(w => h('section.card.ask', h('h3', 'A new home phone is here'), h('p', state.helm.people.length > 1 || kids().length ? 'It works. Whose is it?' : 'It works. Add a kid, and you can give it to them.'),
   h('button.btn.wide', { onclick: () => whose(w) }, icon('plugs-connected'), 'Choose whose phone it is')));
 
 export function waiting() {
@@ -81,7 +81,7 @@ export function waiting() {
 /* ---------- what doesn't work yet ---------- */
 
 export const noMicrophone = () => !state.helm.server.secure && location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname) &&
-  h('section.card.ask', h('h3', 'Phones can’t talk yet'), h('p', state.helm.server.box ? 'A browser gives the microphone only to a secure address. Open the page of your Ahoy box and finish step 2, “An address”.' : 'A browser gives the microphone only to a secure address (https). The install guide shows how to get one.'));
+  h('section.card.ask', h('h3', 'Phones can’t talk yet'), h('p', state.helm.server.box ? 'A browser gives the microphone only to a secure address. Open http://ahoy.local at home and finish step 2, “An address”.' : 'A browser gives the microphone only to a secure address (https). The install guide shows how to get one.'));
 
 // deaf warns when Help would ring no grown-up's phone.
 export function deaf() {
