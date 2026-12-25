@@ -14,12 +14,13 @@ User=ahoy
 StateDirectory=ahoy
 StateDirectoryMode=0700
 WorkingDirectory=/var/lib/ahoy
-# The sound, the button and the lights, and nothing else that is connected.
-SupplementaryGroups=audio gpio spi
+# The sound, the button, the lights and the keypad, and nothing else that is connected.
+SupplementaryGroups=audio gpio spi input
 DevicePolicy=closed
 DeviceAllow=char-alsa rw
 DeviceAllow=char-gpiochip rw
 DeviceAllow=char-spi rw
+DeviceAllow=char-input rw
 # The page that sets it up is on port 80.
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE

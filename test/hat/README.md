@@ -1,9 +1,9 @@
 # Ahoy on an emulated computer with a pretend board
 
 A real Raspberry Pi with a 2-Mics Pi HAT can't be in a test. This comes close: an emulated 64-bit ARM computer with a
-real Linux, whose kernel pretends to have a sound card (`snd-aloop`), a button (`gpio-sim`) and lights (`spidev`). A
-program next to Ahoy is the room around the board. It presses the button, hums into the microphones, listens at the
-speaker, and lets the microphones hear the speaker, so that there is an echo to take out.
+real Linux, whose kernel pretends to have a sound card (`snd-aloop`), a button (`gpio-sim`), lights (`spidev`) and a USB
+number pad (`uinput`). A program next to Ahoy is the room around the board. It presses the button and the keys, hums into
+the microphones, listens at the speaker, and lets the microphones hear the speaker, so that there is an echo to take out.
 
     test/hat/get.sh /tmp/hat                                          # once, and after every change of the program
     go build -o ahoy ./cmd/ahoy

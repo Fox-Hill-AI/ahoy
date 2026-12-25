@@ -10,11 +10,13 @@ it on. You don't have to solder anything or write any code. Do it with your kid,
 
 | Part | |
 |---|---|
-| **A Raspberry Pi** | The 3 Model B. It's a computer about the size of a deck of cards. It has Wi-Fi, and it runs Ahoy |
-| **A sound board** | The ReSpeaker 2-Mics Pi HAT **V2.0**. The version is printed on it, and V1 doesn't work. It has two microphones, a button, and three lights |
-| **A keypad** | A number pad with a USB cable, the kind people add to a laptop. Pick one with a cable, because nobody notices when the battery of a wireless one is empty |
+| **A Raspberry Pi** | The [3 Model B](https://www.pishop.us/product/raspberry-pi-3-model-b-armv8-with-1g-ram/), about $35. It's a computer about the size of a deck of cards. It has Wi-Fi, and it runs Ahoy |
+| **A sound board** | The [ReSpeaker 2-Mics Pi HAT **V2.0**](https://www.seeedstudio.com/ReSpeaker-2-Mics-Pi-HAT.html), about $13. The version is printed on it, and V1 doesn't work. It has two microphones, a button, and three lights |
+| **A keypad** | A number pad with a USB cable, the kind people add to a laptop, for $10 to $15. The [Manhattan 176354](https://www.microcenter.com/product/689766/manhattan-numeric-wired-keypad) has every key you need. On some of the cheapest pads only the numbers work, and you want the star key, because it plays the messages. Don't get a wireless one: nobody notices when its battery is empty. To try things out, any USB keyboard will do |
 | **A small speaker or headphones** | With a round plug. The sound board has no speaker of its own |
 | **A memory card and a power supply** | For the Raspberry Pi |
+
+The prices are from December 2026, before tax and shipping.
 
 You also need a Windows or Mac computer that can read microSD cards. If it has no slot for them, a small USB reader does it.
 
@@ -62,6 +64,7 @@ shows you what's next. When it says "the box," it means the Raspberry Pi. If you
 | What happens | What to try |
 |---|---|
 | It doesn't ring | Give it ten minutes the first time. Is the speaker switched on, and is it plugged into the sound board? |
+| A key does nothing | Pull the plug of the keypad out and put it back in. If it's a big keyboard, that also helps after somebody typed a letter: then Ahoy thinks you're working on the computer |
 | It's too loud or too quiet | Turn the speaker up or down. If that isn't enough, unplug the power and put the card into your computer. The file `hat.txt` has the volume, from 1 to 10 |
 | One light, slowly blinking orange | It can't find your home network. A network cable from the Raspberry Pi to your router works right away, and it can stay there |
 | One light, slowly blinking red | The sound doesn't work. Unplug the power, press the board all the way down, and plug it in again. The page on your cell phone says why |

@@ -26,8 +26,9 @@ type State struct {
 	Wifi    string `json:"wifi,omitempty"`  // the Wi-Fi that the box is on
 
 	// A telephone on top of the box itself, see package hat.
-	Board bool   `json:"board,omitempty"`
-	Broke string `json:"broke,omitempty"` // why its sound doesn't work
+	Board  bool   `json:"board,omitempty"`
+	Broke  string `json:"broke,omitempty"`  // why its sound doesn't work
+	Keypad bool   `json:"keypad,omitempty"` // it has one, to dial with
 
 	// Telephones.
 	Phones   []Phone  `json:"phones"`

@@ -46,11 +46,24 @@ test('a box with a sound board on top', async () => {
   await page.getByRole('button', { name: 'Ring it' }).click();
   assert.equal(posts.at(-1)[0], '/ring');
   await shows({ ...b, phones: [{ ...hat, state: 'ringing' }] }, 'Your box is ringing');
-  await shows({ ...b, phones: [{ ...hat, state: 'used' }] }, 'It works!');
+  await shows({ ...b, phones: [{ ...hat, state: 'used' }] }, 'It works!', /pressed the button/);
   await shows({ ...b, ...mine, phones: [hat] }, 'All is well', 'This box: new', /say whose it is/);
   await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', 'This box: ready');
   await shows({ ...b, ...mine, phones: [], broke: 'there is no sound card' }, 'All is well', 'This box: no sound');
   await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Press the button on the box');
+  // With a keypad, which can be plugged in while the page is open. Nothing else changes, so the page has to notice that alone.
+  const ways = [
+    [{ phones: [hat] }, 'Try the button', /Press it once/, 'Try the keypad', /Press any number and listen/],
+    [{ phones: [{ ...hat, state: 'ringing' }] }, 'Your box is ringing', /Press its button once/, 'Your box is ringing', /Press any number and listen/],
+    [{ phones: [{ ...hat, state: 'up' }] }, 'It works!', /pressed the button/, 'It works!', /^The box answered/],
+    [{ ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', /Its button calls/, 'All is well', /Dial on its keypad/],
+    [{ where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Press the button on the box', 'Your phone is on board', 'Press any number on its keypad'],
+  ];
+  for (const [state, title, says, title2, says2] of ways) {
+    await shows({ ...b, ...state }, title, says);
+    await shows({ ...b, ...state, keypad: true }, title2, says2);
+    await shows({ ...b, ...state }, title, says);
+  }
 });
 
 const net = (name, bars, locked = true, hard = false) => ({ name, bars, locked, hard }), key = Buffer.alloc(32, 9).toString('base64');
