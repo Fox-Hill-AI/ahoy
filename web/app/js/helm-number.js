@@ -17,6 +17,9 @@ let d = {};
 const next = () => { document.activeElement?.blur(); d = {}; redraw(); };
 export const leaveNumber = () => { d = {}; };
 const typed = (k, value, o) => h('input', { type: 'text', value: d[k] ?? value ?? '', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', oninput: e => { d[k] = e.target.value; }, ...o });
+// part is something to open. The press itself is remembered: the browser says a moment later that something has opened, and
+// by then the page may be drawn again.
+const part = (k, title, ...inside) => h('details', { open: d[k] }, h('summary', { onclick: e => { d[k] = !e.currentTarget.parentElement.open; } }, title), ...inside);
 const us = () => sos() === '911'; // the test line, and what a wrong call costs, are the same in the US and Canada only
 const WHERE = 'You find it in “All settings of this line” below, under “For people who know phone systems”.';
 const open = n => { d.open = n; redraw(); };
@@ -169,7 +172,7 @@ function connectOwn(l) {
   field('Server', server, 'They may call it the SIP server, domain, registrar or proxy. If they have several, take the one that your number is set to.'),
   field('User name', user, 'The one for the phone. It’s often a number, and seldom your email address.'),
   field('Password', password, 'The one for the phone. It’s often not the one for their website.'),
-  h('details', { open: d.more, ontoggle: e => { d.more = e.target.open; } }, h('summary', 'They gave me more than that'),
+  part('more', 'They gave me more than that',
     h('p.fine', 'A port? Type it behind the server, with a colon: sip.example.com:5080.'),
     field('Sign-in name', auth, 'Only if it differs from the user name. Some call it the authentication ID.'),
     connection(d.transport ?? l?.transport ?? 'udp', t => { d.transport = t; }),
@@ -269,7 +272,7 @@ function emergency(l) {
     state.helm.lines.length === 1 && kids().some(p => p.devices.some(x => x.kind === 'bridge' && !x.noKeys)) && h('button.link', { type: 'submit', value: 'home' }, 'Or dial 933 on a home phone'),
     !cc && h('p.fine', 'Never call 911 to try it. Without 911 on your account, that can cost $75 or more.'),
     !l.emergency && !works && h('p.fine', 'Until then, 911 doesn’t work on your Ahoy phones.'),
-    !cc && h('details', { open: d.other, ontoggle: e => { d.other = e.target.open; } }, h('summary', 'I don’t hear my address'),
+    !cc && part('other', 'I don’t hear my address',
       h('p', '911 may not be on yet: ask them. Or their test line has another number.'),
       field('Number of their test line', test, '1 555 555 0911 at VoIP.ms, for example'),
       h('button.btn.wide.q', { type: 'submit' }, icon('phone-call'), 'Call this number'),
@@ -285,7 +288,7 @@ function emergency(l) {
     if (now !== l.address) x.address = now;
     if (!cc && digits(test.value) !== digits(telephone(l.testNumber) || '933')) x.testNumber = test.value;
     if (Object.keys(x).length && !await busy(button, () => patch(x))) return;
-    d = { open: d.open, again: true };
+    d = { open: d.open, again: true, address: now }; // the news with this address comes a moment later
     document.activeElement?.blur();
     if (button?.value === 'home') { toast('Now dial 933 on a home phone.', { slow: true }); redraw(); return; }
     test911(l);

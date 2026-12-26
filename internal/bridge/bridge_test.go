@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -40,6 +42,15 @@ func (l *logbook) Write(b []byte) (int, error) {
 }
 
 func (l *logbook) String() string { l.mu.Lock(); defer l.mu.Unlock(); return l.b.String() }
+
+// Most of a test is waiting for what a telephone says, in real time. So homes that share nothing run beside each other, more
+// of them than the computer has processors. Only those with an Asterisk run alone.
+func TestMain(m *testing.M) {
+	newsAgain = 500 * time.Millisecond
+	flag.Parse()
+	_ = flag.Set("test.parallel", "12")
+	os.Exit(m.Run())
+}
 
 // home is a family with a server, a captain's browser and old telephones.
 type home struct {
@@ -250,6 +261,7 @@ var (
 )
 
 func TestAnOldPhoneCallsAnother(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
 	a, b := simline.New("kitchen"), simline.New("hall")
@@ -293,6 +305,7 @@ func TestAnOldPhoneCallsAnother(t *testing.T) {
 
 // Somebody on key 9 and somebody on key 1 must never pick up a call to 911, not even when it is dialed slowly.
 func TestNineOneOneIsNotNineOrOne(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june := h.child("June")
 	for _, name := range []string{"Ada", "Ben", "Cleo", "Dov", "Edie", "Finn", "Gus", "Hana"} {
@@ -348,6 +361,7 @@ func (pretend) State(string) (string, string) { return "ready", "" }
 
 // Somebody needs 911 while the telephone rings, so the first key answers it.
 func TestNineOneOneWhileItRings(t *testing.T) {
+	t.Parallel()
 	dialed := make(pretend, 9)
 	h := newHomeWith(t, dialed)
 	june, theo := h.child("June"), h.child("Theo")
@@ -444,6 +458,7 @@ func TestNineOneOneWhileItRings(t *testing.T) {
 
 // In another country it's another number. A keypad whose first key answers has to know which one.
 func TestAnotherNumberWhileItRings(t *testing.T) {
+	t.Parallel()
 	dialed := make(pretend, 9)
 	h := newHomeWith(t, dialed, "000", "112")
 	june, theo := h.child("June"), h.child("Theo")
@@ -497,6 +512,7 @@ func TestAnotherNumberWhileItRings(t *testing.T) {
 
 // Where the number is 102, a key that was too late to answer may come before the zero of Help.
 func TestHelpAfterALateKey(t *testing.T) {
+	t.Parallel()
 	h := newHomeWith(t, nil, "102")
 	june, mom := h.child("June"), h.people()["Mom"].ID
 	a, b := simline.New("kitchen"), simline.New("hall")
@@ -510,6 +526,7 @@ func TestHelpAfterALateKey(t *testing.T) {
 }
 
 func TestWhatAnOldPhoneSays(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
 	p := simline.New("kitchen")
@@ -642,6 +659,7 @@ func (h *home) keyless(person string) (no bool) {
 
 // A microphone that nobody hangs up must not record the room after a call that nobody answered.
 func TestNoMessageWithoutAHandset(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
 	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
@@ -669,6 +687,7 @@ func TestNoMessageWithoutAHandset(t *testing.T) {
 }
 
 func TestAMessageOnAnOldPhone(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
 	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
@@ -768,6 +787,7 @@ func (c *cable) pull() {
 
 // Somebody who waits for help doesn't have to dial again after a short break, and nobody stops ringing because of it.
 func TestHelpGoesOnAfterABreak(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, mom := h.child("June"), h.people()["Mom"].ID
 	l, err := net.Listen("tcp", "127.0.0.1:0")

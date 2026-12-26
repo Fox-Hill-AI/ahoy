@@ -78,6 +78,7 @@ func (a *adapter) lift(hum []byte) {
 // A whole chain: telephone adapter, box, server, and another telephone. Only the
 // adapter's electricity is missing.
 func TestThroughAPhoneAdapter(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
 

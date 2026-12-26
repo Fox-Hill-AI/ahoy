@@ -189,6 +189,25 @@ test('an open page never hides a call for help', async () => {
   await dad.keyboard.press('Escape');
 });
 
+test('news doesn’t take away the button that is being pressed', async () => {
+  await mia.goto(v.url + '#you');
+  await press(mia, 'Something else');
+  await mia.getByLabel('Or in your own words').fill('Can we get pizza?');
+  await at(dad, '');
+  const b = await dad.locator('.kidcard').getByRole('button', { name: /^Theo/ }).first().boundingBox();
+  await dad.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await dad.mouse.down();
+  await press(mia, 'Ask');
+  await mia.locator('dialog').waitFor({ state: 'detached' });
+  await dad.waitForTimeout(300);
+  assert.equal(await dad.getByText('“Can we get pizza?”').count(), 0, 'draws the page again under the finger');
+  await dad.mouse.up();
+  await dad.getByRole('heading', { name: 'Theo', level: 1 }).waitFor();
+  await at(dad, '');
+  await dad.locator('.ask', { hasText: 'pizza' }).getByRole('button', { name: 'Yes' }).click();
+  await mia.goto(v.url + '#');
+});
+
 test('everything a parent changed is written down', async () => {
   await at(dad, '/changes');
   for (const what of [/^Dad added Mia/, /^Dad hushed Mia’s phone until/, /^Dad opened Mia’s phone until/, /^Dad gave Mia and Theo .* off/]) await dad.getByText(what).first().waitFor();
