@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ahoy phone</title>
+<style>
+:root{color-scheme:dark;--night:#1C0810;--panel:#2F1220;--ink:#FFEDE4;--soft:#D9A99C;--dusk:#FFB3A1;--call:#5CC4BB;--help:#F6B93B}
+*{box-sizing:border-box}
+body{margin:0;background:var(--night);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:420px;margin:0 auto;padding:32px 20px 48px}
+h1{font:700 34px/1.1 Rockwell,Georgia,serif;margin:0 0 8px}
+p{margin:0 0 20px;color:var(--soft)}
+label{display:block;margin:18px 0 6px;font-weight:600}
+small{display:block;margin-top:6px;color:var(--soft);font-size:15px}
+input,select,button{width:100%;min-height:52px;border-radius:14px;border:2px solid transparent;font:inherit;color:var(--ink);background:var(--panel);padding:0 16px}
+input:focus-visible,select:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--help);outline-offset:2px}
+button{margin-top:28px;background:var(--dusk);color:#2A0C18;font-weight:700;border-radius:999px}
+button:disabled{opacity:.6}
+details{margin-top:22px}summary{padding:10px 0;font-weight:600;color:var(--dusk);cursor:pointer}
+#why{color:var(--help);margin:18px 0 0;min-height:1.5em}
+li{margin:10px 0}ul{padding-left:22px}
+[hidden]{display:none!important}
+</style>
+<main>
+<form id="form">
+  <h1>Ahoy! Let’s get this phone on your Wi-Fi.</h1>
+  <p id="hint">Type your Wi-Fi password once, and the phone remembers it.</p>
+  <label for="net">Your Wi-Fi</label>
+  <select id="net"><option value="">Looking around…</option></select>
+  <div id="other" hidden><label for="ssid">Name of the Wi-Fi</label><input id="ssid" maxlength="32" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div id="secret"><label for="pass">Its password</label><input id="pass" type="password" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false">
+  <small><label style="display:inline;font-weight:400"><input id="show" type="checkbox" style="width:auto;min-height:0;margin-right:8px">Show it</label></small></div>
+  <details id="more"><summary>More</summary>
+    <label for="name">Name of this phone</label><input id="name" maxlength="24" placeholder="Ahoy phone">
+    <label for="at">Address of your Ahoy</label><input id="at" maxlength="79" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="ahoy.local">
+    <small>Leave it empty when your Ahoy box is in this house. For a friend’s Ahoy, type the address you see in the Helm.</small>
+    <small id="ours" hidden><label style="display:inline;font-weight:400"><input id="move" type="checkbox" style="width:auto;min-height:0;margin-right:8px">This phone moves to another Ahoy. It forgets the old one and starts over</label></small>
+  </details>
+  <div id="why" role="alert"></div>
+  <button>Connect</button>
+</form>
+<section id="done" hidden>
+  <h1>Now look at the light on your phone.</h1>
+  <ul>
+    <li><b>Blue:</b> it’s on your Wi-Fi. Pick up the phone or press its button, and it reads you six numbers. Type them in the Helm. If it only beeps, it can’t find your Ahoy. Then hold the button marked BOOT for five seconds, come back here, and look at the address under More.</li>
+    <li><b>Orange:</b> it is still looking for your Wi-Fi. Give it a minute.</li>
+    <li><b>White:</b> that didn’t work. Join the Wi-Fi called Ahoy phone again, and this page comes back.</li>
+  </ul>
+</section>
+</main>
+<script>
+const $ = id => document.getElementById(id), other = '\n';
+const pick = () => { const o = $('net').selectedOptions[0]; $('other').hidden = o.value !== other; $('secret').hidden = !!o.dataset.open; };
+$('net').onchange = pick;
+$('show').onchange = () => { $('pass').type = $('show').checked ? 'text' : 'password'; };
+const add = (name, text, open) => { const o = new Option(text, name); if (open) o.dataset.open = 1; $('net').add(o); };
+fetch('/state').then(r => r.json()).then(s => {
+  $('net').length = 0;
+  for (const n of s.nets) add(n.name, n.name, n.open);
+  add(other, 'Another one…');
+  if (s.nets.some(n => n.name === s.ssid)) $('net').value = s.ssid;
+  else if (s.ssid) { $('net').value = other; $('ssid').value = s.ssid; }
+  $('name').value = s.name; $('at').value = s.typed;
+  $('more').open = !!s.typed; $('ours').hidden = !s.ours;
+  if (s.trouble === 'password') $('why').textContent = 'That didn’t work. Is the password right?';
+  if (s.trouble === 'gone') $('why').textContent = 'The phone can’t see that Wi-Fi. It needs one with 2.4 GHz, and most have it.';
+  pick();
+}).catch(() => { $('net').length = 0; add(other, 'Type its name'); pick(); });
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const button = document.querySelector('button'), net = $('net').value;
+  button.disabled = true; $('why').textContent = '';
+  try {
+    const r = await fetch('/', { method: 'POST', body: new URLSearchParams({ ssid: net === other ? $('ssid').value : net, pass: $('secret').hidden ? '' : $('pass').value, at: $('at').value.trim(), name: $('name').value.trim(), other: $('move').checked ? 1 : '' }) });
+    if (!r.ok) throw new Error(await r.text());
+    $('form').hidden = true; $('done').hidden = false; scrollTo(0, 0);
+  } catch (e) { $('why').textContent = e.message; button.disabled = false; }
+};
+</script>
+</html>

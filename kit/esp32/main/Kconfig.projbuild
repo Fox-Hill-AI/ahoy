@@ -1,0 +1,10 @@
+menu "Ahoy phone"
+    choice AHOY_BOARD
+        prompt "Board"
+        default AHOY_BOARD_WAVESHARE
+        config AHOY_BOARD_WAVESHARE
+            bool "Waveshare ESP32-S3-AUDIO-Board, as a phone without a handset"
+        config AHOY_BOARD_PRETEND
+            bool "None: the emulated chip, with pretend hands. For tests"
+    endchoice
+endmenu

@@ -3,3 +3,8 @@
 *.test
 *.db*
 node_modules/
+/kit/linux/phone
+/kit/esp32/build/
+/kit/esp32/sdkconfig
+/kit/esp32/sdkconfig.old
+__pycache__/
