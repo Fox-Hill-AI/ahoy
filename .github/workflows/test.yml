@@ -46,7 +46,7 @@ jobs:
       - name: A real phone system and a real browser
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq asterisk libnss3-tools
+          sudo apt-get install -yq asterisk libnss3-tools python3-websockets
           sudo systemctl disable --now asterisk
           npm install --prefix test --no-audit --no-fund
           (cd test && npx playwright install --with-deps chromium)
