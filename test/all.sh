@@ -1,6 +1,6 @@
 #!/bin/sh
 # Every test that a computer can run by itself, in the order they fail fastest. Needs Go, Node, Asterisk and certutil, see
-# CONTRIBUTING.md. While the repository is private, GitHub doesn't run them: run this before you push.
+# CONTRIBUTING.md. GitHub runs them again on every pull request. This way you know sooner.
 set -eu
 cd "$(dirname "$0")/.."
 say() { printf '\n== %s\n' "$*"; }
