@@ -54,7 +54,8 @@ type home struct {
 	web  *httptest.Server
 	stop context.CancelFunc
 	done chan struct{}
-	said string // when a telephone was given to somebody
+	said string  // when a telephone was given to somebody
+	now  *Bridge // the one that runs
 }
 
 func newHome(t *testing.T) *home { return newHomeWith(t, nil) }
@@ -173,7 +174,7 @@ func (h *home) lines(p line.Provider) {
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.stop, h.done = cancel, make(chan struct{})
+	h.now, h.stop, h.done = b, cancel, make(chan struct{})
 	go func() {
 		defer close(h.done)
 		if err := b.Run(ctx, p); err != nil {
@@ -660,6 +661,9 @@ func TestNoMessageWithoutAHandset(t *testing.T) {
 	// Then somebody plugs a keypad in, and pulls it out again. No call or connection has to end for that.
 	hat.plug(true)
 	within(t, 3*time.Second, "the server to know about the keypad", func() bool { return !h.keyless(june) })
+	if all := h.now.Telephones(); len(all) != 1 || !all[0].Keys {
+		t.Errorf("the box doesn't know about the keypad: %+v", all)
+	}
 	hat.plug(false)
 	within(t, 3*time.Second, "the server to know that the keypad is gone", func() bool { return h.keyless(june) })
 	time.Sleep(3 * time.Second)

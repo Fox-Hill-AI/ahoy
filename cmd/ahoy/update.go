@@ -320,7 +320,7 @@ func (b *box) still(busy, up bool) bool {
 	return time.Since(b.upSince) >= enough
 }
 
-const wayIn, theBoard, aPhone, aLine = "way-in", "board", "phone", "line:" // with the line's ID
+const wayIn, theBoard, aPhone, aLine, theKeys = "way-in", "board", "phone", "line:", "keys:" // of which line, and of which telephone
 
 // works lists what works now and might not with another version. The rest is what Well always looks at.
 func (b *box) works() string {
@@ -331,12 +331,17 @@ func (b *box) works() string {
 	if h := b.front.other; h != nil && h.Why() == "" {
 		all = append(all, theBoard)
 	}
-	if _, online := b.phones(); online {
+	if _, online := calls(b.phones()); online {
 		all = append(all, aPhone)
 	}
 	_, ready := b.lines()
 	for _, id := range ready {
 		all = append(all, aLine+id)
+	}
+	for _, t := range b.phones() {
+		if t.Here && t.Keys {
+			all = append(all, theKeys+t.ID)
+		}
 	}
 	return strings.Join(all, " ")
 }
@@ -348,6 +353,8 @@ func (b *box) missing() string {
 		if id, isLine := strings.CutPrefix(w, aLine); isLine { // 911 may need it. A captain may have taken it away
 			all, ready := b.lines()
 			ok = slices.Contains(ready, id) || b.company() != nil && !slices.Contains(all, id)
+		} else if id, isPhone := strings.CutPrefix(w, theKeys); isPhone { // 911 needs them, too
+			ok = !keyless(b.phones(), id)
 		}
 		switch w {
 		case wayIn:
@@ -355,7 +362,7 @@ func (b *box) missing() string {
 		case theBoard:
 			ok = b.front.other != nil && b.front.other.Why() == ""
 		case aPhone: // somebody may have unplugged it, or its adapter only looks for us once in a while
-			here, online := b.phones()
+			here, online := calls(b.phones())
 			ok = online || !here
 		}
 		if !ok {
@@ -376,23 +383,29 @@ func (b *box) lines() (all, ready []string) {
 	return nil, nil
 }
 
-// phones says whether a telephone is plugged in here, and whether one can call.
-func (b *box) phones() (here, online bool) {
+// phones lists the telephones at this box.
+func (b *box) phones() []bridge.Telephone {
 	b.mu.Lock()
 	br := b.bridge
 	b.mu.Unlock()
 	if br == nil {
-		return false, false
+		return nil
 	}
-	return calls(br.Telephones())
+	return br.Telephones()
 }
 
+// calls says whether a telephone is plugged in here, and whether one can call.
 func calls(all []bridge.Telephone) (here, online bool) {
 	for _, t := range all {
 		here = here || t.Here
 		online = online || t.Here && (t.Sign == bridge.Ready || t.Sign == bridge.Ringing)
 	}
 	return here, online
+}
+
+// keyless says whether a telephone is here and nobody can dial on it. When it isn't here, somebody may have unplugged it.
+func keyless(all []bridge.Telephone, id string) bool {
+	return slices.ContainsFunc(all, func(t bridge.Telephone) bool { return t.ID == id && t.Here && !t.Keys })
 }
 
 // afterUpdate finds out how the last update went, and tells the captains when it didn't go well.

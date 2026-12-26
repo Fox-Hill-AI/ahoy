@@ -67,7 +67,8 @@ numbers.
 
 **Parent.** The Helm tells you, on its first page. Press **Update now**, and your phone does the rest:
 
-- It gets the new version while everything goes on as before. It starts it when nobody is on the phone, and that takes about a minute.
+- It gets the new version while everything goes on as before. It starts it when nobody is on the phone. That takes about a
+  minute, and until then no calls get through, not even to 911.
 - For the first few minutes, it tries the new version out. If something doesn't work, the one from before comes back by itself, with
   everything the way it was before the update. So wait five minutes before you change anything in the Helm.
 

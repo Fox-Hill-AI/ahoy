@@ -505,6 +505,10 @@ func TestCalls(t *testing.T) {
 			t.Errorf("%+v: %t, %t", x.all, here, online)
 		}
 	}
+	all := []bridge.Telephone{{ID: "hat", Here: true}, {ID: "hall", Here: true, Keys: true}, {ID: "unplugged"}}
+	if !keyless(all, "hat") || keyless(all, "hall") || keyless(all, "unplugged") || keyless(all, "nobody") {
+		t.Error("it doesn't know who can't dial")
+	}
 }
 
 // TestBackDuringACall: the Helm says what the box waits for, and pressing twice does no harm.

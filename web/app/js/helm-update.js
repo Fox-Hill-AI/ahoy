@@ -13,7 +13,7 @@ function says(u) {
     case 'coming': return { title: `${big(it)} is on its way`, text: 'Calls work as usual. You can close this page.', bar: u.percent || 0 };
     case 'waiting': return { title: `${big(it)} is on your box`, text: 'It starts as soon as nobody is on the phone.' };
     case 'returning': return { title: 'The version from before is coming back', text: 'It starts as soon as nobody is on the phone.' };
-    case 'starting': return { title: 'Your box is starting again', text: 'This takes about a minute. Until then, no calls get through.' };
+    case 'starting': return { title: 'Your box is starting again', text: 'This takes about a minute. Until then no calls get through, not even to 911.' };
     case 'trying': return { title: `Your box is trying out ${it}`, text: 'Calls work. If something is wrong in the next few minutes, the version from before comes back by itself, and everything you changed since the update is gone. So give it five minutes before you change anything.',
       more: h('button.link', { onclick: back }, 'Go back to the version from before') };
   }
@@ -41,7 +41,7 @@ function news(u) {
   const now = says(u);
   if (now) return show(now);
   if (!u.new || localStorage.getItem(LATER) === u.new) return null;
-  return h('section.card.ask', h('h3', `Ahoy ${u.new} is here`), h('p', u.notes || 'A newer version for your box.'), u.problem && h('p.warnbox', u.problem), h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute.'),
+  return h('section.card.ask', h('h3', `Ahoy ${u.new} is here`), h('p', u.notes || 'A newer version for your box.'), u.problem && h('p.warnbox', u.problem), h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute, and until then no calls get through, not even to 911.'),
     h('div.pair', install(u), h('button.btn.q', { onclick: () => { localStorage.setItem(LATER, u.new); redraw(); } }, 'Not now')));
 }
 
@@ -55,7 +55,7 @@ export function updates() {
   return card(u.new ? `Ahoy ${u.new} is here` : 'New versions',
     h('p', u.new ? u.notes || 'A newer version for your box.' : u.off ? 'Your box doesn’t look for new versions by itself.' : u.test ? 'Your box runs a test build. When there’s a newer version of Ahoy, you see it here.' : u.passed ? `Your box went back from Ahoy ${u.passed}, so it stays with Ahoy ${s.version} until there’s a newer one.` : u.looked ? `You have the newest one, Ahoy ${s.version}.` : 'When there’s a newer Ahoy, you can bring it to your box here.'),
     u.problem && h('p.warnbox', u.problem),
-    u.new && h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute. If the new version doesn’t run well, the one from before comes back by itself.'),
+    u.new && h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute, and until then no calls get through, not even to 911. If the new version doesn’t run well, the one from before comes back by itself.'),
     u.new && install(u),
     !u.off && h('button.btn.q.wide', { disabled: looking, onclick: e => busy(e.currentTarget, () => act(api('POST', 'update/look', {}))) }, icon('eye'), looking ? 'Looking…' : u.new ? 'Look again' : 'Look now'),
     !u.new && looked && h('p.fine', looked),

@@ -82,6 +82,7 @@ type Telephone struct {
 	Sign Sign
 	Here bool // plugged in, as far as we can tell
 	Up   bool // the handset is up
+	Keys bool // somebody can dial numbers on it, also 911
 	Used bool // somebody has lifted it since the box was switched on
 	Ours bool // it belongs to somebody in the home
 }
