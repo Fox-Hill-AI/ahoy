@@ -287,7 +287,7 @@ func TestUpgrade(t *testing.T) {
 		INSERT INTO people(id, home_id, name, flag, grown, captain, rules, created) VALUES('p', 'h', 'Juniper', '{}', 0, 0,
 		'{"week":[{"start":0,"mode":"bed"}],"end":[{"start":0,"mode":"open"}],"schoolDays":[false,true,true,true,true,true,false],"dayOff":"2026-12-24","who":{"open":"crew","school":"grown","quiet":"none","bed":"none"},"dailyMinutes":45}', 1);
 		INSERT INTO calls(id, from_id, from_peer, to_peer, from_counts, started) VALUES('c', 'p', '{}', '{}', 1, unixepoch() * 1000);
-		INSERT INTO lines(id, home_id, name, server, transport, username, auth_user, password, caller_id, country, register, rings, address, emergency, created) VALUES('l', 'h', 'Home', 'sip.example.com', 'udp', 'u', '', 'p', '', '1', 1, '["p"]', '12 Fox Hill Road', 1, 1)`)
+		INSERT INTO lines(id, home_id, name, server, transport, username, auth_user, password, caller_id, country, register, rings, address, emergency, created) VALUES('l', 'h', 'Home', 'sip.example.com', 'udp', 'u', '', 'p', '', '1', 1, '["p"]', '12 Harbor Street', 1, 1)`)
 	must(t, err)
 	must(t, db.Close())
 	must(t, open(t, path).Do(func(tx *Tx) error {

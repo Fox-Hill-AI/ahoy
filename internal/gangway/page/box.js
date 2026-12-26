@@ -109,9 +109,18 @@ async function join(name, password) {
 const cabled = () => s.cable === 'adapter';
 
 const here = () => s.phones.filter(p => p.state !== 'gone');
+let plugged = 0; // when somebody said so. They need a moment to do it
+const own = () => s.board || cabled() || here().length || went === 'plug'; // a phone hangs on this box itself, or should
+
+// server is for a computer that connects phones and isn't one. Those that talk to it over the network come later.
+const server = () => page(1, 'Your Ahoy is running', bell('ok', 'check'), h('p.sub', 'This computer now connects the phones of your family and friends. Next it gets an address, so that they can find it from anywhere.'),
+  h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'),
+  why('A phone company is mostly a list. It knows who belongs to which phone, who may call whom, and when. Your computer keeps that list now, and you are the one who fills it in. It also gives everyone the app, which is a web page on this computer.'),
+  h('button.link', { onclick: () => { plugged = Date.now(); go('plug'); } }, 'We have an ordinary home phone on an adapter'), copy());
 
 function phone() {
   if (s.board) return board();
+  if (!own()) return ['server', server];
   const on = here(), is = x => on.some(p => p.state === x);
   if (is('up') || is('used')) {
     return ['worked', () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', 'Somebody picked up, and the box heard it.'),
@@ -129,38 +138,51 @@ function phone() {
   }
   if (s.install === 'busy') return ['install', () => page(1, 'Setting up the adapter', wait('This takes up to two minutes.'), h('p.sub', 'It gets a new password and everything it needs to know, and then it starts again.'))];
   if (s.install === 'done' && s.waited < 240) return ['installed', () => page(1, 'Almost', wait('The adapter is starting again.'), h('p.sub', 'Your phone rings in a minute or two.'))];
-  if (s.waited < 120) {
+  if (s.waited < 120 || !s.adapters?.length && Date.now() - plugged < 120e3) {
     return ['plug' + s.cable, () => page(1, 'Plug the phone in', h('p.sub', 'Any ordinary home phone will do, new or old.'),
       h('ol.todo', h('li', h('span', h('b', 'The phone into the white adapter'), 'The small socket marked Phone.')), h('li', cabled() ? h('span', h('b', 'The adapter into the Raspberry Pi'), 'With the network cable that came with it.') : h('span', h('b', 'The adapter into your router'), 'With the network cable that came with it.')), h('li', h('span', h('b', 'The adapter into the wall'), 'It needs about two minutes to wake up. Then your phone rings.'))),
       wait('Looking for your phone'), skip(), copy())];
   }
   if (s.adapters?.length) return ['adapter' + s.adapters + s.install + s.left, adapter];
-  return ['none' + s.cable, () => page(1, 'No phone yet', h('p.sub', cabled() ? 'The box can’t see the adapter. Check these three:' : 'The box can’t see an adapter on your network. Check these three:'),
-    h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), cabled() ? 'One end in the adapter, the other in the Raspberry Pi.' : 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
+  return ['none' + s.cable, () => page(1, 'No phone yet', h('p.sub', cabled() ? 'The box can’t see the adapter. Check these four:' : 'The box can’t see an adapter on your network. Check these four:'),
+    h('ol.todo', h('li', h('span', h('b', 'Does a light shine on the adapter?'), 'If not, it has no power.')), h('li', h('span', h('b', 'Is its network cable in?'), cabled() ? 'One end in the adapter, the other in the Raspberry Pi.' : 'One end in the adapter, the other in your router, where this box is plugged in too.')), h('li', h('span', h('b', 'Is the phone in the right socket?'), 'It goes into the small socket marked Phone.')), h('li', h('span', h('b', 'Has it had five minutes?'), 'The first start takes the longest.'))),
     press('wide', 'Look again', () => post('look')), skip(), copy())];
 }
 
-// board is for a box with microphones, a speaker and a button on top, which needs no old phone.
+// board is for a box that is a phone itself: with a board that has microphones, a sound chip and a button, or with a
+// headset or whatever sound card the computer has.
+const button = () => s.board && (!s.plain || s.button);
+const dialing = () => s.keypad ? 'k' : button() ? 'b' : '';
+
 function board() {
-  const is = x => here().some(p => p.state === x);
-  const alone = h('details.why', h('summary', icon('question'), 'Try the sound without a call'), h('p', 'Hold the button on the board until all three lights turn pink. Speak after the beep, for as long as they stay pink. When one white light is left, you hear yourself.'));
+  const is = x => here().some(p => p.state === x), by = dialing();
+  const alone = !s.plain && h('details.why', h('summary', icon('question'), 'Try the sound without a call'), h('p', 'Hold the button on the board until all three lights turn pink. Speak after the beep, for as long as they stay pink. When one white light is left, you hear yourself.'));
+  if (s.broke && s.plain) {
+    return ['broke' + s.broke, () => page(1, 'The sound isn’t working yet', h('p.sub', 'This phone needs something to hear with and something to speak into.'),
+      h('ol.todo', h('li', h('span', h('b', 'Plug in a headset or a speakerphone'), 'One with a USB plug always works. Headphones alone have no microphone.')), h('li', h('span', h('b', 'Close other programs that use the sound'), 'Only one at a time can have it.')), h('li', h('span', h('b', 'Wait a few seconds'), 'This page goes on by itself.'))),
+      h('p.fine', 'What the box says: ' + s.broke), skip(), copy())];
+  }
   if (s.broke) {
     return ['broke' + s.broke, () => page(1, 'The sound isn’t working yet', h('p.sub', 'The box can’t find or use the sound board on top of it.'),
       h('ol.todo', h('li', h('span', h('b', 'Unplug the box'), 'Never move the board while it has power.')), h('li', h('span', h('b', 'Press the board all the way down'), 'It has to sit on all 40 pins, and lie over the box, not beside it.')), h('li', h('span', h('b', 'Plug it in again'), 'This page goes on by itself.'))),
       h('p.fine', 'What the box says: ' + s.broke), skip(), copy())];
   }
-  if (is('up') || is('used')) return ['worked' + !!s.keypad, () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', s.keypad ? 'The box answered.' : 'You pressed the button, and the box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
-  if (is('ringing')) return ['ringing' + !!s.keypad, () => page(1, 'Your box is ringing', bell('on'), h('p.sub', `Press ${s.keypad ? 'any number' : 'its button once'} and listen. It has something to say.`), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'), copy())];
+  if (is('up') || is('used')) return ['worked' + by, () => page(1, 'It works!', bell('ok', 'check'), h('p.sub', by === 'b' ? 'You pressed the button, and the box answered.' : 'The box answered.'), h('button.btn.wide', { onclick: () => go('address') }, 'Next: an address'), alone)];
+  if (is('ringing')) return ['ringing' + by, () => page(1, 'Your box is ringing', bell('on'), h('p.sub', `${by === 'b' ? 'Press its button once' : by ? 'Press any number' : 'Plug in a number pad, press any number,'} and listen. It has something to say.`), h('button.link', { onclick: () => go('address') }, 'It doesn’t ring, go on anyway'), copy())];
+  if (is('quiet') && !by) {
+    return ['keys', () => page(1, 'Plug in a number pad', h('p.sub', 'The sound works. Now this phone needs keys to dial with. Any number pad with a USB plug will do.'), wait('Looking for the keys'), skip(), copy())];
+  }
   if (is('quiet')) {
-    return ['found' + !!s.keypad, () => page(1, s.keypad ? 'Try the keypad' : 'Try the button', bell(''), h('p.sub', s.keypad ? 'Press any number and listen. The box talks to you.' : 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
-      h('details.why', h('summary', icon('question'), 'I don’t hear anything'), h('p', 'The board has no speaker of its own. Headphones or a speaker go into its round socket.')),
+    return ['found' + by, () => page(1, s.keypad ? 'Try the keypad' : 'Try the button', bell(''), h('p.sub', s.keypad ? 'Press any number and listen. The box talks to you.' : 'Press it once and listen. The box talks to you.'), press('wide', 'Ring it', () => post('ring')), alone,
+      h('details.why', h('summary', icon('question'), 'I don’t hear anything'), h('p', s.plain ? 'Is the headset on, or the speaker switched on? A bare speaker needs more volume than headphones do. The guide shows how to turn it up, and how to choose another sound card.' : 'The board has no speaker of its own. Headphones or a speaker go into its round socket.')),
       h('button.link', { onclick: () => go('address') }, 'Go on'), copy())];
   }
   return ['waking', () => page(1, 'One moment', wait('The box is getting its sound ready'), skip(), copy())];
 }
 
 const skip = () => h('button.link', { onclick: () => go('address') }, 'No phone at hand? Go on without one');
-const copy = () => h('button.link', { onclick: () => go('copy') }, 'I have a copy from my old box');
+let from = '';
+const copy = () => h('button.link', { onclick: () => { from = went; go('copy'); } }, 'I have a copy from my old box');
 
 function restore() {
   const word = h('input', { type: 'text', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', required: true }), file = h('input', { type: 'file', required: true }), say = h('p.wrong', { role: 'alert' });
@@ -175,7 +197,7 @@ function restore() {
     }); } },
       field('The copy', file, 'Its name starts with ahoy-copy'), field('Its password', word, 'The one you chose when you saved it'), say, h('button.btn.wide', { type: 'submit' }, 'Use this copy')),
     h('p.fine', 'Unplug the old box first, if it still runs. Two boxes with one address get in each other’s way. When the copy is old, Tailscale may ask you to sign in once more.'),
-    h('button.link', { onclick: () => go('') }, icon('arrow-left'), 'Back'));
+    h('button.link', { onclick: () => go(from) }, icon('arrow-left'), 'Back'));
 }
 
 function adapter() {
@@ -219,11 +241,11 @@ function choose() {
   const at = h('input', { type: 'url', placeholder: 'https://…', autocomplete: 'off', 'aria-label': 'Address of your Ahoy' }), say = h('p.wrong', { role: 'alert' });
   return page(2, 'Give it an address', h('p.sub', 'Friends’ and grandparents’ phones have to find this box from where they live. So it gets a web address of its own.'),
     h('section.card', h('h3', 'Get a free address'), h('p', 'It comes from Tailscale, a company that connects computers. You need a free account there: sign in with Google, Apple, Microsoft or GitHub. No credit card.'), press('wide', 'Get our address', () => post('address'))),
-    h('section.card', h('h3', 'We already have Ahoy'), h('p', 'Is your family on a friend’s or relative’s Ahoy? Then this box only connects your home phone to it.'),
+    h('section.card', h('h3', 'We already have Ahoy'), h('p', 'Is your family on a friend’s or relative’s Ahoy? ' + (own() ? `Then this box only connects your ${s.board ? '' : 'home '}phone to it.` : 'Then you need no box of your own. Use it only if you want to plug a home phone into it.')),
       h('form.line', { onsubmit: e => { e.preventDefault(); busy(e.submitter, async () => { say.textContent = await post('there', { server: at.value }); }); } }, at, h('button.btn.q', { type: 'submit' }, 'Use it')), say),
     why('At home, this box has a number like a hotel room: ' + s.here.replace('http://', '') + '. Inside the hotel everybody can find room 20. From outside you need the hotel’s address, and somebody at the desk. That’s what the box gets now. Your calls are locked before they leave the box, so the people at the desk can’t listen.'),
     copy(),
-    h('button.link', { onclick: () => go('') }, icon('arrow-left'), 'Back to the phone'));
+    h('button.link', { onclick: () => go('') }, icon('arrow-left'), own() ? 'Back to the phone' : 'Back'));
 }
 
 /* ---------- 3. the captain ---------- */
@@ -231,7 +253,7 @@ function choose() {
 function ready() {
   return page(3, 'Ready for its captain', who('A job for the grown-up'), h('p.sub', 'Open Ahoy on your own cell phone. You become the captain: the one who decides who can call, and when.'),
     s.link ? [h('a.btn.wide', { href: s.link }, 'Open it on this phone'), h('section.card', h('h3', 'On another phone?'), h('p', 'Point its camera here.'), qr(s.link, 'Code that opens Ahoy'))] : wait('Getting the link ready'),
-    h('section.card', h('h3', 'What comes after that'), h('ol.todo', h('li', h('span', h('b', 'Add your kid'), 'And set the hours for friends.')), h('li', h('span', h('b', 'Say whose phone this is'), 'The home phone is waiting there already.')), h('li', h('span', h('b', 'Invite the first friend'), 'Their parent gets a link and has to say yes too.')))),
+    h('section.card', h('h3', 'What comes after that'), h('ol.todo', h('li', h('span', h('b', 'Add your kid'), 'And set the hours for friends.')), h('li', s.phones.length ? h('span', h('b', 'Say whose phone this is'), 'It’s waiting there already.') : h('span', h('b', 'Set up their phone'), 'The app on a cell phone, a tablet, or a computer, or a phone you built.')), h('li', h('span', h('b', 'Invite the first friend'), 'Their parent gets a link and has to say yes too.')))),
     h('p.fine', 'Your address from now on: ' + s.name + '. It works everywhere, not only at home.'), copy());
 }
 
@@ -244,7 +266,8 @@ const phones = () => [s.board && onTop(), ...s.phones.filter(p => p.name !== 'ha
 const onTop = () => {
   const p = s.phones.find(p => p.name === 'hat');
   if (s.broke || !p) return row('off', 'This box: no sound', s.broke || 'It is getting ready.');
-  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), s.keypad ? 'Dial on its keypad. Every number answers, and Backspace or the button hangs up.' : 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown(s.keypad ? 'Press any number.' : 'Press its button.'));
+  if (!dialing()) return row('new', 'This box: no keys', 'Plug in a number pad with a USB plug, so that it can dial and answer.');
+  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), s.keypad ? `Dial on its keypad. Every number answers, and Backspace${button() ? ' or the button' : ''} hangs up.` : 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown(s.keypad ? 'Press any number.' : 'Press its button.'));
 };
 const asleep = () => s.wake || s.moved && s.waited > 180;
 const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'The white adapter is still looking for this box in the old place. Unplug it for ten seconds, then plug it back in.'));
@@ -255,22 +278,22 @@ function ship() {
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
   return page(0, s.down || s.taken || s.wake || says[0] === 'off' ? 'Something needs a look' : 'All is well',
     s.taken && h('section.card', h('h3', 'Somebody has lost all their phones'), h('p', 'That’s what they said on another screen here at home, and now they have to sign in at Tailscale to show that they’re a captain. If you don’t know who it is, don’t sign in there for the next fifteen minutes.')),
-    h('section.card', row(...says), phones(), !s.board && !s.phones.length && row('new', 'No home phone', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug an adapter into your router and press Add a phone.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
+    h('section.card', row(...says), phones(), cabled() && !s.board && !s.phones.length && row('new', 'No home phone', 'Plug the adapter into the Raspberry Pi and the wall.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
     moved(),
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
     soon && !s.url && h('section.card', h('h3', 'Sign in again soon'), h('p', `The sign-in at Tailscale runs out on ${when(s.ends)}. It takes a minute, and nothing changes for your phones.`), press('wide', 'Sign in again', () => post('renew'))),
     h('a.btn.wide', { href: 'https://' + s.name }, 'Open Ahoy'),
     h('section.card', h('h3', 'A copy of everything'), h('p', 'If this box ever breaks, a new one can go on with your copy: same phones, same friends, same address. To save one, open the Helm in Ahoy, then Settings.'), row(s.copied ? '' : 'new', s.copied ? `Last saved on ${when(s.copied)}` : 'Not saved yet')),
-    h('div.also', !cabled() && press('wide.q', 'Add a phone', () => post('welcome'), () => go('more')),
+    h('div.also', !cabled() && press('wide.q', 'Add a home phone', () => post('welcome'), () => go('more')),
       s.ends && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. ${soon ? '' : 'This page reminds you. '}To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
       s.step === 'ready' && press('wide.q', 'I’ve lost all my phones', () => post('lost'))));
 }
 
-const more = () => page(0, 'Another phone', h('p.sub', 'Plug the new adapter into your router and the wall now. For the next fifteen minutes the box lets it in.'), h('section.card', phones()), h('p.fine', 'When its phone rings or gives a dial tone, open the Helm in Ahoy and say whose it is.'), h('button.btn.wide.q', { onclick: () => go('') }, 'Done'));
+const more = () => page(0, 'Another home phone', h('p.sub', 'Plug the new adapter into your router and the wall now. For the next fifteen minutes the box lets it in.'), h('section.card', phones()), h('p.fine', 'When its phone rings or gives a dial tone, open the Helm in Ahoy and say whose it is.'), h('button.btn.wide.q', { onclick: () => go('') }, 'Done'));
 
 const other = () => page(0, 'Your phone is on board', h('p.sub', 'This box connects your home phone to the Ahoy at ' + s.server.replace('https://', '') + '.'),
   h('section.card', phones(), !s.board && !s.phones.length && row('new', 'No home phone yet', cabled() ? 'Plug the adapter into the Raspberry Pi and the wall.' : 'Plug the adapter into your router and the wall.')), moved(),
-  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.keypad ? 'Press any number on its keypad' : s.board ? 'Press the button on the box' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
+  s.phones.some(p => !p.ours) && h('section.card', h('h3', 'Give the phone to somebody'), h('ol.todo', h('li', h('span', h('b', s.keypad ? 'Press any number on its keypad' : button() ? 'Press the button on the box' : s.board ? 'Plug in a number pad and press any number' : 'Pick up the home phone'), 'It reads out six numbers. A good job for your kid.')), h('li', h('span', h('b', 'Open Ahoy on your own phone'), 'Go to the Helm and choose your kid.')), h('li', h('span', h('b', 'Press Set up a phone and type the numbers'), 'Done.')))),
   h('a.btn.wide', { href: s.server }, 'Open Ahoy'),
   !s.phones.some(p => p.ours) && press('wide.q', 'Use another Ahoy', () => post('there', { server: '' }), () => go('address')));
 
@@ -284,13 +307,21 @@ const wrecked = () => page(0, 'The box can’t read its card', h('p.sub', 'Unplu
   h('section.card', h('h3', 'Is this page still here after that?'), h('p', 'Then the memory card is probably worn out. Put a fresh one into the box, the way you did at the start, and use the copy you saved.')),
   h('p.fine', 'No copy? Then the box starts from the beginning, and your family sets it up again.'));
 
+// typed are commands for people to type. A line breaks between two words only, so that nobody reads "ahoy-" for "ahoy".
+const typed = (...lines) => lines.map(l => h('pre', l.split(' ').map((w, i) => [i > 0 && ' ', h('span.nb', w)])));
+
+const elsewhere = () => page(0, 'This computer has another Ahoy', h('p.sub', 'Your family is on it already, as a server with an address of its own. It’s off while this one is on, so nobody can call.'),
+  h('section.card', h('h3', 'Turn it on again'), h('p', 'Type this on the computer:'), typed('sudo systemctl disable --now ahoy-box', 'sudo systemctl enable --now ahoy')),
+  h('section.card', h('h3', 'Should this computer be a phone, too?'), h('p', 'Then turn on ahoy-phone next to it. The guide “Make a phone from any Linux computer” shows how.')));
+
 function view() {
   if (s.own) {
     if (!asked) lock().catch(() => {}); // so that it is here when somebody presses Connect
     return ashore();
   }
   if (s.wrecked) return ['wrecked', wrecked];
-  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi, s.keypad]);
+  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi, dialing(), s.button]);
+  if (s.elsewhere) return ['elsewhere', elsewhere];
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];
   if (went === 'copy') return ['copy', restore];
@@ -316,7 +347,7 @@ async function look() {
     failed = 0;
     draw();
     // Nobody has to press a button for us to look around, but not all the time either.
-    if (!s.own && !s.home && s.waited > 110 && !here().length && s.install !== 'busy' && Date.now() - looked > 45e3) { looked = Date.now(); post('look'); }
+    if (!s.own && !s.home && (cabled() || went === 'plug') && s.waited > 110 && !here().length && s.install !== 'busy' && Date.now() - looked > 45e3) { looked = Date.now(); post('look'); }
   } catch {
     if (sent) return; // the box has gone to try it, as we said
     if (++failed === 5) {

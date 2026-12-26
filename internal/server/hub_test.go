@@ -901,7 +901,7 @@ func TestTheTestCall(t *testing.T) {
 			t.Errorf("without a line: %+v", r)
 		}
 		f.do(func(tx *store.Tx) error {
-			for _, l := range []store.Line{{ID: "a", HomeID: "a"}, {ID: "b", HomeID: "a", Emergency: true, Address: "12 Fox Hill Road"}, {ID: "z", HomeID: "b"}} {
+			for _, l := range []store.Line{{ID: "a", HomeID: "a"}, {ID: "b", HomeID: "a", Emergency: true, Address: "12 Harbor Street"}, {ID: "z", HomeID: "b"}} {
 				l.Name, l.Server, l.Transport, l.User, l.Country = l.ID, "sip.example.com", "udp", "u", "1"
 				if err := tx.AddLine(l); err != nil {
 					return err

@@ -9,6 +9,9 @@ the microphones, listens at the speaker, and lets the microphones hear the speak
     go build -o ahoy ./cmd/ahoy
     cd test && EMULATOR=/tmp/hat/boot.sh AHOY=../ahoy node hat/hat.mjs   # about a minute
 
+With `KIND=phone` the same computer is an ordinary one with a headset: `--phone` instead of `--hat`, a sound card with 48,000 numbers a
+second and one microphone, no lights, and a button on a pin.
+
 `SHOW=1` also prints what the emulated computer says. It needs `qemu-system-aarch64`, `dtc`, `cpio`, `dpkg-deb`, `unzstd`,
 and Playwright like the other tests in `test`. It isn't part of `test/all.sh`: the emulation is slow, and on a busy
 computer the sound has holes, which a real Raspberry Pi shouldn't have. If the calls fail, try `NICE=-15` as root.

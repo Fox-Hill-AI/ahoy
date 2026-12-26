@@ -51,6 +51,7 @@ type plugged struct {
 	t    *testing.T
 	at   string
 	web  *http.Client
+	log  *diary
 	stop func()
 }
 
@@ -79,7 +80,7 @@ func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir strin
 		}
 	}()
 	jar, _ := cookiejar.New(nil)
-	p := &plugged{t: t, at: "http://" + at, web: &http.Client{Jar: jar, Timeout: 10 * time.Second}}
+	p := &plugged{t: t, at: "http://" + at, web: &http.Client{Jar: jar, Timeout: 10 * time.Second}, log: log}
 	p.stop = sync.OnceFunc(func() { cancel(); <-done })
 	t.Cleanup(func() {
 		p.stop()
@@ -494,6 +495,8 @@ func TestAFamilyMovesInWhileACopyArrives(t *testing.T) {
 	}
 
 	copied := copyOf(t, password, map[string]string{"box.json": mine})
+	came := func() int { return strings.Count(p.log.String(), "a copy of another box is on its way") }
+	before := came()
 	in, out := io.Pipe()
 	form := multipart.NewWriter(out)
 	said := make(chan string, 1)
@@ -510,6 +513,7 @@ func TestAFamilyMovesInWhileACopyArrives(t *testing.T) {
 	_ = form.WriteField("password", password)
 	f, _ := form.CreateFormFile("copy", "ahoy-copy.ahoy")
 	_, _ = f.Write(copied[:len(copied)/2])
+	within(t, 5*time.Second, "the first half of the copy arrives", func() bool { return came() > before })
 	if say := p.restore(password, copied); !strings.Contains(say, "already") {
 		t.Errorf("a second copy at the same time: %q", say)
 	}

@@ -125,21 +125,44 @@ func watchKeypads(log *slog.Logger) func(context.Context, func(int), func(byte))
 }
 
 // isKeypad says whether a device has the ten digits. Every Raspberry Pi has one with digits that nobody has plugged in:
-// the remote control of a television, which comes through the HDMI cable.
-func isKeypad(bus uint16, has []byte) bool {
-	const television = 0x1e
+// the remote control of a television, which comes through the HDMI cable. And the keyboard that is built into a laptop
+// belongs to whoever uses the laptop. It has letters, and isn't on a plug, or an Apple says so in its name.
+func isKeypad(bus uint16, name string, has []byte) bool {
+	const usb, bluetooth, laptop, television = 3, 5, 0x11, 0x1e
+	letters := false
+	for code := range uint16(len(has) * 8) {
+		letters = letters || isLetter(code) && has[code/8]&(1<<(code%8)) != 0
+	}
+	if bus == television || bus == laptop || letters && bus != usb && bus != bluetooth || strings.Contains(name, "Internal Keyboard") {
+		return false
+	}
 	digits := map[byte]bool{}
 	for code, k := range keyNames {
 		if k >= '0' && k <= '9' && has[code/8]&(1<<(code%8)) != 0 {
 			digits[k] = true
 		}
 	}
-	return len(digits) == 10 && bus != television
+	return len(digits) == 10
 }
 
-// openKeypad opens a device if it is a keypad, and takes it for us alone. Nothing that is typed there should
-// also reach the login of this computer.
-func openKeypad(path string) (*os.File, string, error) {
+// Keypads are the names of those that are plugged in.
+func Keypads() (names []string, err error) {
+	all, _ := filepath.Glob("/dev/input/event*")
+	for _, path := range all {
+		f, name, e := lookAt(path)
+		if e != nil {
+			err = e
+		}
+		if f != nil {
+			_ = f.Close()
+			names = append(names, name)
+		}
+	}
+	return names, err
+}
+
+// lookAt opens a device if it is a keypad.
+func lookAt(path string) (*os.File, string, error) {
 	f, err := os.OpenFile(path, os.O_RDWR|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if err != nil {
 		return nil, "", err
@@ -150,8 +173,21 @@ func openKeypad(path string) (*os.File, string, error) {
 	if err == nil {
 		err = ioctl(f, ior('E', 0x20+kindKey, unsafe.Sizeof(has)), unsafe.Pointer(&has))
 	}
-	if err != nil || !isKeypad(id[0], has[:]) {
+	var raw [80]byte
+	_ = ioctl(f, ior('E', 0x06, unsafe.Sizeof(raw)), unsafe.Pointer(&raw))
+	name := strings.TrimRight(string(raw[:]), "\x00 ")
+	if err != nil || !isKeypad(id[0], name, has[:]) {
 		_ = f.Close()
+		return nil, "", err
+	}
+	return f, name, nil
+}
+
+// openKeypad opens a device if it is a keypad, and takes it for us alone. Nothing that is typed there should
+// also reach the login of this computer.
+func openKeypad(path string) (*os.File, string, error) {
+	f, name, err := lookAt(path)
+	if f == nil {
 		return nil, "", err
 	}
 	one := int32(1)
@@ -159,12 +195,10 @@ func openKeypad(path string) (*os.File, string, error) {
 		_ = f.Close()
 		return nil, "", err
 	}
-	var name [80]byte
-	_ = ioctl(f, ior('E', 0x06, unsafe.Sizeof(name)), unsafe.Pointer(&name))
 	// Some number pads send arrows as long as the light for Num Lock is off.
 	on := keyEvent{kind: kindLight, code: numLight, value: 1}
 	_, _ = f.Write(unsafe.Slice((*byte)(unsafe.Pointer(&on)), unsafe.Sizeof(on)))
-	return f, strings.TrimRight(string(name[:]), "\x00 "), nil
+	return f, name, nil
 }
 
 // readKeypad passes on every press, until ctx ends or the keypad is gone. When somebody types a letter, it is a

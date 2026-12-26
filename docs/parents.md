@@ -35,6 +35,9 @@ You buy the parts once. Ahoy is free. There's no monthly bill, unless you want a
 The [build guide](build.md) lists the parts and shows how to put Ahoy on the memory card. You don't have to solder anything or write any
 code.
 
+These aren't the only parts that work. An old laptop with a headset can be the phone, and so can a tablet. [Choose your
+hardware](hardware.md) compares them.
+
 ## Set it up together
 
 The build guide has the first four steps in smaller pieces. If you come from there, go on with step 5.

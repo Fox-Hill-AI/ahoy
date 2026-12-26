@@ -36,9 +36,10 @@ func TestRoom(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
 	// The volume is tried on another pretend sound card, because this one has none.
-	if n, err := findCard("Dummy"); err != nil {
+	dummy, _, err := Find(Config{Sound: "Dummy"})
+	if err != nil {
 		t.Error(err)
-	} else if err := volumeWorks("/dev/snd/controlC" + n); err != nil {
+	} else if err := volumeWorks("/dev/snd/controlC" + dummy.Number); err != nil {
 		t.Error("the volume: ", err)
 	} else {
 		log.Info("the volume can be set")
@@ -58,11 +59,17 @@ func TestRoom(t *testing.T) {
 	var pad *os.File // hold mu
 	var mu sync.Mutex
 
-	n, err := findCard("Loopback")
+	at, err := find(Config{Sound: "Loopback:1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := openPCM("/dev/snd/pcmC"+n+"D1", 8000, log)
+	// The pretend sound card takes over the way in which this side of it works. So it is the board, or like most
+	// headsets with a USB plug: one microphone, and only the speed of music.
+	kind := [2]how{{speed: 8000, channels: 2}, {speed: 8000, channels: 2}}
+	if os.Getenv("KIND") == "phone" {
+		kind = [2]how{{speed: 48000, channels: 1}, {speed: 48000, channels: 2}}
+	}
+	c, err := openAt(at.speaker.path("p"), at.mic.path("c"), kind, log)
 	if err != nil {
 		t.Fatal(err)
 	}

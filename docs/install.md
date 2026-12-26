@@ -8,19 +8,29 @@ and a secure address (https). Without https, browsers don't let a page use the m
 
 ## The short way: an Ahoy box
 
-On a computer at home that is always on, Linux or not:
+This is for a computer at home that is always on. [Choose your hardware](hardware.md#pick-a-server) helps you find one.
+
+**On a Raspberry Pi, Debian, or Ubuntu**, [get the package](#raspberry-pi-debian-ubuntu), and then:
+
+```sh
+sudo apt install ./ahoyphone_0.1.0_arm64.deb
+sudo systemctl enable --now ahoy-box
+```
+
+**On any other computer**, run the program, and keep it running:
 
 ```sh
 ahoy box
 ```
 
-Open that computer's address in a browser on the same network, without https. The page leads through the rest: a phone on that
-computer if it has one, a secure address by way of a free Tailscale account, and the link that makes you captain. You forward no port and need no
-domain name, and other families need nothing from Tailscale. Later the same page says what works. It needs port 80, so on Linux run
-it with that right, or choose another port with `--listen :8000` (then phone adapters can't find it by themselves).
+Then open [http://ahoy.local](http://ahoy.local) on a cell phone or computer on the same network, or the address of that computer. The page
+leads you through the rest: a phone on that computer if it is one, a secure address by way of a free Tailscale account, and the link that
+makes you captain. You forward no port and need no domain name, and other families need nothing from Tailscale. Later the same page says
+what works. It uses port 80. If something else has that port, choose another one with `--listen :8000`.
 
-On a Raspberry Pi with a sound board and a keypad, all this comes with the [phone you build](build.md). There is also a
-[ready memory card](../deploy/card/README.md) for a [home phone on an adapter](home-phone.md), which is set aside for now.
+The settings of the package are in `/etc/ahoy/box.conf`. A line counts only without the `#` at its start. One of them turns the same computer [into a phone](any-computer.md). A Raspberry
+Pi with a sound board and a keypad gets all this from the card in the [build guide](build.md). There is also a
+[memory card](../deploy/card/README.md) for a [home phone on an adapter](home-phone.md), which is set aside for now.
 
 This way calls that find no direct path go through Tailscale's servers, still encrypted. Tailscale calls this feature (Funnel) a
 beta and limits how much goes through, without saying how much. We've tried it with one
@@ -163,7 +173,9 @@ sudo journalctl -u ahoy -n 20     # shows the link that sets up your home
 ```
 
 It runs as its own user, `ahoy`, and keeps everything in `/var/lib/ahoy`. After a change to the settings:
-`sudo systemctl restart ahoy`.
+`sudo systemctl restart ahoy`. The package holds two services for a server, `ahoy` for this way and `ahoy-box` for the short one. Turn on only
+one of them. A third one, `ahoy-phone`, makes the same computer or another one
+[a phone](any-computer.md#if-this-computer-is-a-server-already).
 
 ### Docker
 
@@ -194,8 +206,7 @@ Then, in the Helm:
 4. **Add somebody** to the crew. The family is in it from the start, and nobody else can call until you do this.
 5. **Add a grown-up** under **Settings**, or keep a phone of your own as a spare. A captain without any phone needs the server to get back in.
 
-To make an old phone or tablet a kid's phone, open the address in Chrome and choose **Add to Home screen** from its menu.
-Keep it plugged in and open: a browser that sleeps can only show a notification, not ring.
+To make an old cell phone or tablet a kid's phone, follow [Use an old cell phone or tablet](old-phones.md).
 
 Outside the US and Canada, set `AHOY_EMERGENCY` to your emergency numbers, the usual one first, such as `999,112`. The phone
 you build and the ready memory card can't do that yet. Ahoy refuses these numbers and tells the kid to use another phone,

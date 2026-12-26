@@ -7,6 +7,8 @@ After=network.target NetworkManager.service sound.target modprobe@snd.service mo
 StartLimitIntervalSec=0
 
 [Service]
+# More settings, for people who like to try things. "ahoy box -h" explains them: --debug is AHOY_DEBUG=true here.
+EnvironmentFile=-/etc/ahoy/box.conf
 ExecStart=/opt/ahoy/ahoy box --hat --data /var/lib/ahoy --card /boot/firmware
 Restart=always
 RestartSec=3

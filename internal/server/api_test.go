@@ -608,7 +608,7 @@ func TestLineSettings(t *testing.T) {
 	if got.Emergency || len(got.Rings) != 1 || got.State != "ready" {
 		t.Errorf("a new line: %+v", got)
 	}
-	dad.do("PATCH", "/api/v1/lines/"+l, answer{"address": "12 Fox Hill Road, Santa Fe NM 87501", "emergency": true}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"address": "12 Harbor Street, Springfield", "emergency": true}, 200)
 	if got := dad.helm().Lines[0]; !got.Emergency || got.Confirmed == nil {
 		t.Errorf("911 should be on now: %+v", got)
 	}
@@ -653,7 +653,7 @@ func TestLineSettings(t *testing.T) {
 		change   answer
 		same, on bool
 	}{
-		{answer{"address": "13 Fox Hill Road, Santa Fe NM 87501"}, false, true},
+		{answer{"address": "13 Harbor Street, Springfield"}, false, true},
 		{answer{"wrong": true}, false, true},
 		{answer{"name": "Home number"}, true, true},
 		{answer{"testNumber": "4443"}, true, true},
@@ -662,7 +662,7 @@ func TestLineSettings(t *testing.T) {
 		{answer{"number": "646 555 0124", "callerId": "6465550123"}, true, true},
 		{answer{"number": ""}, false, true},
 		{answer{"number": "646 555 0123"}, true, true},
-		{answer{"address": "14 Fox Hill Road, Santa Fe NM 87501", "emergency": true}, false, true},
+		{answer{"address": "14 Harbor Street, Springfield", "emergency": true}, false, true},
 		{answer{"user": "200"}, false, false},
 	} {
 		dad.do("PATCH", "/api/v1/lines/"+l, answer{"emergency": true}, 200)

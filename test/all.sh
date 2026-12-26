@@ -1,6 +1,6 @@
 #!/bin/sh
 # Every test that a computer can run by itself, in the order they fail fastest. Needs Go, Node, Asterisk and certutil, see
-# CONTRIBUTING.md. While the repository is private, GitHub doesn't run them: run this before you push.
+# CONTRIBUTING.md. GitHub runs them again on every pull request. This way you know sooner.
 set -eu
 cd "$(dirname "$0")/.."
 say() { printf '\n== %s\n' "$*"; }
@@ -25,4 +25,4 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 deploy/release.sh 0.0.1 "$out" > /dev/null
 ls "$out"
-say "All good. Not tried here: the installed service and the Docker image (see the job 'install' in .github/workflows/test.yml)"
+say "All good. Only GitHub tries the installed service and the Docker image (the job 'install' in .github/workflows/test.yml)"

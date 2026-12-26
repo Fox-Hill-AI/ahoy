@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
+	"github.com/Fox-Hill-AI/ahoy/internal/hat"
 )
 
 // TestWell: whoever looks after the box learns when a part of it doesn't run, although the page is there.
@@ -67,7 +68,7 @@ func TestWellWithABoard(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
-		done <- lives(ctx, given{dir: t.TempDir(), listen: at, loopback: true, board: true, sound: "no-such-card", log: slog.New(slog.DiscardHandler)})
+		done <- lives(ctx, given{dir: t.TempDir(), listen: at, loopback: true, self: &hat.Config{Sound: "no-such-card"}, log: slog.New(slog.DiscardHandler)})
 	}()
 	well := func() bool {
 		r, err := http.Get("http://" + at + "/healthz") //nolint:noctx // our own box

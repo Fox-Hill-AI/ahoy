@@ -1,5 +1,5 @@
-# GitHub runs these for free on a public repository. On a private one they would cost money, so there they are skipped:
-# run test/all.sh on your own computer before you push.
+# GitHub runs these for free, because Ahoy is public. In a private copy they would cost money, so there they are skipped:
+# run test/all.sh on your own computer instead.
 name: Test
 on:
   pull_request:
@@ -15,7 +15,7 @@ jobs:
   program:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -34,7 +34,7 @@ jobs:
   browsers:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -76,6 +76,11 @@ jobs:
           sudo ahoy backup "$RUNNER_TEMP/copy.db"
           sudo systemctl stop ahoy
           sudo journalctl -u ahoy --no-pager | tail -20
+          sudo systemctl start ahoy-box
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost/
+          grep -qi ahoy page.html
+          sudo systemctl stop ahoy-box
+          sudo journalctl -u ahoy-box --no-pager | tail -20
       - name: Build the image and start it as the guide says
         run: |
           sed -i 's/AHOY_DOMAIN: ahoy.example.com/AHOY_LISTEN: ":8080"/' compose.yaml

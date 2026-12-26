@@ -366,7 +366,7 @@ func TestTheHelmsCode(t *testing.T) {
 	})
 	old.do("POST", "/api/v1/helm/open", answer{"code": "4711"}, 200)
 	w.until(protocol.HelmIs)
-	old.do("PATCH", "/api/v1/home", answer{"name": "Fox Hill Farm"}, 200)
+	old.do("PATCH", "/api/v1/home", answer{"name": "Harbor Farm"}, 200)
 
 	// Somebody tries them all.
 	v.s.limits.left = nil

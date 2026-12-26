@@ -24,14 +24,14 @@ import (
 )
 
 func runBridge(ctx context.Context, args []string) error {
-	f := newFlags("bridge", "Makes an old telephone an Ahoy phone. The telephone hangs on a phone adapter, a small box\nwith a phone socket. Lift the handset of a new one and it reads out six numbers. A captain\ntypes them in the Helm.")
+	f := newFlags("bridge", "Makes this computer an Ahoy phone, or an old telephone on a phone adapter, a small box with a\nphone socket. A new phone reads out six numbers when you pick it up. A captain types them in\nthe Helm.")
 	dir := f.data()
 	at := f.String("server", "", "the `address` of your Ahoy server, such as https://ahoy.example.com")
 	name := f.String("name", "Home phone", "what a new telephone is called in the Helm")
 	cable := f.String("cable", "", "the network `port` of this computer that the adapter is plugged into, such as eth0. It then sets the adapter up by itself (Linux). Leave it out when the adapter is on your home network")
 	own := f.String("net", "", "our own `address` towards the adapter (default 10.77.0.1/24 on a cable, otherwise the address of this computer)")
 	card := f.String("card", "", "a `folder` with ahoy.txt and phone.txt, settings that a person can change with any computer")
-	board, sound := f.hat()
+	self := f.self()
 	pretend := f.Bool("pretend", false, "no telephone at all: lift, dial and hang up by typing, to try things out")
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
@@ -58,15 +58,19 @@ func runBridge(ctx context.Context, args []string) error {
 		}
 		*at = "http://localhost:8080"
 	}
-	if *board && (*pretend || *cable != "") {
-		return errors.New("--hat goes with neither --cable nor --pretend")
+	is, err := self(*card, log)
+	if err != nil {
+		return err
+	}
+	if is != nil && (*pretend || *cable != "") {
+		return errors.New("--phone and --hat go with neither --cable nor --pretend")
 	}
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	front := &front{}
 	var top *hat.Hat
-	if *board {
-		top = front.hat(*card, *sound, log)
+	if is != nil {
+		top = front.hat(*is)
 	}
 	b, err := bridge.New(ctx, bridge.Config{Server: *at, Dir: *dir, Name: *name, App: "Ahoy Bridge " + version, Log: log, Show: front.sign, Media: media.Config{Loopback: *pretend}})
 	if err != nil {
@@ -138,17 +142,36 @@ type front struct {
 	other   *hat.Hat
 }
 
-func (f flags) hat() (on *bool, sound *string) {
-	return f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, and so does a USB number pad, so it needs no old telephone"),
-		f.String("sound", "", "with --hat: the `name` of another sound card to use, from /proc/asound/cards")
+// self are the settings of a computer that is a telephone itself. What it gives back tells them once they are read, and
+// nil when this computer isn't one.
+func (f flags) self() func(card string, log *slog.Logger) (*hat.Config, error) {
+	board := f.Bool("hat", false, "this is a Raspberry Pi with a ReSpeaker 2-Mics Pi HAT, version 2.0: its button calls, answers and hangs up, and so does a USB number pad, so it needs no old telephone")
+	computer := f.Bool("phone", false, "this computer is a phone itself, with a headset, a speakerphone or whatever sound card it has, and a USB number pad to dial (Linux)")
+	sound := f.String("sound", "", "with --phone or --hat: the `name` of the sound card to use. ahoy sound shows them all")
+	mic := f.String("mic", "", "with --phone or --hat: the `name` of another sound card for the microphone")
+	volume := f.Int("volume", 0, "with --phone or --hat: how loud, `from 1 to 10`. Without it, 6, or what hat.txt on the memory card says")
+	button := f.Int("button", 0, "with --phone: the GPIO `number` of a button on a Raspberry Pi, such as 17. It calls, answers and hangs up. Its other leg goes to ground")
+	return func(card string, log *slog.Logger) (*hat.Config, error) {
+		c := hat.Config{Sound: *sound, Mic: *mic, Any: *computer, Volume: *volume, Button: *button, Log: log}
+		if card != "" {
+			c.Settings = filepath.Join(card, "hat.txt")
+		}
+		switch {
+		case *board && *computer:
+			return nil, errors.New("--hat is for the sound board, and --phone for any other sound card. Choose one")
+		case *volume < 0 || *volume > 10:
+			return nil, errors.New("--volume goes from 1 to 10")
+		case *board && *button != 0:
+			return nil, errors.New("the board has its own button. Leave out --button, or use --phone")
+		case !*board && !*computer:
+			return nil, nil
+		}
+		return &c, nil
+	}
 }
 
-// hat is a telephone on top of this computer, with lights of its own.
-func (f *front) hat(card, sound string, log *slog.Logger) *hat.Hat {
-	c := hat.Config{Sound: sound, Log: log}
-	if card != "" {
-		c.Settings = filepath.Join(card, "hat.txt")
-	}
+// hat is this computer as a telephone. A board on top has lights of its own.
+func (f *front) hat(c hat.Config) *hat.Hat {
 	f.other = hat.New(c)
 	return f.other
 }
