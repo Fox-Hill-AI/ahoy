@@ -14,10 +14,10 @@ the calls. One computer can do both jobs. If your kid joins a friend's Ahoy, you
 | Phone | What you need | Good for | Guide |
 |---|---|---|---|
 | **The app** | An old cell phone, a tablet, or a laptop | Starting today, with nothing to buy | [Use an old cell phone or tablet](old-phones.md) |
-| **The Ahoy kit** | Our small board, a handset, and twelve keys. You put them together without soldering | A real phone with the fewest steps. It needs a server | The booklet in the box |
+| **The Ahoy kit** | Our small board, a handset, and twelve keys. You put them together without soldering | A real phone with the fewest steps. It needs a server | The booklet in the box, and [its program](../kit/esp32/README.md) |
 | **A Raspberry Pi with a sound board** | A Raspberry Pi, a sound board, a keypad, and a speaker | A weekend project. It's phone and server in one | [Build guide](build.md) |
 | **Any Linux computer** | A Raspberry Pi, an old laptop, or a small office PC, with a USB headset and a USB number pad | Using parts you already have | [Make a phone from any Linux computer](any-computer.md) |
-| **Your own design** | Whatever you like to build | Hobbyists, science fairs, and school projects | [Things to try](projects.md) |
+| **Your own design** | Whatever you like to build | Hobbyists, science fairs, and school projects | [Make your own phone](make-a-phone.md), and [things to try](projects.md) |
 
 You can mix them. A tablet, a phone you built, and your own cell phone all ring in the same Ahoy, and your kid can have more than one.
 

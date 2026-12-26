@@ -117,7 +117,9 @@ AHOY_RELAY_HOST=home.example.com
 
 With Cloudflare, send the tunnel to `http://localhost:8080`, and make the relay's name a plain DNS record (not proxied).
 If you can't forward a port at all, use a TURN server somewhere else with `AHOY_TURN`, `AHOY_TURN_USER` and
-`AHOY_TURN_PASSWORD`. The tunnel company sees who connects and when. It can't hear calls.
+`AHOY_TURN_PASSWORD`. The tunnel company opens the https on the way. So it could read what the app and the server tell each
+other, such as names, who calls whom, and voice messages, and it could hear [a phone that somebody made](make-a-phone.md#who-can-hear-a-call).
+It can't hear calls between two apps.
 
 ### E. A web server you already have
 

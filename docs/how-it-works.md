@@ -7,6 +7,7 @@ flowchart LR
   B -- "who, when, ringing" --> S
   G["The phone you build<br>(keypad, no screen)"] -- "who, when, ringing" --> S
   G <-- "sound, encrypted all the way" --> A
+  M["A phone you made<br>(the kit, any chip)"] <-- "everything, over one string" --> S
   S <-- "SIP" --> P["Another phone system"]
 ```
 
@@ -19,7 +20,8 @@ that find no direct way. It keeps everything in one SQLite file.
 2. The server checks the rules of both homes: is each in the other's crew, is it a good hour, are there minutes left?
 3. It rings every phone of that person. The first to answer gets the call.
 4. The two phones find a way to each other (WebRTC). They try the home network, then the internet, then the server's relay.
-5. The sound goes that way, encrypted from one phone to the other. The server isn't part of it.
+5. The sound goes that way, encrypted from one phone to the other. The server isn't part of it, except for [a phone that
+   somebody made](#phones-that-people-make).
 6. The server ends the call when time is up. Phones can't stretch it.
 
 The rules are in [`rules/rules.go`](../rules/rules.go). They use no clock, no file and no network, so all of them can be tested.
@@ -32,6 +34,7 @@ The rules are in [`rules/rules.go`](../rules/rules.go). They use no clock, no fi
 | Who called whom, and when | yes, as long as you choose | their own calls | calls over the line |
 | Hours and limits | yes | only "around now" or not | no |
 | What you say | no | no | yes |
+| What you say in a call with [a phone somebody made](#phones-that-people-make) | it passes through, and isn't kept | no | |
 | Voice messages | yes, until you delete them or their time is up | their own | no |
 | Your internet address | yes | yes, during a call | no |
 
@@ -64,6 +67,25 @@ would show words, and plays the tones a home phone expects. The telephone itself
 unlocked in the box and travel from there to the adapter as they are, on your home network or on the cable.
 
 `ahoy bridge` is the same thing without a server: a box for a home phone that joins somebody else's Ahoy.
+
+## Phones that people make
+
+The Ahoy phone kit, and [any phone you make yourself](make-a-phone.md), have a small chip that can't do what a browser does. So the server
+does it for them. The phone keeps one WebSocket open, the string. It says "lifted," "key 1," "put down," and it sends and plays plain
+sound. Inside the server, the same program that speaks for a home phone speaks for this one: it plays the dial tone and the voices, and
+it makes the call.
+
+That has a price. **The server opens the sound of such a phone, and locks it again for the other side.** On the way to the server it's
+encrypted with https, except at `http://ahoy.local` in your own home, and nothing is recorded. But whoever runs the server could change it
+and listen. In your own family that's you. On somebody else's Ahoy you trust them with it, and so does the friend you call.
+
+- **The secret.** Every phone makes its own, and the server stores only its fingerprint. It's good for the string and for nothing else, so
+  whoever steals it can be that phone, but can't open the Helm. When a captain removes the phone, its string is cut in the middle of a word.
+- **At home** the box also answers on the home network, with the certificate of its public name. So the phone can check that it's the right
+  Ahoy, and its sound doesn't go out to the internet and back.
+- **On bad Wi-Fi** both ends throw old sound away instead of playing it late. A phone that is gone for less than ten seconds keeps its call.
+- **Strangers** can knock, because the server is on the internet. Phones that belong to nobody are few for each address and few altogether,
+  and nobody can send more than a phone has to say.
 
 ## The box
 
@@ -109,5 +131,7 @@ telephone. A sound card that can both play and listen comes first, and one with 
 | `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
 | `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
 | `internal/hat`, `deploy/hat` | a computer that is a phone itself: the Raspberry Pi with a sound board on top, or any other with a headset |
+| `internal/twine` | the server's end of the string to phones that people make |
+| `kit` | the other end: the phone kit's program, the same in C for any chip or computer, and one page of Python |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

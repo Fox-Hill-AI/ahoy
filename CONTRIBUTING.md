@@ -31,6 +31,10 @@ cd test && npm install && npx playwright install chromium
 AHOY=../ahoy node --test --test-concurrency=1 *.test.mjs
 ```
 
+Two of them try phones that people make. `python.test.mjs` needs `pip install websockets`, or it's skipped. `kit.test.mjs` runs the phone
+kit's program as a Linux program, and needs a C compiler. With `KIT=esp32` the same tests run it on an emulated chip, see
+[kit/esp32](kit/esp32/README.md).
+
 `test/firstcall.test.mjs` is the one that parents depend on: a new box, from the first ring of the home phone to calls in both
 directions and a move to another box. Change it together with [the guide for parents](docs/parents.md).
 

@@ -44,7 +44,9 @@ Ahoy isn't tied to one device. [Choose your hardware](docs/hardware.md) compares
 | A Raspberry Pi with a sound board and a keypad | [Build guide](docs/build.md) |
 | Any Linux computer with a USB headset and a USB number pad | [Make a phone from any Linux computer](docs/any-computer.md) |
 | An old cell phone, a tablet, or a laptop | [Use an old cell phone or tablet](docs/old-phones.md) |
-| Your own design | [Things to try](docs/projects.md) |
+| The Ahoy kit: a small board, a handset and twelve keys, without soldering | [Its program](kit/esp32/README.md) |
+| Anything with Wi-Fi, a microphone and a speaker | [Make your own phone](docs/make-a-phone.md) |
+| Your own ideas | [Things to try](docs/projects.md) |
 
 The server runs on any of these computers, too, on Linux, macOS, or Windows. It needs about 256 MB of memory.
 
@@ -75,6 +77,7 @@ For other devices the server needs a secure address (https), because browsers do
 | Grandma, or a neighbor | **Add somebody**, then **A grandparent or grown-up**. They get a link and call from their own phone |
 | Somebody with an ordinary phone | **Add somebody**, then **A phone number**. Needs a [phone line](docs/lines.md) |
 | The phone you built | It shows up in the Helm by itself. You say whose it is |
+| [Any phone you make](docs/make-a-phone.md) | Pick it up. It reads out six numbers, and you type them in the Helm |
 
 On the phone you built, the keys 1 to 9 call the crew, in the order you set. 0 rings every grown-up in the home at
 any hour, and the star key plays messages.
@@ -92,6 +95,7 @@ day yet. If you try something from the right side, please
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
 | A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, and a first call. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a real keypad |
+| Phones that people make: a page of Python, and the kit's program on an emulated chip, with bad Wi-Fi and power cuts | The kit's program on a real chip, with a real microphone and speaker |
 | A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
 | The Linux package, in a container and on an emulated PC | The Docker image, and home routers |
 
@@ -100,6 +104,7 @@ day yet. If you try something from the right side, please
 - [Ahoy for parents](docs/parents.md): what you need, the steps, the controls, and straight answers
 - [Choose your hardware](docs/hardware.md): every kind of phone and server, with prices
 - [Build guide](docs/build.md): the parts, the memory card, and putting it together
+- [Make your own phone](docs/make-a-phone.md): out of a laptop, a chip that costs a few dollars, or anything else
 - [Things to try](docs/projects.md): five small science projects with a phone
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
 - [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider

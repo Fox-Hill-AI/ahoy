@@ -90,7 +90,7 @@ nobody can look it up for you. If the Raspberry Pi or its memory card ever break
 | Make an exception | **Open for now**, for 15, 30, or 60 minutes |
 | Handle a holiday or a snow day | **Days off**. The hours of a weekend count |
 | Know when somebody calls | **Ring my phone too**, on your kid's page |
-| See who called, and when | **Calls**. You see names and times. Nobody can listen in or record |
+| See who called, and when | **Calls**. You see names and times. Ahoy has no button to listen in, and it doesn't record calls |
 | Share the job | **Settings**, then **Add a grown-up**. You both see who changed what |
 | Keep curious fingers out | **Settings**, then **Set four digits** |
 
