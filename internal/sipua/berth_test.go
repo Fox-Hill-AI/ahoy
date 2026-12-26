@@ -389,6 +389,37 @@ func TestTheSameCallTwice(t *testing.T) {
 	}
 }
 
+// A call that has come through many servers brings all their names, and the answer has to repeat them.
+func TestThroughManyServers(t *testing.T) {
+	calls := make(chan *Call, 1)
+	e, w := newEP(t, Config{OnCall: func(c *Call) { calls <- c }, Known: func(string) bool { return true }}), newWire(t)
+	to, _ := net.ResolveUDPAddr("udp4", e.Addr())
+	way, back := "", ""
+	for i := range 8 {
+		way += fmt.Sprintf("Via: SIP/2.0/UDP proxy%d.many.example:5080;branch=z9hG4bK%d.%s\r\n", i, i, strings.Repeat("a", 40))
+		back += fmt.Sprintf("Record-Route: <sip:%s;lr;ftag=%s%d>\r\n", w.addr(), strings.Repeat("b", 40), i)
+	}
+	send := func(m, tag, body string) {
+		fmt.Fprintf(wireTo{w.c, to}, "%s sip:me@%s SIP/2.0\r\nVia: SIP/2.0/UDP %s;rport;branch=z9hG4bK%s\r\n%s%sFrom: <sip:oma@x>;tag=1\r\nTo: <sip:me@y>%s\r\nCall-ID: far\r\nCSeq: 1 %s\r\nContact: <sip:oma@%s>\r\nContent-Type: application/sdp\r\nContent-Length: %d\r\n\r\n%s",
+			m, e.Addr(), w.addr(), m, way, back, tag, m, w.addr(), len(body), body)
+	}
+	send("INVITE", "", peerSDP)
+	c := <-calls
+	res := make(chan error, 1)
+	go func() { res <- c.Answer() }()
+	m := w.want("200 OK")
+	if len(m) < 1500 || len(field(m, "Via")) != 9 || len(field(m, "Record-Route")) != 8 {
+		t.Fatal(len(m), m)
+	}
+	send("ACK", ";tag="+strings.SplitN(field(m, "To")[0], ";tag=", 2)[1], "")
+	if err := <-res; err != nil {
+		t.Fatal(err)
+	}
+	go c.Hangup()
+	w.reply(w.want("BYE"), "200 OK", "")
+	<-c.Done()
+}
+
 type wireTo struct {
 	c  net.PacketConn
 	to net.Addr

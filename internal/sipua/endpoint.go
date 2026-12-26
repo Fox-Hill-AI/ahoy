@@ -63,6 +63,11 @@ type Endpoint struct {
 // call. What a captain needs to know comes from us.
 func init() { sip.SetDefaultLogger(slog.New(slog.DiscardHandler)) }
 
+// It also refuses to send more than 1300 bytes over UDP. But an answer repeats
+// every server that a call has come through. After four of them nobody could
+// pick up, although a longer message arrives, too, in two pieces.
+func init() { sip.UDPMTUSize = 4000 }
+
 const maxCalls = 30 // at a time, over one line
 
 const allow = "INVITE, ACK, CANCEL, BYE, OPTIONS, UPDATE, INFO, NOTIFY"

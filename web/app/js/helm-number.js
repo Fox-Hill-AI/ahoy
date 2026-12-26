@@ -114,7 +114,7 @@ const order = () => [
   h('p', 'Log in there and press ', h('b', 'Order products and services'), '. You need two things.'),
   h('div.items',
     h('div.item', h('span', h('b', '1. A phone number'), h('small', 'Press “Get a number”, choose your area, and press “Lookup”. Then press “Order Now” next to the one you want. “Personal Unlimited” is $5.95 a month, and $5.95 once. Parts of New York, New Jersey, Massachusetts and Illinois have “Dollar Unlimited” for $1.'))),
-    h('div.item', h('span', h('b', '2. A plan for calling out'), h('small', 'These three can call 911, too. How much do your kids call?'),
+    h('div.item', h('span', h('b', '2. A plan for calling out'), h('small', 'These three can call 911, too. How much do your kids call? Press “Order Now” next to the one you want.'),
       h('ul.plans', [['North America Basic', '120 minutes', '$1.95'], ['North America 500', '500 minutes', '$6.95'], ['North America Residential', 'No limit', '$19.95']].map(([name, minutes, price]) => h('li', h('span', h('b', name), minutes), h('em', price))))))),
   h('p.fine', 'After the last of these minutes, each one costs about 2 cents, from the balance of your account. With no money in it, calls out stop.'),
   h('p', 'Then press ', h('b', 'Checkout'), '.'),
