@@ -187,6 +187,9 @@ func TestWhatAHandDoes(t *testing.T) {
 	if _, open := l.(line.Handsfree); open {
 		t.Error("a handset isn't a speaker")
 	}
+	if l.(line.Keyless).Keyless() {
+		t.Error("it has said that it has keys")
+	}
 	p.say(protocol.LineUp{Type: protocol.LineKey, Key: "5"}) // with the handset down
 	p.say(protocol.LineUp{Type: protocol.LineLift})
 	does(t, l, line.Lift)
@@ -218,6 +221,9 @@ func TestTheBell(t *testing.T) {
 	}
 	if _, open := l.(line.Handsfree); !open {
 		t.Error("a speaker is no handset")
+	}
+	if !l.(line.Keyless).Keyless() { // or the Helm would say that it can call 911
+		t.Error("it hasn't said that it has keys")
 	}
 	l.Ring(line.Caller{Name: "Mia", Number: "2", Pattern: 3})
 	if m := p.gets(protocol.LineRing); m.Name != "Mia" || m.Number != "2" || m.Pattern != 3 {

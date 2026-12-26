@@ -1,6 +1,6 @@
 // What every page of the Helm is made of.
 import { state } from './link.js';
-import { clock, h, icon, mark, minutesNow, names, sheet, spell, until } from './ui.js';
+import { clock, h, icon, mark, minutesNow, names, sheet, spell, telephone, until } from './ui.js';
 
 export const go = where => { location.hash = where; };
 export const redraw = () => dispatchEvent(new HashChangeEvent('hashchange'));
@@ -10,6 +10,30 @@ export const kids = () => state.helm.people.filter(p => !p.grown);
 export const captains = () => state.helm.people.filter(p => p.captain);
 export const guests = () => state.helm.people.filter(p => p.grown && !p.captain);
 export const isMe = p => p.id === state.phone.you.id;
+
+// A family brings its own calling service, whichever it likes. Callcentric is the one that the guide knows button by button,
+// for those who have none yet. ours says whether a line goes there.
+export const CALLCENTRIC = 'sip.callcentric.net';
+export const ours = l => l.server === CALLCENTRIC || /(^|\.)callcentric\.(com|net)(:\d+)?$/i.test(l.server);
+
+// company says whether a line goes to a calling service. The other lines go to a phone system in the house: its address is
+// one of the home network, or of the family's own Tailscale.
+const HOUSE = /^(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7]))\.[\d.]+$|(^|\.)fritz\.box$|\.(local|localdomain|lan|home|internal|home\.arpa|ts\.net)$|^[^.]+$/i;
+export const company = l => ours(l) || !HOUSE.test(l.server.replace(/:\d+$/, ''));
+
+// sure says that 911 works over a line, and that a captain has said the address is right.
+export const sure = l => l.emergency && !!l.confirmed;
+
+// moved says whether x gives a line that calls 911 another number. 911 may know the address of the old one only.
+// The one that others see counts letter by letter, because some calling services want it with a + and some without.
+const bare = n => (n || '').replace(/[ ().-]/g, ''), plain = n => bare(n).replace('+', '').replace(/^1(?=\d{10}$)/, '');
+export const moved = (l, x) => !!l?.emergency && (!!l.number && plain(x.number) !== plain(l.number) || x.callerId !== undefined && bare(x.callerId) !== bare(l.callerId));
+
+// numberOf is the number of a line, so that it can be typed again. On a line of another country, one from the US needs a +, too.
+export const numberOf = l => l.number?.length > 7 && l.country !== '1' ? '+' + l.number : telephone(l.number);
+
+// keyless says that the family has a telephone without a keypad now. Nobody can dial a number on it.
+export const keyless = () => state.helm.people.some(p => p.devices.some(d => d.noKeys));
 
 /* ---------- the frame ---------- */
 

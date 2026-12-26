@@ -920,7 +920,7 @@ func flagsAround(tx *store.Tx, who store.Person) ([]protocol.Flag, error) {
 }
 
 // addPerson adds somebody to a home and introduces them to everybody there who
-// lives there: captains and children, not guests.
+// lives there: captains and children, not guests. A child joins the phone lines.
 func (s *Server) addPerson(tx *store.Tx, w *store.World, p store.Person) error {
 	if err := tx.AddPerson(p); err != nil {
 		return err
@@ -936,5 +936,14 @@ func (s *Server) addPerson(tx *store.Tx, w *store.World, p store.Person) error {
 			}
 		}
 	}
-	return nil
+	if p.Grown {
+		return nil
+	}
+	// A kid's phone rings for the home's own number, too, like those of the others.
+	lines, err := tx.Lines(p.HomeID)
+	for _, l := range lines {
+		l.Rings = append(l.Rings, p.ID)
+		err = cmp.Or(err, tx.SaveLine(l))
+	}
+	return err
 }

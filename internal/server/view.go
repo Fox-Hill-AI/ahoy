@@ -30,8 +30,22 @@ func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 	if s.cfg.Push != nil {
 		v.PushKey = s.cfg.Push.PublicKey()
 	}
+	works := false // a line that calls 911
 	for _, l := range w.Lines {
-		v.Emergency = v.Emergency || (l.HomeID == me.HomeID && l.Emergency && s.trunk != nil)
+		if l.HomeID != me.HomeID || s.trunk == nil {
+			continue
+		}
+		v.Emergency = v.Emergency || l.Emergency
+		if state, _ := s.trunk.State(l.ID); l.Emergency && state == "ready" {
+			works = true
+		}
+		if l.Number != "" && slices.Contains(l.Rings, me.ID) && (v.Number == "" || l.Number < v.Number) {
+			v.Number = l.Number
+		}
+	}
+	v.EmergencyDown = v.Emergency && !works
+	if n := s.cfg.Emergency[0]; n != "911" {
+		v.EmergencyNumber = n
 	}
 	here := s.here()
 	now := time.Now().In(w.Loc(me))
@@ -216,7 +230,7 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 			pv.Crew = append(pv.Crew, cv)
 		}
 		for _, d := range devices[p.ID] {
-			pv.Devices = append(pv.Devices, protocol.Device{ID: d.ID, Name: d.Name, Kind: d.Kind, App: d.App, Online: online[d.ID], Push: d.Push != "", LastSeen: d.LastSeen.Truncate(time.Minute), This: d.ID == device})
+			pv.Devices = append(pv.Devices, protocol.Device{ID: d.ID, Name: d.Name, Kind: d.Kind, App: d.App, NoKeys: d.NoKeys, Online: online[d.ID], Push: d.Push != "", LastSeen: d.LastSeen.Truncate(time.Minute), This: d.ID == device})
 		}
 		// A grown-up's messages are their own. Captains see the children's, unless
 		// they made them private.
@@ -300,9 +314,15 @@ func neighbors(w *store.World) []protocol.Neighbor {
 }
 
 func (s *Server) lineView(l store.Line) protocol.Line {
-	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Prefix: l.Prefix, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, State: "error", Problem: "This server can’t use lines."}
+	v := protocol.Line{ID: l.ID, Name: l.Name, Server: l.Server, Transport: l.Transport, User: l.User, AuthUser: l.AuthUser, CallerID: l.CallerID, Country: l.Country, Prefix: l.Prefix, Register: l.Register, Rings: l.Rings, Emergency: l.Emergency, Address: l.Address, Number: l.Number, TestNumber: l.TestNumber, State: "error", Problem: "This server can’t use lines."}
 	if v.Rings == nil {
 		v.Rings = []string{}
+	}
+	if !l.Tested.IsZero() {
+		v.Tested = &l.Tested
+	}
+	if !l.Confirmed.IsZero() {
+		v.Confirmed = &l.Confirmed
 	}
 	if s.trunk != nil {
 		v.State, v.Problem = s.trunk.State(l.ID)

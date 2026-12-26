@@ -10,14 +10,15 @@ and a secure address (https). Without https, browsers don't let a page use the m
 
 This is for a computer at home that is always on. [Choose your hardware](hardware.md#pick-a-server) helps you find one.
 
-**On a Raspberry Pi, Debian, or Ubuntu**, [get the package](#raspberry-pi-debian-ubuntu), and then:
+**On a Raspberry Pi, Debian, or Ubuntu**, the first line gets the newest package for that computer:
 
 ```sh
-sudo apt install ./ahoyphone_0.1.0_arm64.deb
+wget -O ahoyphone.deb https://github.com/Fox-Hill-AI/ahoy/releases/latest/download/ahoyphone_$(dpkg --print-architecture).deb
+sudo apt install ./ahoyphone.deb
 sudo systemctl enable --now ahoy-box
 ```
 
-**On any other computer**, run the program, and keep it running:
+**On any other computer**, [get the program](#any-other-computer), run it, and keep it running:
 
 ```sh
 ahoy box
@@ -160,15 +161,17 @@ who is calling.
 
 ## 2. Install the program
 
-There is no release yet. Until then, build the downloads yourself on any computer with [Go](https://go.dev/dl/) 1.27 and
-`dpkg-deb`: `deploy/release.sh 0.1.0` puts everything into `dist/`.
+Every download is on the page of the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest), and `SHA256SUMS` there has
+their checksums. You can also build all of them yourself, with [Go](https://go.dev/dl/) 1.27, `dpkg-deb`, and `zip`:
+`deploy/release.sh 0.1.0` puts them into `dist/`.
 
 ### Raspberry Pi, Debian, Ubuntu
 
-Take the `.deb` for your computer: `arm64` for a Raspberry Pi with a 64-bit system, `armhf` for a 32-bit one, `amd64` for a PC.
+The first line gets the newest package for your computer, whichever of these it is.
 
 ```sh
-sudo apt install ./ahoyphone_0.1.0_arm64.deb
+wget -O ahoyphone.deb https://github.com/Fox-Hill-AI/ahoy/releases/latest/download/ahoyphone_$(dpkg --print-architecture).deb
+sudo apt install ./ahoyphone.deb
 sudo nano /etc/ahoy/ahoy.conf     # your choice from step 1
 sudo systemctl enable --now ahoy
 sudo journalctl -u ahoy -n 20     # shows the link that sets up your home
@@ -192,6 +195,14 @@ It uses the computer's own network, because phone lines need it. Everything Ahoy
 
 ### Any other computer
 
+Get the file for your system from the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest), and unpack it. For a
+Mac with an Apple chip, that's `ahoy_macos_arm64.tar.gz`, and for an older one `ahoy_macos_amd64.tar.gz`. In a terminal in that folder,
+the commands on this page start with `./ahoy` instead of `ahoy`.
+
+A Mac and a Windows PC warn you the first time, because the program isn't registered with Apple or Microsoft. On a Mac,
+[open it anyway](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unidentified-developer-mh40616/mac). On Windows, press
+**More info**, then **Run anyway**.
+
 `ahoy serve --domain ahoy.example.com` is all there is. `ahoy serve -h` lists every setting. Each one can also come from
 the environment: `--domain` is `AHOY_DOMAIN`.
 
@@ -210,8 +221,20 @@ Then, in the Helm:
 
 To make an old cell phone or tablet a kid's phone, follow [Use an old cell phone or tablet](old-phones.md).
 
-Outside the USA, set `AHOY_EMERGENCY` to your emergency numbers, such as `112,999`. Ahoy never dials those by accident and
-tells the kid to use another phone.
+### Outside the US and Canada
+
+Tell Ahoy the emergency numbers where you live, the usual one first. This is what it looks like for 999 and 112:
+
+| Your Ahoy | Where it goes |
+|---|---|
+| The phone you build, or the package with `ahoy-box` | `AHOY_EMERGENCY=999,112` in `/etc/ahoy/box.conf`, then `sudo systemctl restart ahoy-box`. If that file isn't there yet, make it |
+| The package with `ahoy` | `AHOY_EMERGENCY=999,112` in `/etc/ahoy/ahoy.conf`, then `sudo systemctl restart ahoy` |
+| Docker | `AHOY_EMERGENCY: "999,112"` in `compose.yaml`, under `AHOY_DOMAIN`, then `docker compose up -d` |
+| You start it yourself | `ahoy box --emergency 999,112`, or the same with `ahoy serve` |
+
+Set it where your family's Ahoy runs. A phone that joined another Ahoy takes the numbers from there. The ready memory card can't do that
+yet. Ahoy refuses these numbers and tells the kid to use another phone, until a captain has confirmed
+the first one for a [phone line](lines.md#911).
 
 ## 4. Keep it running
 

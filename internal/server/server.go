@@ -78,6 +78,9 @@ type Trunk interface {
 	Dial(line store.Line, number string, up func(protocol.Up)) (send func(protocol.Down))
 	// Lines tells the trunk which lines exist now.
 	Lines([]store.Line)
+	// Retry makes the next Lines connect a line anew, even if nothing about it
+	// has changed.
+	Retry(id string)
 	// State says how a line is doing: "ready", "connecting" or "error", and
 	// what is wrong in plain words.
 	State(id string) (state, problem string)

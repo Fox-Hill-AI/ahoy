@@ -86,7 +86,7 @@ This is a hello:
 | `secret` | 32 random letters and digits. Your phone makes them once and keeps them: they are how Ahoy knows it again |
 | `name` | what it's called in the Helm |
 | `kind` | `handset` if it hangs up when you put it down. `speaker` if it talks into the room. Then nobody has to hang up: Ahoy does it when a call is over |
-| `keys` | `true` if it has all twelve keys. A phone with only a button can send a `key`, too: two presses could be key 2 |
+| `keys` | `true` if it has all twelve keys. Without them, the Helm tells the grown-ups that this phone can't call 911 or Help. A phone with only a button can send a `key`, too: two presses could be key 2 |
 | `sound` | `ulaw` (what you get if you say nothing) or `pcm` |
 | `up` | `true` if somebody is holding it right now. That's how a call survives a second of bad Wi-Fi |
 | `app` | your program and its version, for the log |

@@ -28,7 +28,7 @@ The rules are in [`rules/rules.go`](../rules/rules.go). They use no clock, no fi
 
 ## Who knows what
 
-| | The server | Other families on it | Phone company (only for a line) |
+| | The server | Other families on it | Calling service (only for a line) |
 |---|---|---|---|
 | Names and flags | yes | only of friends | no |
 | Who called whom, and when | yes, as long as you choose | their own calls | calls over the line |
@@ -36,7 +36,7 @@ The rules are in [`rules/rules.go`](../rules/rules.go). They use no clock, no fi
 | What you say | no | no | yes |
 | What you say in a call with [a phone somebody made](#phones-that-people-make) | it passes through, and isn't kept | no | |
 | Voice messages | yes, until you delete them or their time is up | their own | no |
-| Your internet address | yes | yes, during a call | no |
+| Your internet address | yes | yes, during a call | yes, if the server is at your home |
 
 Two things to know before you invite somebody:
 

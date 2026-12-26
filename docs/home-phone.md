@@ -40,8 +40,8 @@ blocker, switch that off.
 **Parent.** You do this once, at your computer.
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/). It's free.
-2. Get the file for the memory card, `ahoy-box` with a version number and `.img.zip`. Leave it zipped. There's no download yet, so
-   somebody who knows Go has to [build it](../deploy/card/README.md).
+2. Get the file for the memory card, `ahoy-box` with a version number and `.img.zip`. Leave it zipped. It isn't one of the downloads,
+   because the home phone is set aside for now. Somebody who knows Go has to [build it](../deploy/card/README.md).
 3. Put the memory card into the computer and open Imager.
 4. Under **Device**, choose your Raspberry Pi.
 5. Under **OS**, scroll down to **Use custom** and pick the file.

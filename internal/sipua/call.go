@@ -369,6 +369,10 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 		}
 		offer = &s
 	}
+	if e.twice(r) {
+		reply(482, "Loop Detected")
+		return
+	}
 	if e.busy() {
 		reply(486, "Busy Here")
 		return

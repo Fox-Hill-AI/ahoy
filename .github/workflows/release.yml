@@ -1,9 +1,14 @@
-# A tag such as v0.1.0 builds every download and puts them into a draft. A person looks at it and publishes it.
+# Builds every download and puts them into a draft. A person looks at it and publishes it, and that also makes the tag. Start it
+# on GitHub under Actions, Release, Run workflow, with the number of the new version. Before that, write into deploy/notes.md
+# what is new.
 # In a private copy, where this would cost money, it is skipped. There, run deploy/release.sh VERSION OUT yourself.
 name: Release
 on:
-  push:
-    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The number of the new version, such as 0.1.0
+        required: true
 permissions:
   contents: write
 
@@ -12,13 +17,16 @@ jobs:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
     steps:
+      - run: echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - run: deploy/release.sh "${GITHUB_REF_NAME#v}" dist
-      - run: gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Ahoy ${GITHUB_REF_NAME#v}" --generate-notes dist/*
+      - run: deploy/release.sh "$VERSION" dist
+      - run: gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ahoy $VERSION" --notes-file deploy/notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}

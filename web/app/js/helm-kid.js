@@ -42,7 +42,7 @@ export function hush(p) {
       if (hit && !how) return;
       if (await act(api('POST', `people/${p.id}/hush`, { minutes: m, friends, call: how }), `Hushed until ${till(m)}`)) close();
     } }, h('b', name), m < 200 && h('small', `Until ${till(m)}`)))),
-    h('p.fine', `${p.name} can still press Help. It rings the grown-ups’ phones here, at any hour.`),
+    h('p.fine', p.devices.length && p.devices.every(d => d.noKeys) ? `${p.name}’s phone has no keypad, so it has no Help.` : `${p.name} can still press Help. It rings the grown-ups’ phones here, at any hour.${p.devices.some(d => d.noKeys) ? ' The phone without a keypad has no Help.' : ''}`),
   ]);
 }
 
@@ -202,15 +202,16 @@ export function addToCrew(p) {
       inside.map(q => h('button.item', { onclick: async () => { if (await act(api('POST', `people/${p.id}/crew`, { person: q.id }), `${q.name} is in the crew`)) close(); } }, flag(q.flag), h('span', h('b', q.name), h('small', 'Has a phone in this home')), icon('plus'))),
       way('users', 'A friend', 'Their parent gets a link, and says yes for their family.', () => invite('friend', p)),
       way('user-plus', 'A grandparent or grown-up', 'They get a link and call from their own phone.', () => invite('guest', p)),
-      way('numpad', 'A phone number', lines ? 'Any ordinary phone, over your phone line.' : owner ? 'Needs a phone line. You can connect one in Settings.' : 'Needs a phone line, and only the family that runs this Ahoy can connect one.', () => addNumber(p)));
+      way('numpad', 'A phone number', lines ? 'Any ordinary phone, over your phone line.' : owner ? 'Any ordinary phone. You need a real phone number for that, and Ahoy shows you how to get one.' : 'Needs a phone line, and only the family that runs this Ahoy can connect one.', () => addNumber(p)));
   });
 }
 
-function addNumber(p) {
-  if (!state.helm.lines.length) { if (state.helm.server.owner) { go('helm/home'); toast('Connect a phone line first'); } return; }
+// addNumber puts an ordinary number in a crew. The home may have several lines: l is the one for the calls, if it matters.
+export function addNumber(p, l) {
+  if (!state.helm.lines.length) { if (state.helm.server.owner) go('helm/number'); return; }
   const name = h('input', { type: 'text', maxlength: 30, required: true, autocomplete: 'off' }), tel = h('input', { type: 'tel', maxlength: 24, required: true });
   let f = freeFlag(takenFlags(p)), grown = true;
-  sheet('Add a phone number', close => h('form', { onsubmit: async e => { e.preventDefault(); if (await busy(e.submitter, () => act(api('POST', `people/${p.id}/crew`, { name: name.value, number: tel.value, flag: f, grown }), `${name.value} is in the crew`))) close(); } },
+  sheet('Add a phone number', close => h('form', { onsubmit: async e => { e.preventDefault(); if (await busy(e.submitter, () => act(api('POST', `people/${p.id}/crew`, { name: name.value, number: tel.value, flag: f, grown, line: l?.id }), `${name.value} is in the crew`))) close(); } },
     field('Name', name), field('Number', tel), pick('Who is it', [[true, 'A grown-up'], [false, 'A friend']], true, v => { grown = v; }), h('h3', 'Their flag'), flagPicker(f, v => { f = v; }, takenFlags(p)), h('button.btn.wide', { type: 'submit' }, 'Add to the crew')));
 }
 

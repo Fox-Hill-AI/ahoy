@@ -38,6 +38,8 @@ export const tell = (what, x) => { for (const f of [...(ears[what] || [])]) f(x)
 /* ---------- the open line ---------- */
 
 export const state = { phone: null, helm: null, online: false, signedOut: false };
+// sos is the number for help in this country.
+export const sos = () => state.phone?.emergencyNumber || '911';
 
 const tab = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
 let ws, wantHelm = false, tries = 0, timer, beat, heard = 0;

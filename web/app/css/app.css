@@ -315,6 +315,18 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .together .item { border: 0 }
 .together .disc { font-weight: 800; font-size: 17px }
 .together .done b { font-weight: 600; color: var(--ink-2) }
+.guide .body, .guide .part { display: grid; gap: 14px }
+.guide .body { padding: 4px 0 20px }
+.guide [hidden] { display: none }
+.guide .item:disabled { opacity: .5 }
+.guide .steps { list-style: decimal; padding-left: 22px; font-size: 15px }
+.guide .steps li + li { border: 0 }
+.guide [aria-expanded=true] b { font-size: 19px }
+.plans { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px }
+.guide .plans li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border: 0; border-radius: 12px; background: var(--panel-2); font-size: 14px }
+.plans span { flex: 1 }
+.plans em { font-style: normal; font-weight: 750; font-size: 16px; font-variant-numeric: tabular-nums }
+.number { font-size: 26px !important; font-weight: 750; color: var(--ink) !important; font-variant-numeric: tabular-nums; white-space: nowrap }
 .who-does { font-style: normal; font-size: 13px; font-weight: 700; color: var(--ink-2); display: block; line-height: 1.2 }
 .pickme { display: flex; align-items: center; gap: 12px; flex: 1; text-align: left; min-height: 52px }
 .disc { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--panel-2); flex: none }

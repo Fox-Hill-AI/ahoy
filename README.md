@@ -20,12 +20,12 @@ when, and for how long. It's free and open source, and it runs on a small comput
 - **Your kid has a real phone.** They get their own flag, and messages when they miss a call. In the app, they can also ask you for more
   time or a new friend.
 - **Friends' parents keep their own rules.** Both families say yes first, and both families' hours count.
-- **It can have a real phone number.** Connect a [phone line](docs/lines.md), and Grandma can call from any phone.
+- **It can have a real phone number.** Bring [your own calling service](docs/lines.md), and Grandma can call from any phone.
 - **It stays at home.** Ahoy is one program with one file of data. It has no trackers, and nothing is sent to us.
 
 > [!WARNING]
 > **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kids which one it is.
-> A phone line that you connect may be able to, once you have set the address with your phone company and made their test call.
+> A phone line that you connect may be able to, once you have set the address with your calling service and made their test call.
 
 ## Three ways to start
 
@@ -52,7 +52,8 @@ The server runs on any of these computers, too, on Linux, macOS, or Windows. It 
 
 ## Try it on your computer
 
-You need [Go](https://go.dev/dl/) 1.27 or newer.
+Download the program for your computer from the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest). Unpack
+it, and run `./ahoy serve` in that folder. Or build it yourself with [Go](https://go.dev/dl/) 1.27 or newer:
 
 ```sh
 git clone https://github.com/Fox-Hill-AI/ahoy && cd ahoy
@@ -66,7 +67,7 @@ Only want to look? `sh demo/build.sh /tmp/try && python3 -m http.server --direct
 kids' phones and the Helm, all pretend.
 
 For other devices the server needs a secure address (https), because browsers don't allow a microphone without one.
-`go run ./cmd/ahoy box` takes care of that with a free Tailscale account, and [Install Ahoy](docs/install.md) shows the other ways.
+`ahoy box` takes care of that with a free Tailscale account, and [Install Ahoy](docs/install.md) shows the other ways.
 
 ## Add phones
 
@@ -93,8 +94,8 @@ day yet. If you try something from the right side, please
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real home phone, and a move with the real Tailscale |
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
-| Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
-| A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, and a first call. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a real keypad |
+| Ordinary numbers through a real Asterisk 20 | Callcentric, VoIP.ms or any other calling service, FreePBX, 3CX |
+| A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, the first calls, and dialing on the number keys of a USB keyboard. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a number pad of its own |
 | Phones that people make: a page of Python, and the kit's program on an emulated chip, with bad Wi-Fi and power cuts | The kit's program on a real chip, with a real microphone and speaker |
 | A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
 | The Linux package and the Docker image: installed and started on GitHub's computers. The package also on an emulated PC | A family that runs Ahoy with Docker, and home routers |
@@ -107,7 +108,7 @@ day yet. If you try something from the right side, please
 - [Make your own phone](docs/make-a-phone.md): out of a laptop, a chip that costs a few dollars, or anything else
 - [Things to try](docs/projects.md): five small science projects with a phone
 - [Install Ahoy](docs/install.md): a box, a home server, Docker, backups, updates
-- [Phone lines](docs/lines.md): connect Asterisk, FreePBX, Twilio or another SIP provider
+- [Phone lines](docs/lines.md): a phone number for your family with your own calling service, or Asterisk, FreePBX and other SIP systems
 - [How it works](docs/how-it-works.md): what runs where, what the server knows, what it can't know
 - [A home phone on Ahoy](docs/home-phone.md): an ordinary home phone, through an adapter. Set aside for now
 - [Security](SECURITY.md): report a problem, and what Ahoy does and doesn't protect against

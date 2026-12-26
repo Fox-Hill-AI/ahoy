@@ -2,6 +2,8 @@ package hat
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
@@ -14,6 +16,9 @@ const (
 	putDown = 'D'
 )
 
+// Nobody loses the first digit of these, wherever the family lives. The server says if another number brings help there.
+var help = []string{"911", "112", "999"}
+
 var errKeyboard = errors.New("somebody typed a letter, so this is the keyboard of the computer")
 
 const (
@@ -22,6 +27,8 @@ const (
 	keysMost = 20                     // that wait to be heard
 	dialFor  = 20 * time.Second       // of dial tone without a number. Nobody puts a handset down here
 	soon     = 700 * time.Millisecond // between two keys of one number, when somebody knows it by heart
+	startFor = 5 * time.Second        // a key that was meant to answer may still be the first of a number
+	plugFor  = time.Second            // a loose plug comes and goes, and not all of that is news
 )
 
 // The two notes of every key. The other side of a call hears them too, because that is how one gets through a menu.
@@ -31,6 +38,15 @@ func init() {
 	low, high := [4]float64{697, 770, 852, 941}, [3]float64{1209, 1336, 1477}
 	for i, k := range []byte("123456789*0#") {
 		notes[k] = append(media.Tone(keyFor, .12, low[i/3], high[i%3]), media.Hush(keyApart)...)
+	}
+}
+
+// plug says whether there is a keypad now.
+func (p *phone) plug(in bool, now time.Time) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if in != p.keys {
+		p.keys, p.plugged, p.news = in, now, true
 	}
 }
 
@@ -48,21 +64,30 @@ func (p *phone) key(k byte, now time.Time) {
 	case p.up && k == putDown:
 		p.hang(now)
 	case p.up:
-		first, after := p.first, now.Sub(p.firstAt)
-		p.first = 0
+		first, twice, after := p.first, p.twice, now.Sub(p.firstAt)
+		p.first, p.twice = 0, false
 		switch {
 		case k == pickUp:
-			k = 0
 			p.tell(line.Event{Kind: line.Digit, Digit: '#'}) // without its notes: it is not for the other side
-		case first == 0:
-		case p.answered && isHelp(first, k, after):
-			p.tell(line.Event{Kind: line.Digit, Digit: first}) // without them too. In a call this does nothing
-		case !p.answered && (isHelp(first, k, after) || isDigit(k) && after < soon):
+			return
+		case first == 0 || after > startFor:
+		case twice && !p.helps(first, first, k): // it was another try, 9 9 1 1 for example
+		case !p.answered && isDigit(k) && after < soon:
 			p.dial(first)
+		case first != k && p.helps(first, k) || twice: // 911, 112 or 999. Nobody may lose the first digit of those
+			p.helpAt = now
+			if p.answered {
+				p.tell(line.Event{Kind: line.Digit, Digit: first}) // without its notes too: this may be a call
+			} else {
+				p.dial(first)
+			}
+		case first == k && p.helps(first, k) && after < 3*time.Second: // the next key says if this is 112 or 999
+			p.first, p.firstAt, p.twice = k, now, true
+			if strings.HasPrefix(p.number, string([]byte{k, k})) {
+				p.helpAt = now
+			}
 		}
-		if k != 0 {
-			p.dial(k)
-		}
+		p.dial(k)
 	case p.check > 0:
 		p.check = 0
 	case k == putDown:
@@ -80,17 +105,14 @@ func (p *phone) key(k byte, now time.Time) {
 	}
 }
 
-// isHelp is whether two keys can begin 911, 112 or 999. Nobody may lose the first digit of those,
-// not even after a key that was meant to answer.
-func isHelp(first, k byte, after time.Duration) bool {
-	switch {
-	case first == '9' && k == '1':
-		return true
-	case first == k:
-		return (k == '1' || k == '9') && after < 3*time.Second // later it is another try
-	}
-	return false
+// helps says whether an emergency number begins with these keys.
+func (p *phone) helps(keys ...byte) bool { // hold mu
+	begins := func(number string) bool { return strings.HasPrefix(number, string(keys)) }
+	return slices.ContainsFunc(help, begins) || begins(p.number)
 }
+
+// Emergency is told the number that brings help where the family lives.
+func (p *phone) Emergency(number string) { p.mu.Lock(); p.number = number; p.mu.Unlock() }
 
 func isDigit(k byte) bool { return k >= '0' && k <= '9' }
 

@@ -35,6 +35,7 @@ const (
 	RingFailed Kind = "ring-failed" // it could not ring; Why says why
 	Lost       Kind = "lost"        // the adapter or the telephone is gone
 	Ready      Kind = "ready"       // it is there, or there again
+	Keys       Kind = "keys"        // it has got keys or lost them, see Keyless
 )
 
 // Event is one thing that happened on a line.
@@ -100,6 +101,14 @@ type Keyed interface {
 	Name() string
 	// From is the address it comes from, because the server counts what each address asks for.
 	From() string
+}
+
+// Keyless is a Line that can't always dial a number. While it is keyless it only calls
+// the crew and plays messages, so nobody can call for help with it, and the Helm has to
+// say so. Keys follows whenever that has changed.
+type Keyless interface {
+	Line
+	Keyless() bool
 }
 
 // Provider finds telephones. Run calls found once for every line, again after a

@@ -1,7 +1,10 @@
 package sipua
 
 import (
+	"bufio"
 	"context"
+	"io"
+	"net"
 	"strings"
 	"sync"
 	"testing"
@@ -83,4 +86,93 @@ func TestIntervalTooBrief(t *testing.T) { // Twilio wants at least 600 s
 		t.Fatal(m)
 	}
 	w.reply(m, "200 OK", "")
+}
+
+// Some calling services never answer a ping, and some block an address that signs in too often.
+func TestSilentPings(t *testing.T) {
+	for _, answers := range []bool{false, true} {
+		e, w := newEP(t, Config{}), newWire(t)
+		e.pingEvery, e.pingWait = 100*time.Millisecond, 50*time.Millisecond
+		ctx, cancel := context.WithCancel(context.Background())
+		go e.Register(ctx, &Account{Server: w.addr(), User: "u", Password: "p"}, nil)
+		w.reply(w.want("REGISTER"), "200 OK", "", "Expires: 3600")
+		if answers {
+			w.reply(w.want("OPTIONS"), "200 OK", "")
+		}
+		// From now on the server says nothing.
+		again := false
+		b := make([]byte, 8192)
+		w.c.SetReadDeadline(time.Now().Add(time.Second))
+		for !again {
+			n, _, err := w.c.ReadFrom(b)
+			if err != nil {
+				break
+			}
+			again = strings.HasPrefix(string(b[:n]), "REGISTER")
+		}
+		if again != answers {
+			t.Errorf("a server that answered pings before: %v, signs in again: %v", answers, again)
+		}
+		cancel()
+	}
+}
+
+// The same service closes the TCP connection between two pings. Calls would go there and be lost, so Ahoy signs in anew.
+func TestSilentPingsNewConnection(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	in := make(chan int, 10) // the number of the connection that somebody signs in over
+	go func() {
+		for i := 1; ; i++ {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				r := bufio.NewReader(c)
+				for m := ""; ; {
+					l, err := r.ReadString('\n')
+					if err != nil {
+						return
+					}
+					if m += l; l != "\r\n" || m == l {
+						continue
+					}
+					if strings.HasPrefix(m, "REGISTER") {
+						io.WriteString(c, response(m, "200 OK", "", "Expires: 3600"))
+						in <- i
+						if i == 1 {
+							time.Sleep(50 * time.Millisecond)
+							return
+						}
+					}
+					m = ""
+				}
+			}()
+		}
+	}()
+	e := newEP(t, Config{})
+	e.pingEvery, e.pingWait = 200*time.Millisecond, 100*time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.Register(ctx, &Account{Server: ln.Addr().String(), User: "u", Password: "p", Transport: "tcp"}, nil)
+	for want := 1; want <= 2; want++ {
+		select {
+		case got := <-in:
+			if got != want {
+				t.Fatalf("signs in over connection %d, not %d", got, want)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("doesn't sign in over connection %d", want)
+		}
+	}
+	select {
+	case got := <-in:
+		t.Errorf("signs in again over connection %d, and nothing was wrong", got)
+	case <-time.After(time.Second):
+	}
 }

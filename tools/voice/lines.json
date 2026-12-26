@@ -21,6 +21,7 @@
   "whose": "Ahoy! This telephone is new here. A grown-up can open the Helm, and choose whose it is.",
   "again": "Once more.",
   "paired": "All done! This telephone is part of the crew now. Dial a number to call someone.",
+  "paired-button": "All done! This telephone is part of the crew now. Press the button once to call the first person in the crew. This telephone can't call for emergency help.",
   "pair-no": "A grown-up said no to this telephone.",
   "out": "This telephone was taken out of the crew.",
   "no-server": "This telephone can't reach its server right now. Check the internet, then try again.",

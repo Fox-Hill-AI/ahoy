@@ -275,7 +275,7 @@ func TestManyMessages(t *testing.T) {
 	}
 }
 
-// A file from before the second migration keeps its people and their minutes.
+// A file from before the second migration keeps its people, their minutes and its lines.
 func TestUpgrade(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "ahoy.db")
 	all := migrations
@@ -286,7 +286,8 @@ func TestUpgrade(t *testing.T) {
 	_, err = db.sql.Exec(`INSERT INTO homes(id, name, tz, created) VALUES('h', 'Harbor Street', 'UTC', 1);
 		INSERT INTO people(id, home_id, name, flag, grown, captain, rules, created) VALUES('p', 'h', 'Juniper', '{}', 0, 0,
 		'{"week":[{"start":0,"mode":"bed"}],"end":[{"start":0,"mode":"open"}],"schoolDays":[false,true,true,true,true,true,false],"dayOff":"2026-12-24","who":{"open":"crew","school":"grown","quiet":"none","bed":"none"},"dailyMinutes":45}', 1);
-		INSERT INTO calls(id, from_id, from_peer, to_peer, from_counts, started) VALUES('c', 'p', '{}', '{}', 1, unixepoch() * 1000)`)
+		INSERT INTO calls(id, from_id, from_peer, to_peer, from_counts, started) VALUES('c', 'p', '{}', '{}', 1, unixepoch() * 1000);
+		INSERT INTO lines(id, home_id, name, server, transport, username, auth_user, password, caller_id, country, register, rings, address, emergency, created) VALUES('l', 'h', 'Home', 'sip.example.com', 'udp', 'u', '', 'p', '', '1', 1, '["p"]', '12 Harbor Street', 1, 1)`)
 	must(t, err)
 	must(t, db.Close())
 	must(t, open(t, path).Do(func(tx *Tx) error {
@@ -297,6 +298,9 @@ func TestUpgrade(t *testing.T) {
 		calls, err := tx.CallsOf("p", 5)
 		if len(calls) != 1 {
 			t.Errorf("calls %+v", calls)
+		}
+		if l, err := tx.Line("l"); err != nil || !l.Emergency || l.Number != "" || !l.Tested.IsZero() || l.Confirmed.IsZero() || len(l.Rings) != 1 {
+			t.Errorf("line %+v %v", l, err)
 		}
 		return err
 	}))

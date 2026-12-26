@@ -57,6 +57,10 @@ func field(m, name string) (all []string) {
 }
 
 func (w *wire) reply(req, line, body string, hdr ...string) {
+	w.c.WriteTo([]byte(response(req, line, body, hdr...)), w.to)
+}
+
+func response(req, line, body string, hdr ...string) string {
 	var b strings.Builder
 	b.WriteString("SIP/2.0 " + line + "\r\n")
 	for _, v := range field(req, "Via") {
@@ -74,7 +78,7 @@ func (w *wire) reply(req, line, body string, hdr ...string) {
 		b.WriteString("Content-Type: application/sdp\r\n")
 	}
 	fmt.Fprintf(&b, "Content-Length: %d\r\n\r\n%s", len(body), body)
-	w.c.WriteTo([]byte(b.String()), w.to)
+	return b.String()
 }
 
 const peerSDP = "v=0\r\no=- 1 1 IN IP4 127.0.0.1\r\ns=-\r\nc=IN IP4 127.0.0.1\r\nt=0 0\r\nm=audio 40000 RTP/AVP 0 101\r\na=rtpmap:101 telephone-event/8000\r\n"

@@ -21,7 +21,7 @@ const Version = 1
 
 // Messages a phone sends.
 const (
-	// Hello comes first, and again after every reconnect. App, Tab.
+	// Hello comes first, again after every reconnect, and whenever NoKeys has changed. App, Tab, NoKeys.
 	Hello = "hello"
 	// Dial starts a call. To, and Ref to match the answer. The server replies
 	// with Calling or Refused.
@@ -105,6 +105,8 @@ type Up struct {
 	Call string `json:"call,omitempty"`
 	// App names the program and its version, for the Helm's list of phones.
 	App string `json:"app,omitempty"`
+	// NoKeys means that this phone can't dial numbers, not even 911.
+	NoKeys bool `json:"noKeys,omitempty"`
 	// Tab is a random word that stays the same while the program runs. A phone
 	// that reconnects with the same one gets its running call back.
 	Tab    string      `json:"tab,omitempty"`
@@ -117,12 +119,15 @@ type Up struct {
 	Sound string `json:"sound,omitempty"`
 }
 
-// Target is whom to call. Exactly one field is set.
+// Target is whom to call. Exactly one of Contact, Digits and Help is set.
 type Target struct {
 	// Contact is an id from the phone's crew.
 	Contact string `json:"contact,omitempty"`
 	// Digits is what somebody dialed: a number, or 1 to 9 for that crew key.
+	// 933 is the test line of 911: a voice reads out the address that 911 gets.
 	Digits string `json:"digits,omitempty"`
+	// Line says which line the call to 933 tests, for a home with several.
+	Line string `json:"line,omitempty"`
 	// Help rings every grown-up of the home at once. No rule can stop it.
 	Help bool `json:"help,omitempty"`
 }
@@ -226,6 +231,13 @@ type Phone struct {
 	Asks     []Ask             `json:"asks"`  // what they asked the captains for
 	// Emergency is set when this phone can call an emergency number.
 	Emergency bool `json:"emergency"`
+	// EmergencyDown is set as long as every line for that is out of order. The phone
+	// may try, but must not say that it can.
+	EmergencyDown bool `json:"emergencyDown,omitempty"`
+	// EmergencyNumber is what to call for help here, where that isn't 911.
+	EmergencyNumber string `json:"emergencyNumber,omitempty"`
+	// Number is the ordinary phone number that rings this phone, if there is one.
+	Number string `json:"number,omitempty"`
 	// PushKey is what a browser needs so that it can be woken while it is closed.
 	PushKey string `json:"pushKey,omitempty"`
 }

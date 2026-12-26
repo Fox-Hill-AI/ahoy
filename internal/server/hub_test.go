@@ -489,6 +489,71 @@ func TestHelpRingsEveryCaptain(t *testing.T) {
 		g.quiet() // a guest is not in charge
 		d.say(protocol.Answer)
 		j.last(protocol.Join)
+
+		// A second phone doesn't break that off.
+		k := f.phone(f.juniper, "j2")
+		k.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		if r := k.last(protocol.Refused); r.Why != protocol.WhyBusy {
+			t.Errorf("got %+v", r)
+		}
+	})
+}
+
+// A call on another phone may be somebody else's, or one that lost its network a moment ago.
+func TestHelpComesBeforeAnotherCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFamily(t, Config{})
+		afternoon()
+		tablet, kitchen, m, d := f.phone(f.juniper, "j1"), f.phone(f.juniper, "j2"), f.phone(f.milo, "m1"), f.phone(f.dad, "d1")
+		help := func() {
+			t.Helper()
+			kitchen.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+			if r := d.last(protocol.Ring); !r.Peer.Help {
+				t.Error("dad should see that this is a call for help")
+			}
+		}
+
+		// Whoever talks to Milo goes on with that.
+		talk(tablet, m)
+		tablet.got, m.got = nil, nil
+		help()
+		tablet.quiet()
+		m.quiet()
+
+		// The phone lost its network and doesn't know that this is still going on. It may ask again.
+		help()
+		if len(f.s.calls) != 2 {
+			t.Errorf("%d calls", len(f.s.calls))
+		}
+
+		// So may an app that was closed and opened again. It doesn't get the call back, because it has another tab.
+		kitchen.p.tab = "before"
+		kitchen = f.phone(f.juniper, "j2")
+		help()
+		if len(f.s.calls) != 2 {
+			t.Errorf("%d calls after a restart", len(f.s.calls))
+		}
+		kitchen.say(protocol.HangUp)
+		tablet.say(protocol.HangUp)
+
+		// Dad's phone would not show the call for help while he talks to her, so that ends first.
+		talk(tablet, d)
+		d.got = nil
+		kitchen.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		if len(d.got) < 2 || d.got[0].Type != protocol.Stop || d.got[1].Type != protocol.Ring {
+			t.Errorf("dad got %+v", d.got)
+		}
+		tablet.last(protocol.Stop)
+		kitchen.say(protocol.HangUp)
+
+		// Nobody rings for a captain who is alone, so nothing has to end.
+		mum, hall := f.phone(f.mum, "mum1"), f.phone(f.mum, "mum2")
+		talk(mum, m)
+		mum.got, m.got = nil, nil
+		hall.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Help: true}})
+		hall.last(protocol.Stop)
+		mum.quiet()
+		m.quiet()
 	})
 }
 
@@ -704,16 +769,25 @@ func TestAWakingPhoneStartsToRing(t *testing.T) {
 // fakeTrunk stands in for the SIP side.
 type fakeTrunk struct {
 	number string
+	line   string          // the one that was used last
+	down   map[string]bool // lines that don't work
 	up     func(protocol.Up)
 	got    []protocol.Down
+	again  []string // the lines that were to be connected anew
 }
 
-func (f *fakeTrunk) Dial(_ store.Line, number string, up func(protocol.Up)) func(protocol.Down) {
-	f.number, f.up = number, up
+func (f *fakeTrunk) Dial(l store.Line, number string, up func(protocol.Up)) func(protocol.Down) {
+	f.line, f.number, f.up = l.ID, number, up
 	return func(m protocol.Down) { f.got = append(f.got, m) }
 }
-func (f *fakeTrunk) Lines([]store.Line)            {}
-func (f *fakeTrunk) State(string) (string, string) { return "ready", "" }
+func (f *fakeTrunk) Lines([]store.Line) {}
+func (f *fakeTrunk) Retry(id string)    { f.again = append(f.again, id) }
+func (f *fakeTrunk) State(id string) (string, string) {
+	if f.down[id] {
+		return "error", "It doesn’t answer."
+	}
+	return "ready", ""
+}
 
 func TestLines(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -802,6 +876,143 @@ func TestLines(t *testing.T) {
 		time.Sleep(3 * time.Hour)
 		if _, err := f.s.FromLine("l", "15055550911", "", func(protocol.Down) {}); err == nil {
 			t.Error("hours later the number still gets through")
+		}
+	})
+}
+
+// 933 reads out the address that 911 gets. It works before 911 does, no rule
+// stops it, and nobody's phone is alarmed.
+func TestTheTestCall(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		trunk := &fakeTrunk{down: map[string]bool{"b": true}}
+		f := newFamily(t, Config{Trunk: trunk})
+		j, d := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1")
+		dial := func(p *tester, digits, line string) {
+			trunk.line, trunk.number = "", ""
+			p.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: digits, Line: line}})
+		}
+		tested := func(id string) (at time.Time) {
+			f.do(func(tx *store.Tx) error { l, err := tx.Line(id); at = l.Tested; return err })
+			return at
+		}
+
+		dial(j, "933", "")
+		if r := j.last(protocol.Refused); r.Why != string(rules.NotInCrew) {
+			t.Errorf("without a line: %+v", r)
+		}
+		f.do(func(tx *store.Tx) error {
+			for _, l := range []store.Line{{ID: "a", HomeID: "a"}, {ID: "b", HomeID: "a", Emergency: true, Address: "12 Harbor Street"}, {ID: "z", HomeID: "b"}} {
+				l.Name, l.Server, l.Transport, l.User, l.Country = l.ID, "sip.example.com", "udp", "u", "1"
+				if err := tx.AddLine(l); err != nil {
+					return err
+				}
+			}
+			p, _ := tx.Person(f.juniper.ID)
+			p.Rules.HushUntil = time.Now().Add(time.Hour)
+			return tx.SavePerson(p)
+		})
+
+		// The line that 911 would take is the one to test, unless somebody names another one. No hours stand in the way,
+		// even if somebody has put the number in a crew.
+		f.do(func(tx *store.Tx) error {
+			return tx.AddContact(store.Contact{ID: "test", OwnerID: f.juniper.ID, Number: "933", LineID: "a", Name: "911 test", Out: true})
+		})
+		dial(j, "933", "")
+		if c := j.last(protocol.Calling); trunk.line != "b" || trunk.number != "933" || c.Peer.Help {
+			t.Errorf("line %q dials %q, %+v", trunk.line, trunk.number, c)
+		}
+		d.quiet() // no alarm for a test
+		trunk.up(protocol.Up{Type: protocol.HangUp, State: protocol.WhyNumber})
+		if s := j.last(protocol.Stop); s.Say != noTest {
+			t.Errorf("a test call that failed says %q", s.Say)
+		}
+		if !tested("b").IsZero() {
+			t.Error("a test call that failed counts")
+		}
+		dial(d, "933", "z")
+		if d.last(protocol.Refused); trunk.line != "" {
+			t.Errorf("dialed over the line %q of another family", trunk.line)
+		}
+		d.got = nil
+		dial(d, "933", "a")
+		d.last(protocol.Calling)
+		if trunk.line != "a" {
+			t.Errorf("dialed over the line %q", trunk.line)
+		}
+		trunk.up(protocol.Up{Type: protocol.Answer})
+		if !tested("a").IsZero() {
+			t.Error("counts before anybody could hear it")
+		}
+		trunk.up(protocol.Up{Type: protocol.Media, State: "connected"})
+		d.media("connected")
+		if d.last(protocol.Live); tested("a").IsZero() || !tested("b").IsZero() {
+			t.Error("the test call wasn't noted")
+		}
+		time.Sleep(20 * time.Minute)
+		d.say(protocol.HangUp)
+
+		// Where the test line has another number, 933 still reaches it.
+		f.do(func(tx *store.Tx) error { l, _ := tx.Line("a"); l.TestNumber = "15555550911"; return tx.SaveLine(l) })
+		dial(d, "933", "a")
+		if d.last(protocol.Calling); trunk.line != "a" || trunk.number != "15555550911" {
+			t.Errorf("the test goes to %q over %q", trunk.number, trunk.line)
+		}
+		trunk.up(protocol.Up{Type: protocol.HangUp})
+		// Somebody may answer there, so a kid can't stay for long.
+		j.got = nil
+		dial(j, "933", "a")
+		j.last(protocol.Calling)
+		trunk.up(protocol.Up{Type: protocol.Answer})
+		trunk.up(protocol.Up{Type: protocol.Media, State: "connected"})
+		j.media("connected")
+		if l := j.last(protocol.Live); l.Limit != 300 {
+			t.Errorf("a kid may talk for %d seconds", l.Limit)
+		}
+		j.say(protocol.HangUp)
+
+		// With two lines for 911, it takes the one that works.
+		f.do(func(tx *store.Tx) error { l, _ := tx.Line("a"); l.Emergency = true; return tx.SaveLine(l) })
+		for range 5 {
+			dial(j, "911", "")
+			if j.last(protocol.Calling); trunk.line != "a" {
+				t.Fatalf("911 went over the line %q", trunk.line)
+			}
+			trunk.up(protocol.Up{Type: protocol.HangUp})
+		}
+
+		// If both work, it takes the one whose address a captain has checked, and checked last.
+		takes := func(why, want string, a, b time.Time) {
+			f.do(func(tx *store.Tx) error {
+				for id, at := range map[string]time.Time{"a": a, "b": b} {
+					l, _ := tx.Line(id)
+					if l.Confirmed = at; tx.SaveLine(l) != nil {
+						return errors.New("not saved")
+					}
+				}
+				return nil
+			})
+			dial(j, "911", "")
+			if j.last(protocol.Calling); trunk.line != want {
+				t.Errorf("%s: 911 went over the line %q", why, trunk.line)
+			}
+			trunk.up(protocol.Up{Type: protocol.HangUp})
+		}
+		now := time.Now()
+		takes("only a works", "a", time.Time{}, now)
+		trunk.down = nil
+		takes("a has a wrong address", "b", time.Time{}, now)
+		takes("a was checked before the move", "b", now.Add(-time.Hour), now)
+		takes("b was checked before the move", "a", now, now.Add(-time.Hour))
+		takes("nobody has checked either", "a", time.Time{}, time.Time{})
+
+		// While no line works, no phone says that it can call 911.
+		for _, down := range []map[string]bool{nil, {"a": true}, {"a": true, "b": true}} {
+			trunk.down = down
+			f.s.LineChanged()
+			synctest.Wait()
+			if v := f.s.phoneView(f.juniper, store.Device{}); !v.Emergency || v.EmergencyDown != (len(down) == 2) {
+				t.Errorf("with %v out of order: %v, down %v", down, v.Emergency, v.EmergencyDown)
+			}
 		}
 	})
 }

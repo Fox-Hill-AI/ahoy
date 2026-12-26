@@ -67,7 +67,7 @@ jobs:
       - run: deploy/release.sh 0.0.1 dist
       - name: Install the package and start the service
         run: |
-          sudo apt-get install -yq ./dist/ahoyphone_0.0.1_amd64.deb
+          sudo apt-get install -yq ./dist/ahoyphone_amd64.deb
           sudo systemctl enable --now ahoy
           curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost:8080/
           grep -qi ahoy page.html

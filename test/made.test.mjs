@@ -10,8 +10,9 @@ const phones = [];
 before(async () => { v = await start({ args: ['--debug'] }); dad = await setUp(v); });
 after(async () => { phones.forEach(p => p.cut()); await v.stop(); });
 
-for (const [kid, sound] of [['Juniper', 'ulaw'], ['Theo', 'pcm']]) test(`${kid}'s phone, with ${sound}`, async t => {
-  const p = new Phone(v.url, { name: `${kid}'s tin can`, sound });
+// Theo's has only a button. It says how often somebody pressed that as a key.
+for (const [kid, sound, keys] of [['Juniper', 'ulaw', true], ['Theo', 'pcm', false]]) test(`${kid}'s phone, with ${sound}`, async t => {
+  const p = new Phone(v.url, { name: `${kid}'s tin can`, sound, keys });
   phones.push(p);
   const code = async () => {
     const before = v.log().match(/numbers="/g)?.length ?? 0;
@@ -35,7 +36,9 @@ for (const [kid, sound] of [['Juniper', 'ulaw'], ['Theo', 'pcm']]) test(`${kid}'
     await press(dad, 'Yes, add it');
     await p.hears({ type: 'is', state: 'ready' });
     p.hang();
-    await dad.getByText(`${kid}'s tin can`, { exact: true }).waitFor();
+    const row = dad.locator('.item').filter({ hasText: `${kid}'s tin can` });
+    await row.filter({ hasText: 'Switched on' }).waitFor();
+    assert.equal(/no keypad, so it can’t call 911 or Help/.test(await row.innerText()), !keys, await row.innerText());
   });
 
   await t.test('the browser calls it', async () => {

@@ -38,7 +38,8 @@ render() { sed -e "s|@RUN@|$RUN|g" -e "s|@BIND@|$BIND|g" -e "s|@SIP_PORT@|$SIP_P
   -e "s|@MODDIR@|$MODDIR|g" -e "s|@DATADIR@|$DATADIR|g" "$1"; }
 
 start() {
-  if alive; then echo "already running (pid $(pid))" >&2; info; return 0; fi
+  if alive; then kill -CONT "$(pid)"   # a test that freezes it may have been stopped halfway
+    echo "already running (pid $(pid))" >&2; info; return 0; fi
   [ -x "$AST" ] || { echo "asterisk not installed: apt-get install -y asterisk" >&2; exit 3; }
   [ "${#RUN}" -le 90 ] || { echo "AHOY_AST_RUN too long for a unix socket" >&2; exit 3; }
   local d; MODDIR=""
