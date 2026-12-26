@@ -51,7 +51,7 @@ before(async () => { v = await start(); });
 after(async () => { if (process.env.SHOW) console.log(pi.log()); pi?.stop(); await v.stop(); });
 
 test('it starts, and reads out its numbers after a press', async () => {
-  dad = await setUp(v, 'Dad', 'Fox Hill', { reducedMotion: 'reduce', deviceScaleFactor: 1 });
+  dad = await setUp(v, 'Dad', 'The Rivers', { reducedMotion: 'reduce', deviceScaleFactor: 1 });
   await addKid(dad, 'Juniper');
   pi = emulate(v.url.replace('localhost', '10.0.2.2').replace(/\/$/, ''));
   await pi.says(/this (board|computer) is a telephone now/, 60000);
