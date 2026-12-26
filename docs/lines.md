@@ -7,9 +7,9 @@ What doesn't change: **a phone rings only for its crew.** Kids can't dial any nu
 added. Callers whose number isn't in the crew never make a phone ring. They land in the log, where a captain can see them.
 
 > [!NOTE]
-> Tried with Asterisk 20: calls both ways, sound, UDP, TCP and TLS, and encrypted sound. **No calling service and no
-> other phone system has been tried yet**, Callcentric included: the guide was tested with an Asterisk that plays their part.
-> If you do, please [tell us](../CONTRIBUTING.md).
+> Tried with Asterisk 20: calls both ways, sound, UDP, TCP and TLS, and encrypted sound. Real phone calls work over
+> Callcentric, too, end to end, with a real Raspberry Pi. **Not confirmed yet: the test call for 911 at Callcentric. No other
+> calling service or phone system has been tried.** If you try one, please [tell us](../CONTRIBUTING.md).
 
 ## A phone number for your family
 
