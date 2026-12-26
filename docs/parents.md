@@ -84,6 +84,7 @@ nobody can look it up for you. If the Raspberry Pi or its memory card ever break
 |---|---|
 | Decide who can call | On your kid's page, **The crew** is the full list. Switch somebody off for a while, or take them out for good |
 | Let Grandma call at any hour | Tap her name, then **Any time** |
+| Let Grandma call from any phone | **Settings**, then **Get a phone number**. You bring the calling service you like, and the Helm walks you through it |
 | Set the hours | **Change hours**. School days and other days each have their own |
 | Limit the time with friends | **Time with friends**, on your kid's page |
 | Stop everything right now | **Hush**, for half an hour, an hour, three hours, or until 7 am. **Any time** people and Help still get through |

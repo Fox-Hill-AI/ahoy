@@ -1,6 +1,7 @@
 package bridge
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -25,6 +26,8 @@ const (
 	ahead      = 200 * time.Millisecond // of sound that is always queued
 	keyWait    = 1500 * time.Millisecond
 	numberWait = 3 * time.Second  // when more digits may come
+	enterWait  = 3 * time.Second  // a pound key this soon after a number belongs to it
+	insteadFor = 10 * time.Second // after answering, 911 can still be dialed
 	restAfter  = 45 * time.Second // of dial tone without a digit
 	restSooner = 12 * time.Second // the same after a call. An answering machine records until we let go
 	bellFor    = 4 * time.Second  // the supper bell
@@ -70,10 +73,13 @@ type desk struct {
 
 	phase  phase
 	digits string
-	ref    string // of the call that is being set up
+	dialed time.Time // the last number
+	ref    string    // of the call that is being set up
 	call   string
-	talked bool // the call was live
-	broke  bool // the sound is lost; a new path may come
+	joined time.Time // somebody answered, and 911 may take the place of that call
+	keyed  string    // since then
+	talked bool      // the call was live
+	broke  bool      // the sound is lost; a new path may come
 	leg    *media.Leg
 	lost   lost // the server may still hold a call for this telephone
 	flow   flow
@@ -223,8 +229,14 @@ func (d *desk) connect(ctx context.Context, key string) {
 		d.stop()
 	}
 	ctx, d.stop = context.WithCancel(context.WithoutCancel(ctx)) // close ends it, after a last hang-up
-	d.link = &link{api: d.b.api, key: key, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
+	d.link = &link{api: d.b.api, key: key, bare: d.bare, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
 	go d.link.run(ctx)
+}
+
+// bare is whether the telephone has no keys to dial with, not even 911.
+func (d *desk) bare() bool {
+	l, may := d.line.(line.Keyless)
+	return may && l.Keyless()
 }
 
 func (d *desk) send(m protocol.Up) bool { return d.link != nil && d.link.send(m) }
@@ -359,6 +371,10 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 			d.stop()
 			d.stop, d.online = nil, false
 		}
+	case line.Keys: // even during a call: the Helm says who can call 911
+		if d.link != nil {
+			d.link.send(d.link.hello())
+		}
 	case line.Ready:
 		d.missing = false
 		if d.link != nil && d.stop == nil {
@@ -374,6 +390,7 @@ func (d *desk) lift(ctx context.Context) {
 	d.played = map[string]bool{}
 	gather, news := d.belled == supper, d.belled == tide || d.owed
 	d.belled, d.owed = "", d.owed && len(d.rings) > 0
+	d.joined = time.Time{}
 	d.line.StopRing()
 	at, wifi := d.welcome(), d.wifi()
 	if !news && (wifi == WifiOn || wifi == WifiWait && d.link != nil) {
@@ -396,6 +413,9 @@ func (d *desk) lift(ctx context.Context) {
 		r := d.rings[0]
 		d.rings = d.rings[1:]
 		d.phase, d.call = joining, r.call
+		if !r.peer.Help || r.peer.Via != "number" { // unless that is 911 calling back
+			d.joined, d.keyed = time.Now(), ""
+		}
 		d.say(nil)
 		if !d.send(protocol.Up{Type: protocol.Answer, Call: r.call}) {
 			d.again(step{sound: words("no-server")})
@@ -446,11 +466,46 @@ func (d *desk) drop() {
 	d.flow = flow{}
 }
 
+// emergency is whether this is the number for help. Nobody should wait for that, even to hear that this phone can't.
+func (d *desk) emergency(digits string) bool {
+	return digits == "911" || digits != "" && d.phone != nil && digits == d.phone.EmergencyNumber
+}
+
+// instead calls 911 in the place of a call that was just answered: whoever needs it may find the telephone ringing, and
+// the first of those keys answers. Where this telephone can't do that the call goes on, because the one who called may help.
+func (d *desk) instead(c byte) bool {
+	if d.phone == nil || time.Since(d.joined) > insteadFor {
+		return false
+	}
+	d.keyed += string(c)
+	number := cmp.Or(d.phone.EmergencyNumber, "911")
+	if d.keyed != number && (d.phone.EmergencyNumber == "" || d.keyed[1:] != number) { // the first key may only have answered
+		return false
+	}
+	switch d.phase {
+	case joining, live:
+		if !d.online || !d.phone.Emergency || d.phone.EmergencyDown {
+			return false
+		}
+		d.log.Info("this is a call for help, so the other call ends")
+		d.hangUp()
+	case ready, resting: // the other side has hung up between two of the keys
+	default:
+		return false
+	}
+	d.digits = number
+	d.dial()
+	return true
+}
+
 func (d *desk) digit(c byte) {
+	if c == '#' && d.digits == "" && time.Since(d.dialed) < enterWait {
+		return // the number went out by itself already, and now somebody may hear why it can't be called
+	}
 	if c == '#' && d.digits == "" && d.openWifi() {
 		return
 	}
-	if d.phase != ready && d.phase != resting {
+	if d.instead(c) || d.phase != ready && d.phase != resting {
 		return // in a call the tones reach the other side by themselves
 	}
 	if d.phase == resting {
@@ -480,13 +535,18 @@ func (d *desk) digit(c byte) {
 		d.digits += string(c)
 	}
 	switch {
-	case d.digits == "911":
-		d.dial() // nobody should wait here, even to hear that this phone can't
-	case len(d.digits) == 1 && c != '9' && c != '1' && !d.numbers():
+	case d.emergency(d.digits):
+		d.dial()
+	case len(d.digits) == 1 && c != '9' && c != '1' && !d.begins(d.digits) && !d.numbers():
 		d.later(keyWait)
 	default:
 		d.later(numberWait)
 	}
+}
+
+// begins says whether the emergency number of another country than the US begins with these digits.
+func (d *desk) begins(digits string) bool {
+	return d.phone != nil && strings.HasPrefix(d.phone.EmergencyNumber, digits)
 }
 
 // numbers says whether anybody in the crew has an ordinary phone number.
@@ -503,7 +563,7 @@ func (d *desk) numbers() bool {
 
 func (d *desk) dial() {
 	digits := d.digits
-	d.digits = ""
+	d.digits, d.dialed, d.joined = "", time.Now(), time.Time{}
 	d.quiet()
 	d.ref = strconv.FormatUint(rand.Uint64(), 36)
 	d.phase, d.call, d.lost = trying, "", lost{}
@@ -514,7 +574,7 @@ func (d *desk) dial() {
 	d.say(nil, first...)
 	if !d.send(protocol.Up{Type: protocol.Dial, Ref: d.ref, To: to}) {
 		why := "no-server"
-		if digits == "911" || digits == "112" || digits == "999" {
+		if d.emergency(digits) || digits == "112" || digits == "999" {
 			why = protocol.WhyEmergency
 		}
 		d.again(step{sound: words(why)})
@@ -531,6 +591,9 @@ func (d *desk) up(t *time.Timer) {
 	switch d.phase {
 	case ready:
 		if d.digits != "" {
+			if len(d.digits) == 2 && d.digits[1] == '0' && d.begins(d.digits) {
+				d.digits = "0" // the first key was too late to answer, and could have been that of 102
+			}
 			d.dial()
 			return
 		}
@@ -669,6 +732,9 @@ func (d *desk) server(m protocol.Down) {
 			d.log.Info("this is " + m.Phone.You.Name + "’s telephone")
 		}
 		d.phone = m.Phone
+		if l, ok := d.line.(interface{ Emergency(number string) }); ok && m.Phone != nil {
+			l.Emergency(m.Phone.EmergencyNumber) // there a key that answers can be the first of it
+		}
 	case protocol.Ring:
 		d.ringFor(m)
 	case protocol.Bell:
@@ -1291,7 +1357,11 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 		switch {
 		case d.phase == pairing || d.phase == greeting:
 			d.online = true // it is about to be: the dial tone should sound right
-			d.again(step{sound: words("paired")})
+			done := "paired"
+			if d.bare() {
+				done = "paired-button"
+			}
+			d.again(step{sound: words(done)})
 		case d.belled == hello:
 			d.belled = ""
 			d.line.StopRing()

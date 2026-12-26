@@ -50,7 +50,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request, d store.Device, 
 		return
 	}
 	defer s.detach(p)
-	s.seen(d.ID, "")
+	s.seen(d.ID, "", false)
 
 	go func() {
 		defer cancel()
@@ -99,7 +99,7 @@ func (s *Server) socket(w http.ResponseWriter, r *http.Request, d store.Device, 
 			continue
 		}
 		if m.Type == protocol.Hello && m.App != "" {
-			s.seen(d.ID, clip(m.App, 40))
+			s.seen(d.ID, clip(m.App, 40), m.NoKeys)
 		}
 		s.handle(p, m)
 	}
@@ -115,8 +115,9 @@ func write(ctx context.Context, c *websocket.Conn, m protocol.Down) error {
 	return c.Write(ctx, websocket.MessageText, b)
 }
 
-// seen notes when a phone was last here, and which app it runs.
-func (s *Server) seen(device, app string) {
+// seen notes when a phone was last here and, once it has said so, which app it runs and that it has no keys.
+func (s *Server) seen(device, app string, noKeys bool) {
+	news := false
 	_ = s.db.Do(func(tx *store.Tx) error {
 		d, err := tx.Device(device)
 		if err != nil {
@@ -124,8 +125,14 @@ func (s *Server) seen(device, app string) {
 		}
 		d.LastSeen = time.Now()
 		if app != "" {
-			d.App = app
+			news = d.NoKeys != noKeys
+			d.App, d.NoKeys = app, noKeys
 		}
 		return tx.SaveDevice(d)
 	})
+	if news { // the Helm says whether it can call 911
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.refreshSoon()
+	}
 }

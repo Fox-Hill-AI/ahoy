@@ -120,6 +120,7 @@ Open [http://ahoy.local](http://ahoy.local) on your cell phone, on the same Wi-F
 | **1 to 9** | Call the crew, in the order you set in the Helm. While it rings, any of them answers |
 | **0** | Help. It rings every grown-up in the home |
 | **The star** | Plays the messages |
+| **A phone number** | Calls somebody in the crew by their number, once your family has a [phone number](lines.md) of its own |
 | **Enter** | Gives a dial tone |
 | **Backspace** or **minus** | Hangs up |
 
@@ -135,6 +136,7 @@ All of these are lines in `/etc/ahoy/box.conf`. A line counts only without the `
 | `AHOY_VOLUME=8` | How loud, from 1 to 10. The usual 6 is right for a headset. A bare speaker needs more |
 | `AHOY_SOUND=Headset` | Which sound card to use, by its name in `sudo ahoy sound` |
 | `AHOY_MIC=Webcam` | Another one for the microphone, if your speaker has none |
+| `AHOY_EMERGENCY=999,112` | The emergency numbers where you live, if that isn't the US or Canada. The usual one comes first. If this phone joined another Ahoy, [set it there](install.md#outside-the-us-and-canada) |
 | `AHOY_BUTTON=17` | A real button on a Raspberry Pi. See [Things to try](projects.md#add-a-big-button) |
 
 ## Keep a laptop awake

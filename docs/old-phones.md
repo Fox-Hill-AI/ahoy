@@ -4,8 +4,8 @@ An old cell phone, a tablet, or a laptop can be your kid's phone. Ahoy runs in t
 takes about ten minutes.
 
 > [!WARNING]
-> **The app can't call 911.** Keep a phone in the house that can, and show your kid which one it is. Don't count on an old cell phone for
-> it either.
+> **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kid which one it is. Don't count on an old cell phone for
+> it either. A [phone line](lines.md#911) that you connect may be able to, once you have checked the address.
 
 ## What you need
 

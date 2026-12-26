@@ -219,8 +219,20 @@ Then, in the Helm:
 
 To make an old cell phone or tablet a kid's phone, follow [Use an old cell phone or tablet](old-phones.md).
 
-Outside the USA, set `AHOY_EMERGENCY` to your emergency numbers, such as `112,999`. Ahoy never dials those by accident and
-tells the kid to use another phone.
+### Outside the US and Canada
+
+Tell Ahoy the emergency numbers where you live, the usual one first. This is what it looks like for 999 and 112:
+
+| Your Ahoy | Where it goes |
+|---|---|
+| The phone you build, or the package with `ahoy-box` | `AHOY_EMERGENCY=999,112` in `/etc/ahoy/box.conf`, then `sudo systemctl restart ahoy-box`. If that file isn't there yet, make it |
+| The package with `ahoy` | `AHOY_EMERGENCY=999,112` in `/etc/ahoy/ahoy.conf`, then `sudo systemctl restart ahoy` |
+| Docker | `AHOY_EMERGENCY: "999,112"` in `compose.yaml`, under `AHOY_DOMAIN`, then `docker compose up -d` |
+| You start it yourself | `ahoy box --emergency 999,112`, or the same with `ahoy serve` |
+
+Set it where your family's Ahoy runs. A phone that joined another Ahoy takes the numbers from there. The ready memory card can't do that
+yet. Ahoy refuses these numbers and tells the kid to use another phone, until a captain has confirmed
+the first one for a [phone line](lines.md#911).
 
 ## 4. Keep it running
 

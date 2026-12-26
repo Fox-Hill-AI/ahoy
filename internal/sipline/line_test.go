@@ -23,13 +23,19 @@ func (a ahoy) FromLine(_, number, name string, _ func(protocol.Down)) (func(prot
 
 // provider answers every request with "200 OK" and keeps what else it hears.
 func provider(t *testing.T, at string) (net.PacketConn, chan string) {
+	c, answers, _ := registrar(t, at)
+	return c, answers
+}
+
+// registrar is a provider that also tells from where somebody signed in.
+func registrar(t *testing.T, at string) (net.PacketConn, chan string, chan string) {
 	t.Helper()
 	c, err := net.ListenPacket("udp4", at)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.Close() })
-	answers := make(chan string, 20)
+	answers, guests := make(chan string, 20), make(chan string, 20)
 	go func() {
 		b := make([]byte, 8192)
 		for {
@@ -42,6 +48,9 @@ func provider(t *testing.T, at string) (net.PacketConn, chan string) {
 				answers <- strings.SplitN(m, "\r\n", 2)[0]
 				continue
 			}
+			if strings.HasPrefix(m, "REGISTER") {
+				guests <- from.String()
+			}
 			r := "SIP/2.0 200 OK\r\n"
 			for l := range strings.SplitSeq(m, "\r\n") {
 				for _, h := range []string{"Via:", "From:", "To:", "Call-ID:", "CSeq:", "Contact:"} {
@@ -53,7 +62,7 @@ func provider(t *testing.T, at string) (net.PacketConn, chan string) {
 			_, _ = c.WriteTo([]byte(r+"Content-Length: 0\r\n\r\n"), from)
 		}
 	}()
-	return c, answers
+	return c, answers, guests
 }
 
 func invite(t *testing.T, c net.PacketConn, to, id string) {
@@ -118,5 +127,44 @@ func TestALineWithoutRegistration(t *testing.T) {
 	case x := <-silence:
 		t.Errorf("a stranger got an answer: %s", x)
 	case <-time.After(300 * time.Millisecond):
+	}
+}
+
+// After "Try again" a line signs in anew, even with the settings it had. The phone company may have changed its mind.
+func TestRetry(t *testing.T) {
+	c, _, guests := registrar(t, "127.0.0.1:0")
+	eng, err := media.NewEngine(media.Config{Loopback: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer eng.Close()
+	tr := New(Config{Server: ahoy{make(chan string, 5)}, Media: eng})
+	defer tr.Close()
+	lines := []store.Line{{ID: "l", Name: "Provider", Server: c.LocalAddr().String(), Transport: "udp", User: "15055550100", Password: "p", Register: true}}
+	tr.Lines(lines)
+	first := ""
+	select {
+	case first = <-guests:
+	case <-time.After(5 * time.Second):
+		t.Fatal("nobody signs in")
+	}
+	tr.Lines(lines)
+	select {
+	case <-guests:
+		t.Fatal("signs in again although nothing has changed")
+	case <-time.After(300 * time.Millisecond):
+	}
+	tr.Retry("l")
+	tr.Retry("nobody")
+	tr.Lines(lines)
+	for late := time.After(5 * time.Second); ; {
+		select {
+		case at := <-guests: // the old connection signs out first
+			if at != first {
+				return
+			}
+		case <-late:
+			t.Fatal("doesn't sign in again")
+		}
 	}
 }

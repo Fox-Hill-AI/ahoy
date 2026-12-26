@@ -106,7 +106,7 @@ func (t *Trunk) Lines(list []store.Line) {
 	}
 	for _, s := range list {
 		old := t.lines[s.ID]
-		if old != nil && old.login == loginOf(s) {
+		if old != nil && !old.again && old.login == loginOf(s) {
 			continue
 		}
 		l := &line{t: t, id: s.ID, login: loginOf(s), log: t.cfg.Log.With("line", s.Name), state: "connecting", done: make(chan struct{})}
@@ -119,6 +119,16 @@ func (t *Trunk) Lines(list []store.Line) {
 		l.stop = cancel
 		t.lines[s.ID] = l
 		go l.run(ctx, after)
+	}
+}
+
+// Retry makes the next Lines sign in anew, even with the same settings. A phone
+// company that said no may say yes now, and by itself a line asks only rarely.
+func (t *Trunk) Retry(id string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if l := t.lines[id]; l != nil {
+		l.again = true
 	}
 }
 
@@ -143,6 +153,7 @@ type line struct {
 	stop context.CancelFunc
 	done chan struct{}
 	login
+	again bool // Lines is to start it anew; the trunk's lock guards it
 
 	mu             sync.Mutex
 	ep             *sipua.Endpoint
@@ -295,11 +306,14 @@ func (l *line) serve(ctx context.Context, ip string) error {
 
 // ping watches a provider that wants no registration.
 func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account) {
+	silent := false
 	for {
 		l.lookUp(ctx)
+		others := ep.Settle(ctx, acct, silent)
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		_, err := ep.Ping(c, acct)
 		cancel()
+		silent = err != nil
 		if ctx.Err() != nil {
 			return
 		}
@@ -308,21 +322,28 @@ func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account
 		} else {
 			l.say("error", l.words(ctx, 0, err))
 		}
+		wait := look
+		if silent && others {
+			wait = time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(look):
+		case <-time.After(wait):
 		}
 	}
 }
 
 // lookUp finds the provider's addresses. When that fails, the old ones stay.
 func (l *line) lookUp(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if all, err := net.DefaultResolver.LookupHost(ctx, l.host()); err == nil {
+	var from []string
+	for _, at := range sipua.Servers(ctx, l.server, l.transport) {
+		host, _, _ := net.SplitHostPort(at)
+		from = append(from, host)
+	}
+	if len(from) > 0 {
 		l.mu.Lock()
-		l.from = all
+		l.from = from
 		l.mu.Unlock()
 	}
 }
@@ -344,7 +365,7 @@ func (l *line) words(ctx context.Context, code int, err error) string {
 	case code == 404:
 		return host + " doesn’t know the user name " + l.user + "."
 	case code != 0:
-		return fmt.Sprintf("%s refused with the answer %d. The phone company can say what that means.", host, code)
+		return fmt.Sprintf("%s refused with the answer %d. Your calling service can say what that means.", host, code)
 	case errors.As(err, &cert) || strings.Contains(fmt.Sprint(err), "x509:"):
 		return host + " has a certificate this server doesn’t trust."
 	}

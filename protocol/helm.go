@@ -104,6 +104,7 @@ type Device struct {
 	Name     string    `json:"name"`
 	Kind     string    `json:"kind"` // "app" or "bridge"
 	App      string    `json:"app,omitempty"`
+	NoKeys   bool      `json:"noKeys,omitempty"` // can't dial numbers, not even 911
 	Online   bool      `json:"online"`
 	Push     bool      `json:"push"` // rings while closed
 	LastSeen time.Time `json:"lastSeen"`
@@ -149,7 +150,7 @@ type Change struct {
 	At  time.Time `json:"at"`
 }
 
-// Line connects Ahoy to another calling platform or a phone company over SIP.
+// Line connects Ahoy to another calling platform or a calling service over SIP.
 // The password can be set but never read back.
 type Line struct {
 	ID        string `json:"id"`
@@ -169,8 +170,17 @@ type Line struct {
 	// Emergency is true once a captain has confirmed the address and the test call.
 	Emergency bool   `json:"emergency"`
 	Address   string `json:"address,omitempty"`
-	State     string `json:"state"` // "ready", "connecting" or "error"
-	Problem   string `json:"problem,omitempty"`
+	// Number is what people call to reach this line, as a captain has typed it.
+	Number string `json:"number,omitempty"`
+	// Tested is when somebody last heard the test line of 911 over this line.
+	Tested *time.Time `json:"tested,omitempty"`
+	// Confirmed is when a captain last said that 911 gets the right address. It
+	// is empty after the address or the account has changed.
+	Confirmed *time.Time `json:"confirmed,omitempty"`
+	// TestNumber is the test line for 911 at this calling service. Empty means 933.
+	TestNumber string `json:"testNumber,omitempty"`
+	State      string `json:"state"` // "ready", "connecting" or "error"
+	Problem    string `json:"problem,omitempty"`
 }
 
 // ServerStatus helps a captain see that everything works.

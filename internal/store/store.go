@@ -29,11 +29,14 @@ var schema string
 //go:embed 002.sql
 var second string
 
+//go:embed 003.sql
+var third string
+
 // migrations brings an older file up to date. The number of the last one that
 // ran is kept in the file's user_version. Never change one that was released.
 // None may write the table messages anew: it can be most of a small box's
 // memory card. A new column with a default value is fine, and so is a new table.
-var migrations = []string{schema, second}
+var migrations = []string{schema, second, third}
 
 // ErrNotFound means there is no such thing, or that it is not yours to see.
 var ErrNotFound = errors.New("not found")
@@ -292,6 +295,14 @@ func (u unix) Scan(src any) error {
 	return nil
 }
 
+// orZero is for a column in which 0 stands for "never".
+func orZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
+
 type null struct{ s *string }
 
 func (n null) Scan(src any) error { *n.s, _ = src.(string); return nil }
@@ -431,12 +442,13 @@ type Device struct {
 	ID, PersonID, Name, Kind, App string
 	Push                          string // a browser push subscription, as JSON
 	LastSeen                      time.Time
+	NoKeys                        bool // can't dial numbers
 }
 
-const deviceCols = "id, person_id, name, kind, app, push, last_seen"
+const deviceCols = "id, person_id, name, kind, app, push, last_seen, no_keys"
 
 func scanDevice(d *Device, scan func(...any) error) error {
-	return scan(&d.ID, &d.PersonID, &d.Name, &d.Kind, &d.App, &d.Push, unix{&d.LastSeen})
+	return scan(&d.ID, &d.PersonID, &d.Name, &d.Kind, &d.App, &d.Push, unix{&d.LastSeen}, &d.NoKeys)
 }
 
 // DeviceByKey finds the device that holds this key.
@@ -456,12 +468,12 @@ func (t *Tx) Devices(person string) ([]Device, error) {
 
 // AddDevice pairs a device with the key it will sign in with.
 func (t *Tx) AddDevice(d Device, key string) error {
-	return t.exec("INSERT INTO devices("+deviceCols+", key_hash, created) VALUES(?,?,?,?,?,?,?,?,?)", d.ID, d.PersonID, d.Name, d.Kind, d.App, d.Push, now(), Hash(key), now())
+	return t.exec("INSERT INTO devices("+deviceCols+", key_hash, created) VALUES(?,?,?,?,?,?,?,?,?,?)", d.ID, d.PersonID, d.Name, d.Kind, d.App, d.Push, now(), d.NoKeys, Hash(key), now())
 }
 
 // SaveDevice stores a changed device.
 func (t *Tx) SaveDevice(d Device) error {
-	return t.exec("UPDATE devices SET name=?, app=?, push=?, last_seen=? WHERE id=?", d.Name, d.App, d.Push, d.LastSeen.UnixMilli(), d.ID)
+	return t.exec("UPDATE devices SET name=?, app=?, push=?, last_seen=?, no_keys=? WHERE id=?", d.Name, d.App, d.Push, d.LastSeen.UnixMilli(), d.NoKeys, d.ID)
 }
 
 // DeleteDevice unpairs a device. Its key stops working at once.
@@ -573,12 +585,16 @@ type Line struct {
 	Rings                                                                                    []string
 	Address                                                                                  string
 	Emergency                                                                                bool
+	Number                                                                                   string    // what people call to reach it, if a captain has said so
+	Tested                                                                                   time.Time // the last test call for 911 that got through
+	Confirmed                                                                                time.Time // when a captain said that 911 gets the right address
+	TestNumber                                                                               string    // the test line for 911 at this calling service, if it isn't 933
 }
 
-const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency"
+const lineCols = "id, home_id, name, server, transport, username, auth_user, password, caller_id, country, prefix, register, rings, address, emergency, number, tested, confirmed, test_number"
 
 func scanLine(l *Line, scan func(...any) error) error {
-	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency)
+	return scan(&l.ID, &l.HomeID, &l.Name, &l.Server, &l.Transport, &l.User, &l.AuthUser, &l.Password, &l.CallerID, &l.Country, &l.Prefix, &l.Register, js{&l.Rings}, &l.Address, &l.Emergency, &l.Number, unix{&l.Tested}, unix{&l.Confirmed}, &l.TestNumber)
 }
 
 // Line finds one line.
@@ -593,12 +609,17 @@ func (t *Tx) Lines(home string) ([]Line, error) {
 
 // AddLine stores a new line.
 func (t *Tx) AddLine(l Line) error {
-	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, now())
+	return t.exec("INSERT INTO lines("+lineCols+", created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", l.ID, l.HomeID, l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.TestNumber, now())
 }
 
 // SaveLine stores a changed line.
 func (t *Tx) SaveLine(l Line) error {
-	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.ID)
+	return t.exec("UPDATE lines SET name=?, server=?, transport=?, username=?, auth_user=?, password=?, caller_id=?, country=?, prefix=?, register=?, rings=?, address=?, emergency=?, number=?, tested=?, confirmed=?, test_number=? WHERE id=?", l.Name, l.Server, l.Transport, l.User, l.AuthUser, l.Password, l.CallerID, l.Country, l.Prefix, l.Register, enc(l.Rings), l.Address, l.Emergency, l.Number, orZero(l.Tested), orZero(l.Confirmed), l.TestNumber, l.ID)
+}
+
+// LineTested notes that the test line of 911 was heard over this line.
+func (t *Tx) LineTested(id string, at time.Time) error {
+	return t.exec("UPDATE lines SET tested = ? WHERE id = ?", at.UnixMilli(), id)
 }
 
 // DeleteLine removes a line. Contacts on it stay, but cannot be reached.

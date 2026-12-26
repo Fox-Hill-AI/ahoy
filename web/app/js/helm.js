@@ -7,6 +7,7 @@ import { addKid, nowButton, steps } from './helm-kid.js';
 
 export { hours, leaveHours, person } from './helm-kid.js';
 export { changes, leaveChanges, leaveLog, log } from './helm-log.js';
+export { leaveNumber, number } from './helm-number.js';
 export { settings } from './helm-settings.js';
 
 // once keeps one entry of a call between two people of this home.

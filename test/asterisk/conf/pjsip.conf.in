@@ -133,3 +133,34 @@ callerid="Ahoy Seven" <107>
 username=107
 password=secret107
 [107](aor)
+
+; ---------- 17775550123: an account at a pretend phone company, which works like Callcentric ----------
+[17775550123](ext)
+context=company
+auth=17775550123
+aors=17775550123
+callerid="Ahoy" <17775550123>
+[17775550123](pw)
+username=17775550123
+password=correct horse
+[17775550123](aor)
+
+; ---------- two more pretend calling services: one wants a + in front of every number, the other has its test line for 911 at another number than 933 ----------
+[123456_ahoy](ext)
+context=plus
+auth=123456_ahoy
+aors=123456_ahoy
+callerid="Ahoy" <16465550188>
+[123456_ahoy](pw)
+username=123456_ahoy
+password=battery staple
+[123456_ahoy](aor)
+[654321_ahoy](ext)
+context=untested
+auth=654321_ahoy
+aors=654321_ahoy
+callerid="Ahoy" <16465550199>
+[654321_ahoy](pw)
+username=654321_ahoy
+password=battery staple
+[654321_ahoy](aor)
