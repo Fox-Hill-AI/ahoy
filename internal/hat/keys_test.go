@@ -94,6 +94,46 @@ func TestKeysWhileRinging(t *testing.T) {
 		did(p, 10*time.Millisecond)
 	}
 
+	// Wherever the family lives. The numbers above still count there.
+	for keys, number := range map[string]string{"000": "000", "110": "110", "111": "111", "119": "119", "122": "122", "061": "061", "999": "000", "911": "110"} {
+		p.Emergency(number)
+		p.Ring(line.Caller{})
+		did(p, 100*time.Millisecond)
+		for i, k := range []byte(keys) {
+			p.key(k, now.Add(time.Duration(i)*400*time.Millisecond))
+		}
+		same(t, did(p, 10*time.Millisecond), "answer", keys[:1], keys[1:2], keys[2:])
+		p.Release()
+		did(p, 10*time.Millisecond)
+		if number[0] == number[1] && keys == number { // the other side hangs up in the middle of it
+			p.Ring(line.Caller{})
+			did(p, 100*time.Millisecond)
+			p.key(keys[0], time.Now())
+			p.key(keys[1], time.Now())
+			time.Sleep(settle)
+			p.Play(media.Tone(1000, .1, 350, 440))
+			same(t, did(p, 500*time.Millisecond), "answer", keys[1:2])
+			p.key(keys[2], time.Now())
+			same(t, did(p, 10*time.Millisecond), keys[:1], keys[2:])
+			p.Release()
+			did(p, 10*time.Millisecond)
+		}
+		if keys[0] == '0' {
+			continue // this one is never late
+		}
+		p.Ring(line.Caller{})
+		did(p, 100*time.Millisecond)
+		p.StopRing()
+		late := time.Now()
+		for i, k := range []byte(keys) {
+			p.key(k, late.Add(time.Duration(i)*2*time.Second))
+		}
+		same(t, did(p, 10*time.Millisecond), "lift", keys[:1], keys[1:2], keys[2:])
+		p.Release()
+		did(p, 10*time.Millisecond)
+	}
+	p.Emergency("")
+
 	// After a long call it is no part of any number. Somebody who presses 1 twice then wants the first in the crew.
 	p.Ring(line.Caller{})
 	did(p, 100*time.Millisecond)

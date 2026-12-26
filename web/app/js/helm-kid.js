@@ -42,7 +42,7 @@ export function hush(p) {
       if (hit && !how) return;
       if (await act(api('POST', `people/${p.id}/hush`, { minutes: m, friends, call: how }), `Hushed until ${till(m)}`)) close();
     } }, h('b', name), m < 200 && h('small', `Until ${till(m)}`)))),
-    h('p.fine', p.devices.length && p.devices.every(d => d.noKeys) ? `${p.name}’s phone has only a button, so it has no Help.` : `${p.name} can still press Help. It rings the grown-ups’ phones here, at any hour.${p.devices.some(d => d.noKeys) ? ' The phone with only a button has no Help.' : ''}`),
+    h('p.fine', p.devices.length && p.devices.every(d => d.noKeys) ? `${p.name}’s phone has no keypad, so it has no Help.` : `${p.name} can still press Help. It rings the grown-ups’ phones here, at any hour.${p.devices.some(d => d.noKeys) ? ' The phone without a keypad has no Help.' : ''}`),
   ]);
 }
 

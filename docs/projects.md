@@ -48,7 +48,7 @@ family gets right.
 
 ## Add a big button
 
-A phone doesn't need a screen, and it doesn't even need keys. On a Raspberry Pi you can wire up one button that does everything.
+A phone doesn't need a screen, and it can do a lot without keys. On a Raspberry Pi you can wire up one button to call, answer, and hang up.
 
 1. Turn the Raspberry Pi off and unplug it.
 2. Get a push button, such as a big one from an arcade game, and two wires. Look at the row of pins that is closer to the middle of the
@@ -58,6 +58,9 @@ A phone doesn't need a screen, and it doesn't even need keys. On a Raspberry Pi 
    `sudo systemctl restart ahoy-box`.
 
 Press it once to call the first person in the crew, and twice for the second. When it rings, press it to answer. Press it again to hang up.
+
+Keep the number pad plugged in, too. With only a button, the phone has no Help, and it can't call 911, not even over a
+[phone line](lines.md#911) that can.
 
 **What's going on?** The Raspberry Pi holds the pin at 3.3 volts. When you press, the button connects it to ground, and the voltage drops to
 zero. A button bounces for a few thousandths of a second, like a ball, so Ahoy waits until it's still before it counts a press.

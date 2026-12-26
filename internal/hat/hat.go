@@ -292,7 +292,8 @@ type phone struct {
 	mu       sync.Mutex
 	closed   bool
 	broken   bool
-	sounding bool // the sound card is on, or about to be
+	sounding bool   // the sound card is on, or about to be
+	number   string // that brings help where the family lives, when it isn't 911
 
 	keys     bool      // there is a keypad
 	news     bool      // and whoever reads the events hasn't heard about it
@@ -301,7 +302,7 @@ type phone struct {
 	first    byte      // the key that lifted, if it was meant to answer. It may begin a number after all
 	firstAt  time.Time
 	twice    bool      // it was pressed again, and that was passed on once
-	helpAt   time.Time // the last key that may be in the middle of 911, 112 or 999
+	helpAt   time.Time // the last key that may be in the middle of an emergency number
 	answered bool      // and it did answer
 	waits    bool      // the dial tone is for somebody who hasn't dialed yet
 	toned    time.Time // it began
@@ -470,7 +471,7 @@ func (p *phone) ID() string { return "hat" }
 // Handsfree makes it a line.Handsfree.
 func (p *phone) Handsfree() {}
 
-// Keyless makes it a line.Keyless: without a keypad it has only the button.
+// Keyless makes it a line.Keyless: without a keypad it has only the button, if it has one.
 func (p *phone) Keyless() bool { p.mu.Lock(); defer p.mu.Unlock(); return !p.keys }
 
 func (p *phone) Events() <-chan line.Event { return p.events }

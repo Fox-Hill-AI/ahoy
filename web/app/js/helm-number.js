@@ -217,7 +217,7 @@ function emergency(l) {
   if (sure(l) && !d.move && !(d.again && heard(l))) {
     return [h('p', other ? `This line can call ${help}. Then help comes to this address, wherever the phone is:` : `Your Ahoy phones can call ${help}. Help comes to this address, wherever the phone is:`), h('p.quote', l.address),
       other && h('p', !works ? `${other.name} is set up for ${help}, too, but it doesn’t work right now.` : sure(other) ? `${other.name} can call ${help}, too, and sends help to ${other.address}.` : `${other.name} can call ${help}, too, but nobody has checked its address yet.`),
-      keyless() && h('p.warnbox', `The phone with only a button can’t call ${help}. It has no keys to dial with.`),
+      keyless() && h('p.warnbox', `The phone without a keypad can’t call ${help}. Plug one in, and it can.`),
       h('p', `Teach your kids to say this address. The person at ${help} asks for it.`),
       h('p.fine', `${help} fails when the power or the internet is out, or when ${them} isn’t paid. Keep a cell phone in the house that can call ${help}, too.`),
       us() && h('button.btn.wide.q', { onclick: () => { d.again = true; test911(l); } }, icon('phone-call'), l.tested ? 'Make the test call again' : 'Make the test call'),
@@ -227,7 +227,7 @@ function emergency(l) {
   const address = typed('address', l.address, { required: true, maxlength: 160, autocapitalize: 'words', autocomplete: 'street-address' });
   // whole gives the address that is typed, if it can be one.
   const whole = () => { const now = address.value.trim(); if (now.split(/\s+/).length >= 3) return now; toast('Type the whole address, with the street and the town.', { bad: true }); };
-  const DONE = `Your phones can call ${help} now${keyless() ? ', but not the one with only a button' : ''}`;
+  const DONE = `Your phones can call ${help} now${keyless() ? ', but not the one without a keypad' : ''}`;
   // Most calling services have their test line at 933. Some have it somewhere else, and some have none: then their word has to do.
   const theirWord = async button => {
     const now = whole();
@@ -258,7 +258,7 @@ function emergency(l) {
     h('button.link', { type: 'submit' }, 'I want to hear it again'));
   const test = typed('test', telephone(l.testNumber) || '933', { type: 'tel', maxlength: 24 });
   const call = h('div.part',
-    l.number && !/^1\d{10}$/.test(l.number) && h('p.warnbox', `This works in the US and Canada only. ${state.helm.server.box ? 'The phone you build can’t call the emergency number of another country yet.' : 'In another country, set its emergency number on your Ahoy first. The install guide shows how.'}`),
+    l.number && !/^1\d{10}$/.test(l.number) && h('p.warnbox', `This works in the US and Canada only. In another country, set its emergency number on your Ahoy first. The install guide shows how.`),
     d.wrong ? [h('p.warnbox', !l.emergency ? `Then 911 stays off${other ? ' on this line' : ''} for now.` : cc ? 'Fix this now. Until then, 911 sends help to the wrong place.' : 'Fix this now. Until then, 911 may not find your home.'),
       h('ol.steps', cc ? [h('li', 'Log in at Callcentric. At the top right there’s a link to change your 911 address.'), h('li', 'Wait for their email. It says if the address works.')]
         : [h('li', 'On their website, look that 911 is on for your number, and that it has this address. The address on your bill doesn’t count.'), h('li', 'Look that the login for Ahoy shows your number (step 4).'), h('li', 'Wait until they say that it’s ready.')], h('li', 'Make the test call again.'))]

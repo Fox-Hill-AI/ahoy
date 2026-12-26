@@ -2,6 +2,8 @@ package hat
 
 import (
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
@@ -13,6 +15,9 @@ const (
 	pickUp  = 'P' // answer, or call the number at once
 	putDown = 'D'
 )
+
+// Nobody loses the first digit of these, wherever the family lives. The server says if another number brings help there.
+var help = []string{"911", "112", "999"}
 
 var errKeyboard = errors.New("somebody typed a letter, so this is the keyboard of the computer")
 
@@ -66,18 +71,21 @@ func (p *phone) key(k byte, now time.Time) {
 			p.tell(line.Event{Kind: line.Digit, Digit: '#'}) // without its notes: it is not for the other side
 			return
 		case first == 0 || after > startFor:
-		case twice && !(first == '1' && k == '2' || first == '9' && k == '9'): // it was another try, 9 9 1 1 for example
+		case twice && !p.helps(first, first, k): // it was another try, 9 9 1 1 for example
 		case !p.answered && isDigit(k) && after < soon:
 			p.dial(first)
-		case first == '9' && k == '1' || twice: // 911, 112 or 999. Nobody may lose the first digit of those
+		case first != k && p.helps(first, k) || twice: // 911, 112 or 999. Nobody may lose the first digit of those
 			p.helpAt = now
 			if p.answered {
 				p.tell(line.Event{Kind: line.Digit, Digit: first}) // without its notes too: this may be a call
 			} else {
 				p.dial(first)
 			}
-		case first == k && (k == '1' || k == '9') && after < 3*time.Second: // the next key says if this is 112 or 999
+		case first == k && p.helps(first, k) && after < 3*time.Second: // the next key says if this is 112 or 999
 			p.first, p.firstAt, p.twice = k, now, true
+			if strings.HasPrefix(p.number, string([]byte{k, k})) {
+				p.helpAt = now
+			}
 		}
 		p.dial(k)
 	case p.check > 0:
@@ -96,6 +104,15 @@ func (p *phone) key(k byte, now time.Time) {
 		p.dial(k)
 	}
 }
+
+// helps says whether an emergency number begins with these keys.
+func (p *phone) helps(keys ...byte) bool { // hold mu
+	begins := func(number string) bool { return strings.HasPrefix(number, string(keys)) }
+	return slices.ContainsFunc(help, begins) || begins(p.number)
+}
+
+// Emergency is told the number that brings help where the family lives.
+func (p *phone) Emergency(number string) { p.mu.Lock(); p.number = number; p.mu.Unlock() }
 
 func isDigit(k byte) bool { return k >= '0' && k <= '9' }
 

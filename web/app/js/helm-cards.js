@@ -102,7 +102,7 @@ export function restored() {
 // A line that is down can't call for help, whatever is switched on.
 export function warn911() {
   const on = state.helm.lines.filter(l => l.emergency);
-  if (on.some(l => l.state === 'ready')) return h('p.note', icon('info'), h('span', `These phones call ${sos()} over your own phone line. That fails when the power or the internet is out.${keyless() ? ` The phone with only a button can’t call ${sos()} at all.` : ''}`));
+  if (on.some(l => l.state === 'ready')) return h('p.note', icon('info'), h('span', `These phones call ${sos()} over your own phone line. That fails when the power or the internet is out.${keyless() ? ` The phone without a keypad can’t call ${sos()} at all.` : ''}`));
   return h('p.note', icon('warning-circle'), h('span', `${on.length ? `Your phone line doesn’t work right now, so these phones can’t call ${sos()}` : `Ahoy can’t call ${sos()}`}. On a cell phone, use its own dialer. Make sure your kid knows which phone in the house can.`));
 }
 

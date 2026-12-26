@@ -32,7 +32,7 @@ export const moved = (l, x) => !!l?.emergency && (!!l.number && plain(x.number) 
 // numberOf is the number of a line, so that it can be typed again. On a line of another country, one from the US needs a +, too.
 export const numberOf = l => l.number?.length > 7 && l.country !== '1' ? '+' + l.number : telephone(l.number);
 
-// keyless says that the family has a telephone with nothing but a button. Nobody can dial a number on it.
+// keyless says that the family has a telephone without a keypad now. Nobody can dial a number on it.
 export const keyless = () => state.helm.people.some(p => p.devices.some(d => d.noKeys));
 
 /* ---------- the frame ---------- */

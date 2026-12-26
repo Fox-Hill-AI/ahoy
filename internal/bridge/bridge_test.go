@@ -60,14 +60,14 @@ type home struct {
 func newHome(t *testing.T) *home { return newHomeWith(t, nil) }
 
 // newHomeWith is a home whose lines are pretend.
-func newHomeWith(t *testing.T, lines server.Trunk) *home {
+func newHomeWith(t *testing.T, lines server.Trunk, emergency ...string) *home {
 	t.Helper()
 	db, err := store.Open(t.TempDir() + "/ahoy.db")
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := &home{t: t, db: db, log: &logbook{}, dir: t.TempDir(), said: "paired"}
-	h.srv = server.New(server.Config{DB: db})
+	h.srv = server.New(server.Config{DB: db, Emergency: emergency})
 	sound, err := media.NewEngine(media.Config{Loopback: true})
 	if err != nil {
 		t.Fatal(err)
@@ -442,6 +442,73 @@ func TestNineOneOneWhileItRings(t *testing.T) {
 	}
 }
 
+// In another country it's another number. A keypad whose first key answers has to know which one.
+func TestAnotherNumberWhileItRings(t *testing.T) {
+	dialed := make(pretend, 9)
+	h := newHomeWith(t, dialed, "000", "112")
+	june, theo := h.child("June"), h.child("Theo")
+	a, b := simline.New("hat"), simline.New("hall")
+	hat := open{keys: new(atomic.Bool), number: new(atomic.Value), events: make(chan line.Event, 256)}
+	hat.keys.Store(true)
+	h.lines(both{opened{simline.Phones{a}, hat}, simline.Phones{b}})
+	h.adopt(a, june)
+	h.adopt(b, theo)
+	within(t, 3*time.Second, "the keypad to know the number", func() bool { return hat.number.Load() == "000" })
+	house := h.people()["Mom"].HomeID
+	if err := h.db.Do(func(tx *store.Tx) error {
+		return tx.AddLine(store.Line{ID: "l", HomeID: house, Name: "Phone company", Server: "sip.example.com", Transport: "udp", User: "u", Country: "61", Emergency: true})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.do("POST", "people/"+june+"/hush", map[string]any{"minutes": 0}, nil)
+	called := func(when string) {
+		t.Helper()
+		select {
+		case n := <-dialed:
+			if n != "000" {
+				t.Errorf("%s it dialed %q", when, n)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s nobody called 000", when)
+		}
+	}
+	for _, keys := range []string{"000", "5000"} { // the second one answered first, and then dialed
+		b.Lift()
+		hearsTone(t, b, "the dial tone", 350, 440)
+		b.Dial(h.key(theo, june))
+		within(t, 5*time.Second, "the bell", func() bool { _, on := a.Bell(); return on })
+		b.Forget()
+		a.Lift()
+		a.Dial(keys)
+		called("with " + keys)
+		hears(t, b, "that the call is over", bye)
+		a.Hang()
+		b.Hang()
+	}
+
+	// Zero alone is Help. Somebody who dials slowly has time for the rest of the number.
+	a.Lift()
+	for range 3 {
+		a.Dial("0")
+		time.Sleep(2 * time.Second)
+	}
+	called("slowly")
+}
+
+// Where the number is 102, a key that was too late to answer may come before the zero of Help.
+func TestHelpAfterALateKey(t *testing.T) {
+	h := newHomeWith(t, nil, "102")
+	june, mom := h.child("June"), h.people()["Mom"].ID
+	a, b := simline.New("kitchen"), simline.New("hall")
+	h.plug(a, b)
+	h.adopt(a, june)
+	h.adopt(b, mom)
+	a.Lift()
+	hearsTone(t, a, "the dial tone", 350, 440)
+	a.Dial("10")
+	within(t, numberWait+3*time.Second, "Help to ring Mom", func() bool { c, on := b.Bell(); return on && c.Name == "June" })
+}
+
 func TestWhatAnOldPhoneSays(t *testing.T) {
 	h := newHome(t)
 	june, theo := h.child("June"), h.child("Theo")
@@ -514,12 +581,15 @@ func TestWhatAnOldPhoneSays(t *testing.T) {
 type open struct {
 	line.Line
 	keys   *atomic.Bool
+	number *atomic.Value // for help
 	events chan line.Event
 }
 
 func (open) Handsfree()                  {}
 func (o open) Keyless() bool             { return !o.keys.Load() }
 func (o open) Events() <-chan line.Event { return o.events }
+
+func (o open) Emergency(n string) { o.number.Store(n) }
 
 func (o open) plug(in bool) {
 	o.keys.Store(in)
@@ -544,6 +614,16 @@ func (o opened) Run(ctx context.Context, found func(line.Line)) error {
 	})
 }
 
+// both finds the telephones of two providers.
+type both [2]line.Provider
+
+func (b both) Run(ctx context.Context, found func(line.Line)) error {
+	first := make(chan error, 1)
+	go func() { first <- b[0].Run(ctx, found) }()
+	defer func() { <-first }()
+	return b[1].Run(ctx, found)
+}
+
 // keyless is what the server knows about the only telephone of a person.
 func (h *home) keyless(person string) (no bool) {
 	h.t.Helper()
@@ -566,7 +646,7 @@ func TestNoMessageWithoutAHandset(t *testing.T) {
 	june, theo := h.child("June"), h.child("Theo")
 	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
 	a := simline.New("hat")
-	hat := open{keys: new(atomic.Bool), events: make(chan line.Event, 256)}
+	hat := open{keys: new(atomic.Bool), number: new(atomic.Value), events: make(chan line.Event, 256)}
 	h.lines(opened{simline.Phones{a}, hat})
 	h.said = "paired-button"
 	h.adopt(a, june)

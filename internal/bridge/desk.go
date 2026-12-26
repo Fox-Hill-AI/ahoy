@@ -478,7 +478,8 @@ func (d *desk) instead(c byte) bool {
 		return false
 	}
 	d.keyed += string(c)
-	if d.keyed != cmp.Or(d.phone.EmergencyNumber, "911") {
+	number := cmp.Or(d.phone.EmergencyNumber, "911")
+	if d.keyed != number && (d.phone.EmergencyNumber == "" || d.keyed[1:] != number) { // the first key may only have answered
 		return false
 	}
 	switch d.phase {
@@ -492,7 +493,7 @@ func (d *desk) instead(c byte) bool {
 	default:
 		return false
 	}
-	d.digits = d.keyed
+	d.digits = number
 	d.dial()
 	return true
 }
@@ -536,11 +537,16 @@ func (d *desk) digit(c byte) {
 	switch {
 	case d.emergency(d.digits):
 		d.dial()
-	case len(d.digits) == 1 && c != '9' && c != '1' && !d.numbers():
+	case len(d.digits) == 1 && c != '9' && c != '1' && !d.begins(d.digits) && !d.numbers():
 		d.later(keyWait)
 	default:
 		d.later(numberWait)
 	}
+}
+
+// begins says whether the emergency number of another country than the US begins with these digits.
+func (d *desk) begins(digits string) bool {
+	return d.phone != nil && strings.HasPrefix(d.phone.EmergencyNumber, digits)
 }
 
 // numbers says whether anybody in the crew has an ordinary phone number.
@@ -585,6 +591,9 @@ func (d *desk) up(t *time.Timer) {
 	switch d.phase {
 	case ready:
 		if d.digits != "" {
+			if len(d.digits) == 2 && d.digits[1] == '0' && d.begins(d.digits) {
+				d.digits = "0" // the first key was too late to answer, and could have been that of 102
+			}
 			d.dial()
 			return
 		}
@@ -723,6 +732,9 @@ func (d *desk) server(m protocol.Down) {
 			d.log.Info("this is " + m.Phone.You.Name + "’s telephone")
 		}
 		d.phone = m.Phone
+		if l, ok := d.line.(interface{ Emergency(number string) }); ok && m.Phone != nil {
+			l.Emergency(m.Phone.EmergencyNumber) // there a key that answers can be the first of it
+		}
 	case protocol.Ring:
 		d.ringFor(m)
 	case protocol.Bell:

@@ -207,7 +207,7 @@ test('a home phone makes the test call, too', o, async () => {
   } finally { kitchen.stop(); }
 });
 
-test('the Helm says that a telephone with only a button can’t call 911', o, async () => {
+test('the Helm says that a telephone without a keypad can’t call 911', o, async () => {
   const page = await dad.context().newPage();
   try {
     await page.routeWebSocket(/\/phone$/, ws => {
@@ -216,13 +216,13 @@ test('the Helm says that a telephone with only a button can’t call 911', o, as
     });
     await page.goto(v.url + '#helm');
     await press(page, 'Switch on');
-    await page.getByText('The phone with only a button can’t call 911 at all.').waitFor();
+    await page.getByText('The phone without a keypad can’t call 911 at all.').waitFor();
     await press(page, 'Hush');
-    await page.getByText('The phone with only a button has no Help.').waitFor();
+    await page.getByText('The phone without a keypad has no Help.').waitFor();
     await page.goto(v.url + '#helm/number');
     await page.locator('.guide').getByRole('button', { name: /911/ }).click();
     await page.getByText('Your Ahoy phones can call 911.').waitFor();
-    await page.getByText('It has no keys to dial with.').waitFor();
+    await page.getByText('Plug one in, and it can.').waitFor();
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/9-button.png`, fullPage: true });
     await press(page, 'We’re moving');
     await page.getByRole('button', { name: 'Make the test call' }).waitFor();
