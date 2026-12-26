@@ -113,16 +113,16 @@ const account = () => [
 const order = () => [
   h('p', 'Log in there and press ', h('b', 'Order products and services'), '. You need two things.'),
   h('div.items',
-    h('div.item', h('span', h('b', '1. A phone number'), h('small', 'Press “Get a number” and look for your area. “Personal Unlimited” is $5.95 a month, and $5.95 once. Parts of New York, New Jersey, Massachusetts and Illinois have “Dollar Unlimited” for $1.'))),
+    h('div.item', h('span', h('b', '1. A phone number'), h('small', 'Press “Get a number”, choose your area, and press “Lookup”. Then press “Order Now” next to the one you want. “Personal Unlimited” is $5.95 a month, and $5.95 once. Parts of New York, New Jersey, Massachusetts and Illinois have “Dollar Unlimited” for $1.'))),
     h('div.item', h('span', h('b', '2. A plan for calling out'), h('small', 'These three can call 911, too. How much do your kids call?'),
       h('ul.plans', [['North America Basic', '120 minutes', '$1.95'], ['North America 500', '500 minutes', '$6.95'], ['North America Residential', 'No limit', '$19.95']].map(([name, minutes, price]) => h('li', h('span', h('b', name), minutes), h('em', price))))))),
-  h('p.fine', 'After the last of these minutes, each one costs a little extra.'),
+  h('p.fine', 'After the last of these minutes, each one costs about 2 cents, from the balance of your account. With no money in it, calls out stop.'),
   h('p', 'Then press ', h('b', 'Checkout'), '.'),
   h('ol.steps',
     h('li', 'When they ask for the address for 911, give the one where the phones are. It may not be the one on your bill.'),
     h('li', 'Pay by card, not with PayPal. PayPal can’t pay every month by itself. If they offer to refill your balance, say yes. When a month isn’t paid, the number and 911 stop.'),
     h('li', 'They email you your new number. In some areas that takes a while.')),
-  h('p.fine', 'Prices for a month in December 2026, before tax. A plan is $1.50 more the first time. Their website has today’s prices.'),
+  h('p.fine', 'Prices for a month in December 2026, before tax. A plan is $1.50 more the first time. If you order after the 20th, you pay for the rest of the month and for the next one at once. Their website has today’s prices.'),
   site('Open Callcentric'), tick('order', 'I’ve ordered both')];
 
 // save connects the line, or tries again with what has changed. The page is drawn again as soon as the server says how it is doing.
@@ -149,7 +149,7 @@ function connect(l) {
   l && (l.state !== 'error' ? h('p', { role: 'status' }, 'Connecting…') : no ? h('p.warnbox', 'Callcentric said no. Check the number and the password.') : [h('p.warnbox', 'Ahoy can’t reach Callcentric right now. Check your internet. It connects again by itself.'), h('p.fine', l.problem)]),
   field('Your Callcentric number', user, 'The long one that starts with 1777. It’s in your account there. It isn’t the phone number you ordered.'),
   field('Password', password, 'The one you made for Callcentric.'),
-  no && h('p.fine', 'Not sure? Set a new one there: “Extensions”, then “Modify”, then the password for the phone. Type the same one here.'),
+  no && h('p.fine', 'Not sure? Set a new one there: “Extensions”, then “Modify”, then the password for the phone. Type the same one here. If they still say no, wait a few minutes and press “Try again”.'),
   h('button.btn.wide', { type: 'submit' }, l ? 'Try again' : 'Connect'));
 }
 

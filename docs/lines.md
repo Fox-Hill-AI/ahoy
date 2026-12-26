@@ -29,7 +29,7 @@ The Helm walks you through it: **Settings**, **Get a phone number**, **I bring m
 | 1 | Choose a calling service | Their website |
 | 2 | Get a number, a way to pay for calls out, a login for a phone, and, if they have it, 911 for the address where the phones are. Send calls to your number to that login | Their website |
 | 3 | Type in the server, the user name and the password of that login | Ahoy |
-| 4 | Type in your phone number, and set it as the caller ID of the login. 911 needs that, too | Ahoy, their website |
+| 4 | Type in your phone number, and set it as the caller ID of the login. At many services, 911 needs that, too | Ahoy, their website |
 | 5 | Make the test call for 911 and say if the address was right | Ahoy |
 | 6 | Choose who rings, and add Grandma | Ahoy |
 
@@ -44,8 +44,9 @@ that Ahoy uses, on the server you typed in.
 In the guide, choose **Show me one that fits**. It's the same six steps, with every button on the website of
 [Callcentric](https://www.callcentric.com/), for homes in the US and Canada.
 
-In December 2026 the number was $5.95 a month and the smallest plan $1.95, plus tax, and about $7.50 once. Pay by card:
-with PayPal you have to put in money yourself every month, or the number and 911 stop.
+In December 2026 the number was $5.95 a month and the smallest plan $1.95, plus tax, and about $7.50 once.
+After the 20th you pay for the rest of the month and for the next one at once. Pay by card: with PayPal you have to put in
+money yourself every month, or the number and 911 stop.
 
 If you'd rather fill in the form yourself, the server is `sip.callcentric.net`, with UDP. The user name is the number that
 starts with 1777. Leave "Number shown to others" empty: Callcentric uses the caller ID that you choose on their website,
@@ -102,7 +103,8 @@ line, because it opens connections from its network.
 | Dial first | Goes in front of every full number, such as `9` for an outside line, or `+` |
 
 Numbers with fewer than seven digits are extensions and are dialed as they are, and so are 911 and 933. A port goes behind
-the server, such as `sip.example.com:5080`.
+the server, such as `sip.example.com:5080`. Without one, Ahoy also looks for the servers that many services list in DNS (SRV).
+When a name stands for several servers, Ahoy stays with one for as long as that one answers.
 
 ## Your own phone system
 

@@ -306,11 +306,14 @@ func (l *line) serve(ctx context.Context, ip string) error {
 
 // ping watches a provider that wants no registration.
 func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account) {
+	silent := false
 	for {
 		l.lookUp(ctx)
+		others := ep.Settle(ctx, acct, silent)
 		c, cancel := context.WithTimeout(ctx, 10*time.Second)
 		_, err := ep.Ping(c, acct)
 		cancel()
+		silent = err != nil
 		if ctx.Err() != nil {
 			return
 		}
@@ -319,21 +322,28 @@ func (l *line) ping(ctx context.Context, ep *sipua.Endpoint, acct *sipua.Account
 		} else {
 			l.say("error", l.words(ctx, 0, err))
 		}
+		wait := look
+		if silent && others {
+			wait = time.Second
+		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(look):
+		case <-time.After(wait):
 		}
 	}
 }
 
 // lookUp finds the provider's addresses. When that fails, the old ones stay.
 func (l *line) lookUp(ctx context.Context) {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	if all, err := net.DefaultResolver.LookupHost(ctx, l.host()); err == nil {
+	var from []string
+	for _, at := range sipua.Servers(ctx, l.server, l.transport) {
+		host, _, _ := net.SplitHostPort(at)
+		from = append(from, host)
+	}
+	if len(from) > 0 {
 		l.mu.Lock()
-		l.from = all
+		l.from = from
 		l.mu.Unlock()
 	}
 }

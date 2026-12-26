@@ -54,8 +54,9 @@ type Endpoint struct {
 
 	pingEvery, pingWait time.Duration // see holdRegistration
 
-	mu    sync.Mutex
-	calls map[string]*Call // Call-ID + "|" + our tag
+	mu     sync.Mutex
+	calls  map[string]*Call  // Call-ID + "|" + our tag
+	berths map[string]*berth // by the name and port of a server
 }
 
 // The library would write whole messages into the log, with the numbers people
@@ -111,10 +112,10 @@ func NewEndpoint(cfg Config) (*Endpoint, error) {
 			return nil, err
 		}
 	}
-	e := &Endpoint{cfg: cfg, ip: host, port: port, calls: map[string]*Call{}, secret: []byte(strings.ToLower(rand.Text()[:16])),
+	e := &Endpoint{cfg: cfg, ip: host, port: port, calls: map[string]*Call{}, berths: map[string]*berth{}, secret: []byte(strings.ToLower(rand.Text()[:16])),
 		laddr: sip.Addr{IP: net.ParseIP(host), Port: port, Hostname: host}, pingEvery: 25 * time.Second, pingWait: 8 * time.Second}
 	opts := []sipgo.UserAgentOption{sipgo.WithUserAgent(cfg.Name), sipgo.WithUserAgentHostname(host),
-		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerReadFilter(e.filter)),
+		sipgo.WithUserAgentTransportLayerOptions(sip.WithTransportLayerReadFilter(e.filter), sip.WithTransportLayerTLSServerName(e.certName)),
 		sipgo.WithUserAgentTransactionLayerOptions(sip.WithTransactionLayerTerminateOnConnClose())}
 	if cfg.TLS != nil {
 		opts = append(opts, sipgo.WithUserAgenTLSConfig(cfg.TLS))
@@ -228,6 +229,23 @@ func (e *Endpoint) find(r *sip.Request) *Call {
 	return e.calls[r.CallID().Value()+"|"+tag]
 }
 
+// twice says that a call has come already, over another way: a server that knows
+// two addresses of ours may ring both.
+func (e *Endpoint) twice(r *sip.Request) bool {
+	id := func(r *sip.Request) string {
+		tag, _ := r.From().Params.Get("tag")
+		return r.CallID().Value() + "|" + tag + "|" + r.CSeq().Value()
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, c := range e.calls {
+		if c.Incoming && id(c.Invite) == id(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // busy says that a phone system which went mad must not use up this computer.
 func (e *Endpoint) busy() bool { e.mu.Lock(); defer e.mu.Unlock(); return len(e.calls) >= maxCalls }
 
@@ -238,8 +256,9 @@ func (e *Endpoint) drop(c *Call) {
 	e.mu.Unlock()
 }
 
-// prepare finishes a request for sending: our UDP socket, a fresh Via with rport.
+// prepare finishes a request for sending: the server it goes to, our UDP socket, a fresh Via with rport.
 func (e *Endpoint) prepare(_ *sipgo.Client, r *sip.Request) error {
+	e.steady(r)
 	r.RemoveHeader("Via")
 	via := &sip.ViaHeader{ProtocolName: "SIP", ProtocolVersion: "2.0", Transport: r.Transport(), Host: e.ip}
 	if strings.EqualFold(r.Transport(), "UDP") {
@@ -312,6 +331,7 @@ type Account struct {
 
 	mu         sync.Mutex
 	contactURI sip.Uri // as the server sees us (Via received/rport)
+	bound      string  // the contact that the server has from us, "" = none
 	token      string
 	port       int // ours when we registered. Another one now means that the TCP or TLS connection is a new one
 }
