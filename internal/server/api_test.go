@@ -602,7 +602,7 @@ func TestLineSettings(t *testing.T) {
 	if got.Emergency || len(got.Rings) != 1 || got.State != "ready" {
 		t.Errorf("911 needs an address first: %+v", got)
 	}
-	dad.do("PATCH", "/api/v1/lines/"+l, answer{"address": "12 Fox Hill Road, Santa Fe NM 87501", "emergency": true}, 200)
+	dad.do("PATCH", "/api/v1/lines/"+l, answer{"address": "12 Harbor Street, Springfield", "emergency": true}, 200)
 	if !dad.helm().Lines[0].Emergency {
 		t.Error("911 should be on now")
 	}
