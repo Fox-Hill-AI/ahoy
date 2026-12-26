@@ -15,16 +15,13 @@ import (
 // TestTheHomeWifi: a telephone says how the box is doing with the home Wi-Fi, and only while that is out of reach does
 // the pound key open the box's own.
 func TestTheHomeWifi(t *testing.T) {
+	t.Parallel()
 	h := newHome(t)
 	june := h.child("June")
 	p := simline.New("kitchen")
 	h.plug(p)
 	h.adopt(p, june)
 	h.unplug()
-
-	was := newsAgain
-	newsAgain = 500 * time.Millisecond
-	t.Cleanup(func() { h.unplug(); newsAgain = was })
 
 	var mu sync.Mutex
 	is, opened, welcome, elsewhere := WifiLost, 0, (*Welcome)(nil), false
