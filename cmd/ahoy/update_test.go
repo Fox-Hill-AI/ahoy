@@ -99,7 +99,7 @@ func TestUpdateFromTheHelm(t *testing.T) {
 	if u := shows("waiting"); u.New != "test" {
 		t.Errorf("%+v", u)
 	}
-	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in"`) {
+	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in keys:hall"`) {
 		t.Errorf("what works before the update: %s, %v", b, err)
 	}
 	select {
