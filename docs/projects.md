@@ -127,7 +127,7 @@ call the third person in the crew, `talk 600` to hum into it, and `hang` to hang
 
 If you know some Go, you can write a phone of your own. A phone tells Ahoy when somebody lifts it, dials, and hangs up, and it plays the
 sound that comes back. [`line/line.go`](../line/line.go) describes that in about a hundred lines, and
-[`line/simline`](../line/simline/simline.go) is the phone made of text. In any other language, [make your own phone](make-a-phone.md) is the easier way. It starts with one page of
-Python.
+[`line/simline`](../line/simline/simline.go) is the phone made of text. In any other language, [make your own phone](make-a-phone.md) is the
+easier way. It starts with one page of Python.
 
 Did you build something? [Show us](../CONTRIBUTING.md). Leave out names and addresses.

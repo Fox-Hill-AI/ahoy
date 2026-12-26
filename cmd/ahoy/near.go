@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/netip"
@@ -40,11 +41,15 @@ func (b *box) near(ctx context.Context, s shore) error {
 		b.mu.Unlock()
 		return get(h)
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort(s.at.String(), port))
-	if err != nil {
-		b.log.Warn("homemade phones at home take the way through the internet, because this port isn't free", "port", port, "error", err)
-		pause(ctx, 10*time.Minute)
-		return nil
+	var ln net.Listener
+	for level := slog.LevelWarn; ln == nil; level = slog.LevelDebug { // once is enough
+		var err error
+		if ln, err = net.Listen("tcp", net.JoinHostPort(s.at.String(), port)); err != nil {
+			b.log.Log(ctx, level, "homemade phones at home take the way through the internet, because this port isn't free", "port", port, "error", err)
+			if pause(ctx, time.Minute); ctx.Err() != nil {
+				return nil
+			}
+		}
 	}
 	tell := func(at string) { b.mu.Lock(); b.nearby = at; b.mu.Unlock() }
 	tell(ln.Addr().String())

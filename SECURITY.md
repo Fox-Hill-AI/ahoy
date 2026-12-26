@@ -26,8 +26,9 @@ If you can break one of these, that is a security problem.
 - Hide your internet address from a family you call.
 - Encrypt the file with your data. Protect the computer, the box and the backups. The passwords of phone lines are in there, too.
   Copies that a box makes are locked with your password. What `ahoy backup` writes is not.
-- Keep your home network honest. The page of a box is open to everybody on it, and calls travel from the box to a phone adapter
-  without encryption. So do the secret and the calls of [a phone you made](docs/make-a-phone.md), when it uses `http`. A box that has no family yet belongs to whoever sets it up first.
+- Keep your home network honest. The page of a box is open to everybody on it, and calls travel from the box to a phone adapter without
+  encryption. So do the secret and the calls of [a phone you made](docs/make-a-phone.md), when it uses `http`. A box that has no family yet
+  belongs to whoever sets it up first.
 
 ## For people who run a server
 
