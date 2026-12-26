@@ -65,14 +65,22 @@ numbers.
 
 ## When there's a newer Ahoy
 
-**Parent.** The page of the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest) says what's new.
+**Parent.** The Helm tells you, on its first page. Press **Update now**, and your phone does the rest:
+
+- It gets the new version while everything goes on as before. It starts it when nobody is on the phone, and that takes about a minute.
+- For the first few minutes, it tries the new version out. If something doesn't work, the one from before comes back by itself, with
+  everything the way it was before the update. So wait five minutes before you change anything in the Helm.
+
+You can also look for a new version yourself, under **Settings**, then **New versions**.
+
+**No such button?** Your Ahoy is older than the button, so this one time you do it by hand:
 
 1. In the Helm, under **Settings**, press **Save a copy**, and make up a password for it.
 2. Get the memory card ready again, as in step 1.
 3. Turn the phone on, open [http://ahoy.local](http://ahoy.local), and press **I have a copy from my old box**. Your family, the keys, and
    your address come back.
 
-If you use SSH, there's a [quicker way](../deploy/hat/README.md#write-a-card).
+If you use SSH, there's a [quicker way](../deploy/hat/README.md#a-newer-program).
 
 ## If something doesn't work
 

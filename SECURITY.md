@@ -13,6 +13,8 @@ the code.
 - The server can't hear calls between Ahoy phones, and it has no way to record them.
 - One family can't see another's kids, hours, log or settings, apart from the friends they share.
 - A phone that a captain removes stops working at once.
+- A box takes a newer Ahoy only from us, signed, and only when a captain of its family says so. See
+  [Updates](docs/how-it-works.md#updates). Only somebody with `sudo` on the box can let it take other programs.
 - Strangers who find the server see a welcome page. They can't list who is on it. Guessing codes and links is slowed down.
 
 If you can break one of these, that is a security problem.

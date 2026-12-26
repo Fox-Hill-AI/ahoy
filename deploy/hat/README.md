@@ -27,7 +27,35 @@ V1 of the board has another sound chip (WM8960) and doesn't work with this. V2.0
 
 If it doesn't install itself: `ssh NAME@ahoypi.local`, then `sudo sh /boot/firmware/ahoy/install.sh` and `sudo reboot`.
 
-A newer program: copy the new `ahoy` folder over the old one on the card, and run the same two commands.
+## A newer program
+
+A captain brings it over in the Helm, see [the build guide](../../docs/build.md#when-theres-a-newer-ahoy). What that changes on
+the Raspberry Pi is [in the notes on how it works](../../docs/how-it-works.md#updates).
+
+By hand, with the new `ahoy-hat-card.zip` unpacked on your computer, in the folder that has the `ahoy` folder in it:
+
+```sh
+scp -r ahoy NAME@ahoypi.local:
+ssh -t NAME@ahoypi.local "sudo sh ahoy/install.sh && sudo reboot"
+```
+
+That also brings what never changes through the Helm: the services, the settings of the sound board, and the program it goes
+back to when a new one doesn't run. Nothing the family has set up is lost.
+
+## Your own builds
+
+If you work on Ahoy, you can send your programs to your Raspberry Pi in the Helm. Switch it on once, with
+`sudo sh ahoy/install.sh --test-builds` in the second line above. From then on there is **Send a test build** in the Helm, under
+**Settings**, **New versions**. It takes the `ahoy-hat-card.zip` from `bundle.sh`, and it only looks at the program in there.
+
+Nobody checks these programs, so whoever has a captain's phone can run what they want on your Raspberry Pi, as the user `ahoy`. That's
+why it is off, and only somebody with `sudo` can switch it on. To switch it off again, take the line `AHOY_TEST_BUILDS=true` out
+of `/etc/ahoy/box.conf`. The next start then goes back to the program that `install.sh` has put there. If your test build has changed
+how Ahoy keeps the family's data, that one can't read them any more and says so in the log. Then run `install.sh` with a program
+that is as new as your test build.
+
+A test build stays until the next one, until a release above the version it was sent to, or until you run `install.sh` with
+another program.
 
 ## The button and the lights
 
@@ -85,6 +113,8 @@ A keypad doesn't make it call 911. Like every Ahoy phone, it can do that only ov
 
     systemctl status ahoy-box          # does it run?
     journalctl -u ahoy-box -b          # what does it say?
+    journalctl -u ahoy-keeper          # how did an update go?
+    readlink /run/ahoy-keeper/ahoy     # which program runs? /opt/ahoy/ahoy is the one from the card
     cat /proc/asound/cards             # seeed2micvoicec has to be there
     ls -l /dev/snd /dev/gpiochip0 /dev/spidev0.0
     cat /proc/bus/input/devices        # is the keypad there?
