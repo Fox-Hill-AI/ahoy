@@ -70,5 +70,6 @@ set -e
 END
 chmod 755 "$tree/DEBIAN/postinst" "$tree/DEBIAN/prerm" "$tree/DEBIAN/postrm"
 mkdir -p "$out"
-dpkg-deb --root-owner-group --build "$tree" "$out/ahoyphone_${version}_$arch.deb" >/dev/null
-echo "$out/ahoyphone_${version}_$arch.deb"
+# xz, because an older Debian can't open what Ubuntu packs by itself.
+dpkg-deb -Zxz --root-owner-group --build "$tree" "$out/ahoyphone_$arch.deb" >/dev/null
+echo "$out/ahoyphone_$arch.deb"

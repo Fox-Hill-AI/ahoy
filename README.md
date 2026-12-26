@@ -50,7 +50,8 @@ The server runs on any of these computers, too, on Linux, macOS, or Windows. It 
 
 ## Try it on your computer
 
-You need [Go](https://go.dev/dl/) 1.27 or newer.
+Download the program for your computer from the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest). Unpack
+it, and run `./ahoy serve` in that folder. Or build it yourself with [Go](https://go.dev/dl/) 1.27 or newer:
 
 ```sh
 git clone https://github.com/Fox-Hill-AI/ahoy && cd ahoy
@@ -64,7 +65,7 @@ Only want to look? `sh demo/build.sh /tmp/try && python3 -m http.server --direct
 kids' phones and the Helm, all pretend.
 
 For other devices the server needs a secure address (https), because browsers don't allow a microphone without one.
-`go run ./cmd/ahoy box` takes care of that with a free Tailscale account, and [Install Ahoy](docs/install.md) shows the other ways.
+`ahoy box` takes care of that with a free Tailscale account, and [Install Ahoy](docs/install.md) shows the other ways.
 
 ## Add phones
 

@@ -27,8 +27,7 @@ Your kid's friends don't need any of this. They join yours.
 **Parent.** You do this once, at your computer. Everything on the card gets erased.
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/). It's free.
-2. Get the files for the card, `ahoy-hat-card.zip`. There's no download yet, so somebody who knows Go has to
-   [build it](../deploy/hat/README.md).
+2. Download the files for the card, [ahoy-hat-card.zip](https://github.com/Fox-Hill-AI/ahoy/releases/latest/download/ahoy-hat-card.zip).
 3. In Imager, choose your Raspberry Pi. Then choose **Raspberry Pi OS (other)**, **Raspberry Pi OS Lite (64-bit)**, and your card.
 4. Imager asks a few questions. For the host name, write `ahoypi`. Make up a user name and a password. Then give it the name and the
    password of your home Wi-Fi. If you'd like to do the [projects](projects.md) later, turn on SSH, too. Press **Write**.
@@ -63,6 +62,17 @@ shows you what's next. When it says "the box," it means the Raspberry Pi. If you
 
 [Things to try](projects.md) has small science projects for the phone you built. The first one takes ten minutes, and you'll see your voice as
 numbers.
+
+## When there's a newer Ahoy
+
+**Parent.** The page of the [newest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest) says what's new.
+
+1. In the Helm, under **Settings**, press **Save a copy**, and make up a password for it.
+2. Get the memory card ready again, as in step 1.
+3. Turn the phone on, open [http://ahoy.local](http://ahoy.local), and press **I have a copy from my old box**. Your family, the keys, and
+   your address come back.
+
+If you use SSH, there's a [quicker way](../deploy/hat/README.md#write-a-card).
 
 ## If something doesn't work
 

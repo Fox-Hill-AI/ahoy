@@ -3,7 +3,8 @@
 Ahoy is for kids, so please tell us quietly first. On GitHub, open **Security**, then **Report a vulnerability**. Don't open a
 public issue for it, and don't try things out on somebody else's server.
 
-Only the newest version gets fixes. There is no release yet, and nobody outside the project has reviewed the code.
+Only the [newest version](https://github.com/Fox-Hill-AI/ahoy/releases/latest) gets fixes. Nobody outside the project has reviewed
+the code.
 
 ## What Ahoy promises
 
