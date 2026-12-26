@@ -56,7 +56,7 @@ func TestAFamilyOfTheServer(t *testing.T) {
 	}
 	defer db.Close()
 	b := &box{db: db, us: netip.MustParsePrefix("192.168.1.20/24"), bridge: &bridge.Bridge{}}
-	if b.Well() {
+	if b.Well() == nil {
 		t.Error("nobody can call, and it is well")
 	}
 	if _, home, err := b.owner(); !home || err != nil {

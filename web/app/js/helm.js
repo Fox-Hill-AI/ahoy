@@ -4,6 +4,7 @@ import { busy, count, flag, h, icon, mark, sheet, toast } from './ui.js';
 import { bar, frame, go, kids, row, sentence } from './helm-parts.js';
 import { asks, deaf, homePhones, live, noMicrophone, restored, waiting, warn911 } from './helm-cards.js';
 import { addKid, nowButton, steps } from './helm-kid.js';
+import { updateNews } from './helm-update.js';
 
 export { hours, leaveHours, person } from './helm-kid.js';
 export { changes, leaveChanges, leaveLog, log } from './helm-log.js';
@@ -18,7 +19,7 @@ export function helm() {
   return frame('helm', 'At the helm', [
     !list.length && h('p.sub', 'The Helm is where you steer: who your kids can call, when, and for how long.'),
     h('div.grid',
-      asks(list), once(s.live).map(live), homePhones(), waiting(), noMicrophone(), restored(), deaf(),
+      asks(list), once(s.live).map(live), homePhones(), waiting(), noMicrophone(), restored(), deaf(), updateNews(),
       list.map(kidCard),
       h('section.card', { class: list.length ? '' : 'ask' },
         h('h3', list.length ? 'Another kid?' : 'Who gets the first phone?'),

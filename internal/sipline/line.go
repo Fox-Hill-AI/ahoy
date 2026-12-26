@@ -145,6 +145,23 @@ func (t *Trunk) State(id string) (state, problem string) {
 	return l.state, l.problem
 }
 
+// Now lists all lines, and which of them work.
+func (t *Trunk) Now() (all, ready []string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for id, l := range t.lines {
+		all = append(all, id)
+		l.mu.Lock()
+		if l.state == "ready" {
+			ready = append(ready, id)
+		}
+		l.mu.Unlock()
+	}
+	slices.Sort(all)
+	slices.Sort(ready)
+	return all, ready
+}
+
 // line is one connection to another phone system.
 type line struct {
 	t    *Trunk

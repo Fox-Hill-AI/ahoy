@@ -50,6 +50,19 @@ func TestCopy(t *testing.T) {
 	co.do("POST", "/api/v1/invite/use", answer{"token": dad.invite("captain", "", "Mom"), "name": "Mom"}, 200)
 	co.do("GET", path, nil, 404) // the copy is for the phone that asked for it
 
+	if !v.s.Quiet() {
+		t.Error("the copy only lies there, and no update can start")
+	}
+	v.s.mu.Lock()
+	v.s.taking = 1
+	v.s.mu.Unlock()
+	if v.s.Quiet() {
+		t.Error("an update would cut off a copy on its way")
+	}
+	v.s.mu.Lock()
+	v.s.taking = 0
+	v.s.mu.Unlock()
+
 	r, err := http.NewRequest("GET", v.url+path, nil)
 	if err != nil {
 		t.Fatal(err)

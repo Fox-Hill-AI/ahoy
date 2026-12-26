@@ -208,16 +208,55 @@ func stateOf(t bridge.Telephone) string {
 // Well says whether everything that should run does: the server and the telephones, not only this page. Without the
 // internet a box is well too, because that isn't ours to mend. Without a cable nobody can tell yet, so that counts only
 // after a while: the keeper would keep a new version that has shown nothing.
-func (b *box) Well() bool {
+//
+// A new version on trial also has to do what the one before did. Above all people must get in from outside: without that,
+// no captain could reach the Helm to mend it. And when somebody has asked for the version from before, it may not stay.
+func (b *box) Well() error {
+	if err := b.runs(); err != nil {
+		return err
+	}
+	if !update.Trying(b.keeper) {
+		return nil
+	}
+	if b.renewal.returning() {
+		return errors.New("somebody has asked for the version from before")
+	}
+	if w := b.missing(); w != "" {
+		return errors.New("it worked before the update and doesn't now: " + w)
+	}
+	return nil
+}
+
+// Trial says more about a new version to the keeper.
+func (b *box) Trial() gangway.Trial {
+	if !update.Trying(b.keeper) {
+		return gangway.Trial{}
+	}
+	why := b.runs()
+	return gangway.Trial{Phone: !b.quiet(), Wait: b.renewal.returning(), Lost: why == nil && b.missing() != "" || errors.Is(why, errNoNetwork)}
+}
+
+var errNoNetwork = errors.New("the telephones don't run, because there is no network")
+
+func (b *box) runs() error {
 	_, home, err := b.owner()
 	if err != nil {
-		return false
+		return errors.New("the family's data can't be read")
 	}
 	b.mu.Lock()
-	defer b.mu.Unlock()
 	_, moored := b.berth()
-	elsewhere := home && b.kept.Where == ""
-	return !elsewhere && (b.now != nil || b.kept.Where != here || b.kept.Name == "") && (b.bridge != nil || !moored && time.Since(b.began) > noCable)
+	switch {
+	case home && b.kept.Where == "":
+		err = errors.New("the family belongs to another server")
+	case b.now == nil && b.kept.Where == here && b.kept.Name != "":
+		err = errors.New("the server doesn't run")
+	case b.bridge == nil && (moored || time.Since(b.began) <= noCable):
+		if err = errors.New("the telephones don't run"); !b.us.IsValid() {
+			err = errNoNetwork
+		}
+	}
+	b.mu.Unlock()
+	return err
 }
 
 // noCable leaves the keeper enough of its ten minutes for three good ones.
@@ -499,7 +538,8 @@ type wrecked struct{}
 func (wrecked) State(*http.Request) gangway.State {
 	return gangway.State{Version: version, Phones: []gangway.Phone{}, Wrecked: true}
 }
-func (wrecked) Well() bool                                       { return false }
+func (wrecked) Well() error                                      { return errCard }
+func (wrecked) Trial() gangway.Trial                             { return gangway.Trial{} }
 func (wrecked) Ring()                                            {}
 func (wrecked) Look(context.Context) error                       { return errCard }
 func (wrecked) Install(string, string) error                     { return errCard }

@@ -110,6 +110,10 @@ func (s *Server) takeCopy(w http.ResponseWriter, r *http.Request, d store.Device
 		return
 	}
 	defer f.Close() //nolint:errcheck // only read
+	s.mu.Lock()
+	s.taking++
+	s.mu.Unlock()
+	defer func() { s.mu.Lock(); s.taking--; s.mu.Unlock() }()
 	i, err := f.Stat()
 	if err != nil {
 		s.oops(w, err)
@@ -120,7 +124,7 @@ func (s *Server) takeCopy(w http.ResponseWriter, r *http.Request, d store.Device
 	h.Set("Content-Length", strconv.FormatInt(i.Size(), 10))
 	h.Set("Content-Disposition", `attachment; filename="ahoy-copy-`+i.ModTime().In(s.zone(me)).Format(time.DateOnly)+`.ahoy"`)
 	h.Set("Cache-Control", "no-store")
-	if _, err := io.Copy(w, f); err != nil {
+	if _, err := io.Copy(&patiently{w, http.NewResponseController(w)}, f); err != nil {
 		s.log.Warn("a copy didn't reach the phone", "error", err)
 		return
 	}
@@ -134,6 +138,17 @@ func (s *Server) takeCopy(w http.ResponseWriter, r *http.Request, d store.Device
 	}); err == nil {
 		s.refreshSoon()
 	}
+}
+
+// patiently writes for as long as the phone takes something. An update waits for the end.
+type patiently struct {
+	io.Writer
+	c *http.ResponseController
+}
+
+func (w *patiently) Write(b []byte) (int, error) {
+	_ = w.c.SetWriteDeadline(time.Now().Add(updateStall))
+	return w.Writer.Write(b)
 }
 
 func (s *Server) zone(p store.Person) *time.Location {

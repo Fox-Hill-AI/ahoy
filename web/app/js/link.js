@@ -76,7 +76,7 @@ export function connect() {
     let m;
     try { m = JSON.parse(e.data); } catch { return; }
     if (!state.online) { state.online = true; tries = 0; tell('online', true); }
-    if (m.type === 'phone') { state.phone = m.phone; tell('phone', m.phone); }
+    if (m.type === 'phone') { state.build ??= m.phone.build; state.phone = m.phone; tell('phone', m.phone); }
     else if (m.type === 'helm') { state.helm = m.helm; tell('helm', m.helm); }
     else if (m.type === 'unpaired') { state.signedOut = true; tell('unpaired', m); }
     else tell(m.type, m);
