@@ -19,6 +19,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/Fox-Hill-AI/ahoy/line"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 )
 
@@ -32,10 +33,34 @@ var (
 type api struct {
 	base   string // https://ahoy.example.com
 	secret string // Config.Secret
+	inside string // Config.Inside
+	from   string // whom we speak for
 	http   *http.Client
 }
 
 const boxHeader = "Ahoy-Box" // carries the secret
+
+// as speaks for one telephone.
+func (a *api) as(l line.Line) *api {
+	own, ok := l.(line.Keyed)
+	if !ok || a.inside == "" {
+		return a
+	}
+	b := *a
+	b.from = own.From()
+	return &b
+}
+
+func (a *api) sign(h http.Header) {
+	if a.secret != "" {
+		h.Set(boxHeader, a.secret)
+	}
+	if a.from != "" {
+		h.Set(forHeader, a.inside+" "+a.from)
+	}
+}
+
+const forHeader = "Ahoy-For" // carries whom we speak for
 
 // newAPI checks the address. A phone's key and the names of a family cross this
 // connection, so a server that is not in the house must use https.
@@ -63,7 +88,7 @@ func newAPI(ctx context.Context, cfg Config) (*api, error) {
 	if cfg.Dial != nil {
 		c.Transport = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return cfg.Dial(ctx) }}
 	}
-	return &api{base: u.Scheme + "://" + u.Host, secret: cfg.Secret, http: c}, nil
+	return &api{base: u.Scheme + "://" + u.Host, secret: cfg.Secret, inside: cfg.Inside, http: c}, nil
 }
 
 var tailnet = netip.MustParsePrefix("100.64.0.0/10") // encrypted already, on its way through a Tailscale network
@@ -88,9 +113,7 @@ func (a *api) call(ctx context.Context, method, path, key string, in, out any) e
 	if key != "" {
 		r.Header.Set("Authorization", "Bearer "+key)
 	}
-	if a.secret != "" {
-		r.Header.Set(boxHeader, a.secret)
-	}
+	a.sign(r.Header)
 	w, err := a.http.Do(r)
 	if err != nil {
 		return err
@@ -190,8 +213,10 @@ func (l *link) stay(ctx context.Context, tell func(any)) error {
 	defer cancel()
 	dial, done := context.WithTimeout(ctx, 15*time.Second)
 	defer done()
+	head := http.Header{"Authorization": {"Bearer " + l.key}}
+	l.api.sign(head)
 	c, r, err := websocket.Dial(dial, "ws"+strings.TrimPrefix(l.api.base, "http")+"/api/v1/phone", &websocket.DialOptions{
-		HTTPClient: &http.Client{Transport: l.api.http.Transport}, HTTPHeader: http.Header{"Authorization": {"Bearer " + l.key}}, CompressionMode: websocket.CompressionDisabled})
+		HTTPClient: &http.Client{Transport: l.api.http.Transport}, HTTPHeader: head, CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		if r != nil && r.StatusCode == http.StatusUnauthorized {
 			return errSignedOut

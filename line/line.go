@@ -90,6 +90,18 @@ type Handsfree interface {
 	Handsfree()
 }
 
+// Keyed is a Line with a key of its own, so that the server knows it like any other phone.
+// Nobody on this side has to keep a key for it.
+type Keyed interface {
+	Line
+	// Key is that key. known says whether the server knew it when the line was found.
+	Key() (key string, known bool)
+	// Name is what the telephone wants to be called in the Helm. It may be empty.
+	Name() string
+	// From is the address it comes from, because the server counts what each address asks for.
+	From() string
+}
+
 // Provider finds telephones. Run calls found once for every line, again after a
 // line was closed and has come back, and returns when ctx ends or nothing more
 // can be found.

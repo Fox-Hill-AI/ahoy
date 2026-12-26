@@ -258,8 +258,8 @@ export function you() {
     !locked && lookForm(me.look, l => { saveMine(l); redraw(); }),
     device(me),
     h('section.card.how', h('h3', 'How it works'), h('ul.facts',
-      h('li', icon('phone-call'), 'When you call another Ahoy phone, your voice goes straight to it, scrambled so that nobody on the way can listen. Ahoy only introduces the two phones.'),
-      !me.you.grown && h('li', icon('eye'), `The grown-ups at the Helm see who you call, when, and for how long.${me.you.private ? ' Only you can play your messages.' : ' They can play messages people leave you, and you see when they did.'} Nobody can listen to your calls.`),
+      h('li', icon('phone-call'), 'When you call a friend who has this app, your voice goes straight to them, scrambled so that nobody on the way can listen. Ahoy only introduces the two of you. A phone made from the kit, or one that somebody programmed, gets your voice through the computer Ahoy runs on.'),
+      !me.you.grown && h('li', icon('eye'), `The grown-ups at the Helm see who you call, when, and for how long.${me.you.private ? ' Only you can play your messages.' : ' They can play messages people leave you, and you see when they did.'} Ahoy has no button to listen to your calls, and it doesn’t record them.`),
       h('li', icon('house'), 'Ahoy isn’t at some big company. It’s one small program on a computer in a family’s home, and anybody can read how it’s made.'),
       h('li', icon('info'), `Ahoy ${me.server}`))));
 }

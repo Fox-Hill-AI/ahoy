@@ -65,17 +65,24 @@ type Config struct {
 	Changed func(State)
 	// Open gets the connections from outside, when the name is known: whoever reads from them gets what the phone said
 	// before it was encrypted. Open is called again with another listener after a break, or when the name has changed.
-	Open func(name string, on net.Listener)
+	// With cert somebody else can answer under this name too, for example at home.
+	Open func(name string, on net.Listener, cert Certificate)
 
 	// Pretend swaps the parts that need the real internet, for tests.
 	Pretend Pretend
 }
 
+// Certificate finds the certificate of a name, as tls.Config wants it.
+type Certificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error)
+
+// Protocols are what the connections from outside can speak: web pages, and the relay for calls.
+func Protocols() []string { return []string{"http/1.1", "stun.turn"} }
+
 // Pretend is a small Tailscale of a test. See package harbor.
 type Pretend struct {
 	Control string        // the address of another control server
 	Second  time.Duration // how long a second is
-	Cert    func(ctx context.Context, lc *local.Client, name string) (func(*tls.ClientHelloInfo) (*tls.Certificate, error), error)
+	Cert    func(ctx context.Context, lc *local.Client, name string) (Certificate, error)
 	Allow   func(ctx context.Context, lc *local.Client) (url string, err error)
 	Look    func(ctx context.Context, name string) error
 }
@@ -359,12 +366,12 @@ func (v *visit) open(ctx context.Context, name string) error {
 	if err != nil {
 		return err
 	}
-	ln, err := v.node.ListenFunnel("tcp", ":443", tsnet.FunnelTLSConfig(&tls.Config{GetCertificate: get, MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1", "stun.turn"}}))
+	ln, err := v.node.ListenFunnel("tcp", ":443", tsnet.FunnelTLSConfig(&tls.Config{GetCertificate: get, MinVersion: tls.VersionTLS12, NextProtos: Protocols()}))
 	if err != nil {
 		return err
 	}
 	v.name = name
-	v.cfg.Open(name, visitors{ln})
+	v.cfg.Open(name, visitors{ln}, get)
 	return nil
 }
 
@@ -388,7 +395,7 @@ func (v *visit) belong(ctx context.Context, st *ipnstate.Status) {
 /* ---------- the parts that need the real internet ---------- */
 
 // realCertificate waits for the certificate, which Tailscale helps the box to get from Let's Encrypt.
-func realCertificate(ctx context.Context, lc *local.Client, name string) (func(*tls.ClientHelloInfo) (*tls.Certificate, error), error) {
+func realCertificate(ctx context.Context, lc *local.Client, name string) (Certificate, error) {
 	if _, _, err := lc.CertPair(ctx, name); err != nil {
 		return nil, fmt.Errorf("no certificate yet: %w", err)
 	}

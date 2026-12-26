@@ -69,7 +69,7 @@ func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir strin
 	at := ln.Addr().String()
 	ln.Close()
 	log := &diary{}
-	g := given{dir: dir, listen: at, harbor: networks, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
+	g := given{dir: dir, listen: at, harbor: networks, emergency: "911", loopback: true, quay: "0", more: []line.Provider{simline.Phones(phones)},
 		tune: func(c *outside.Config) { c.Pretend = w.Pretend() }, log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

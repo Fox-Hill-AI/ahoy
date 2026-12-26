@@ -129,7 +129,7 @@ function friendsParent(i, use) {
     h('section.card', h('h3', 'Before you say yes'), h('ul.facts',
       h('li', icon('steering-wheel'), h('span', 'You get the controls for your own kid: who can call, at what hours, and for how long.')),
       h('li', icon('phone'), h('span', 'An old phone, a tablet or a laptop is enough. It opens in the browser, and it’s free.')),
-      h('li', icon('house'), h('span', `It runs on a computer of “${i.home}”. The app keeps your settings and calls from them, but whoever runs that computer could look them up there. Nobody can listen to a call.`)),
+      h('li', icon('house'), h('span', `It runs on a computer of “${i.home}”. The app keeps your settings and calls from them, but whoever runs that computer could look them up there. Ahoy doesn’t listen in, and it doesn’t record calls.`)),
       h('li', icon('warning-circle'), h('span', 'It can’t call 911.')))),
     form(() => use({ name: you.value, home: house.value, child: child.value, flag: f, start }), '#helm', field('Your kid’s first name', child), field('Your first name', you, 'The way your kid knows you'), field('What do you call your home?', house),
       h('h3', 'Hours to start with'), startPicker(v => { start = v; }), h('p.fine', 'Only a start. You can change all of it.'), go('Yes, they can call')), not);
