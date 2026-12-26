@@ -271,7 +271,8 @@ test('a second line speaks for itself, and not for the whole home', o, async () 
   await live(dad);
   await hangUp(dad);
   await press(dad, 'Yes, it did');
-  await step('911').click();
+  await said('Your phones can call 911 now');
+  await step('911, done').click(); // before the news, this step is still open, and the press closes it
   // The other one has a new number, and nobody has checked it since.
   await dad.getByText('The other one can call 911, too, but nobody has checked its address yet').waitFor();
   await shot('9-two');
@@ -287,7 +288,7 @@ test('a second line speaks for itself, and not for the whole home', o, async () 
   await press(dad, 'Yes, they have');
   await dad.getByText('Your phones can call 911 now').waitFor();
   // Its calling service has said so. Nobody has made a test call that could be made again.
-  await step('911').click();
+  await step('911, done').click();
   await dad.getByText('Second can call 911, too, and sends help to 7 Mill Lane').waitFor();
   assert.equal(await dad.getByRole('button', { name: 'Make the test call again' }).count(), 0);
   await dad.getByRole('button', { name: 'Make the test call', exact: true }).waitFor();
