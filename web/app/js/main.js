@@ -67,9 +67,13 @@ async function switchOn() {
 }
 
 phone.onRedraw(draw);
-let waiting;
+let waiting, held = 0;
+// A press ends on the button where it began, or nothing happens. So a button stays until it's up again, and a moment longer: a
+// tap becomes a click only then. A press that never ends holds nothing up for long.
+for (const [what, ms] of [['pointerdown', 2000], ['keydown', 2000], ['pointerup', 50], ['pointercancel', 50], ['keyup', 50]]) addEventListener(what, () => { held = performance.now() + ms; }, true);
+const typing = () => ['INPUT', 'SELECT'].includes(document.activeElement?.tagName) && app.contains(document.activeElement);
 // News does not redraw the page while somebody types or a time field is open.
-const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (['INPUT', 'SELECT'].includes(document.activeElement?.tagName) && app.contains(document.activeElement)) { soon(); return; } draw(); }, 20); };
+const soon = () => { clearTimeout(waiting); waiting = setTimeout(() => { if (typing() || performance.now() < held) soon(); else draw(); }, 20); };
 
 on('phone', p => { setZone(p.tz); soon(); });
 on('helm', soon);

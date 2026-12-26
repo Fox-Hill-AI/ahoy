@@ -288,7 +288,7 @@ function emergency(l) {
     if (now !== l.address) x.address = now;
     if (!cc && digits(test.value) !== digits(telephone(l.testNumber) || '933')) x.testNumber = test.value;
     if (Object.keys(x).length && !await busy(button, () => patch(x))) return;
-    d = { open: d.open, again: true };
+    d = { open: d.open, again: true, address: now }; // the news with this address comes a moment later
     document.activeElement?.blur();
     if (button?.value === 'home') { toast('Now dial 933 on a home phone.', { slow: true }); redraw(); return; }
     test911(l);
