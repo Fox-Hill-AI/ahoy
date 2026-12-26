@@ -61,7 +61,9 @@ test('the guide connects any service that lets a phone sign in', o, async () => 
   await dad.getByText('said no. Check the user name and the password.').waitFor();
   await dad.getByText('Many services have two passwords').waitFor();
   await shot('3-connect-wrong');
-  await dad.getByText('They gave me more than that').click();
+  // News in the very moment of the press draws the page again, too, before the browser says that something has opened.
+  await dad.getByText('They gave me more than that').evaluate(e => { e.click(); dispatchEvent(new HashChangeEvent('hashchange')); });
+  assert.equal(await dad.getByLabel('Dial first').isVisible(), true, 'news has closed what was just opened');
   await dad.getByLabel('Connection').selectOption('TCP');
   await dad.getByLabel('Dial first').fill('+');
   // News from the server draws the page again. What is open and typed stays.
