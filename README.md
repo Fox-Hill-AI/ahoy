@@ -91,7 +91,7 @@ day yet. If you try something from the right side, please
 | Calls between browsers (Chromium), also through the relay | Safari, Firefox, iPhones, real Android phones |
 | Setting up a box from the first ring to the first call, and moving a family to a new box, with a pretend home phone and a pretend Tailscale | A real phone adapter, a real home phone, and a move with the real Tailscale |
 | The memory card for the box in an emulator, from its own Wi-Fi to the home Wi-Fi and to the Wi-Fi of a new router | The memory card in a real box, with real Wi-Fi and real cell phones |
-| Ordinary numbers through a real Asterisk 20 | Callcentric, VoIP.ms or any other calling service, FreePBX, 3CX |
+| Ordinary numbers through a real Asterisk 20, and real calls over Callcentric with a phone built from a Raspberry Pi | VoIP.ms or any other calling service, FreePBX, 3CX, and a real call to 911 |
 | A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, the first calls, and dialing on the number keys of a USB keyboard. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a number pad of its own |
 | A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
 | The Linux package and the Docker image: installed and started on GitHub's computers. The package also on an emulated PC | A family that runs Ahoy with Docker, and home routers |
