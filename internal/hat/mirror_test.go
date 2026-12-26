@@ -40,3 +40,17 @@ func TestMirror(t *testing.T) {
 		t.Errorf("it played %d numbers of what it should", n)
 	}
 }
+
+// BenchmarkResample takes one block of 16 ms both ways, for a sound card with 48,000 numbers a second.
+func BenchmarkResample(b *testing.B) {
+	up, down := newResample(6), newResample(6)
+	var x [block]float64
+	for i := range x {
+		x[i] = math.Sin(float64(i) / 3)
+	}
+	wave := make([]float64, block*6)
+	for b.Loop() {
+		up.up(&x, wave)
+		down.down(wave, &x)
+	}
+}

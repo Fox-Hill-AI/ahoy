@@ -7,7 +7,7 @@ import "math"
 type resample struct {
 	by   int
 	taps []float64
-	past []float64
+	wave []float64 // the end of what came before, as long as taps but one, and the block that is being changed
 }
 
 func newResample(by int) *resample {
@@ -28,7 +28,7 @@ func newResample(by int) *resample {
 		for i := range r.taps {
 			r.taps[i] /= sum
 		}
-		r.past = make([]float64, n-1)
+		r.wave = make([]float64, n-1+block*by)
 	}
 	return r
 }
@@ -39,19 +39,19 @@ func (r *resample) up(x *[block]float64, out []float64) {
 		copy(out, x[:])
 		return
 	}
-	in := append([]float64(nil), r.past...)
-	for _, v := range x {
-		in = append(in, v*float64(r.by))
-		in = append(in, make([]float64, r.by-1)...)
+	n := len(r.taps) - 1
+	clear(r.wave[n:])
+	for i, v := range x {
+		r.wave[n+i*r.by] = v * float64(r.by)
 	}
-	for i := range block * r.by {
-		sum := 0.
-		for j := (r.by - (i+len(r.past)-len(r.taps)+1)%r.by) % r.by; j < len(r.taps); j += r.by { // the rest is zero
-			sum += in[i+j] * r.taps[j]
+	for i := range out[:block*r.by] {
+		sum, in := 0., r.wave[i:i+n+1]
+		for j := (r.by - i%r.by) % r.by; j <= n; j += r.by { // the rest is zero
+			sum += in[j] * r.taps[j]
 		}
 		out[i] = sum
 	}
-	copy(r.past, in[len(in)-len(r.past):])
+	copy(r.wave, r.wave[block*r.by:])
 }
 
 // down is the other way round.
@@ -60,13 +60,15 @@ func (r *resample) down(in []float64, x *[block]float64) {
 		copy(x[:], in)
 		return
 	}
-	all := append(append([]float64(nil), r.past...), in...)
+	n := len(r.taps) - 1
+	copy(r.wave[n:], in[:block*r.by])
 	for i := range x {
-		sum := 0.
+		sum, in := 0., r.wave[i*r.by:]
+		in = in[:len(r.taps)]
 		for j, t := range r.taps {
-			sum += all[i*r.by+j] * t
+			sum += in[j] * t
 		}
 		x[i] = sum
 	}
-	copy(r.past, all[len(all)-len(r.past):])
+	copy(r.wave, r.wave[block*r.by:])
 }

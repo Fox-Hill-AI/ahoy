@@ -15,5 +15,5 @@ printf 'volume = 6\n' > /tmp/hat.txt
 [ "$KIND" = phone ] && how="--phone --volume 6 --button 17" || how="--hat --card /tmp"
 [ -z "$server" ] || /ahoy sound --sound Loopback
 [ -z "$server" ] || /ahoy bridge $how --name "Home phone" --sound Loopback --data /data --debug --server $server
-case $server in "") /room -test.run xxx -test.bench Echo -test.benchtime 300x;; esac
+case $server in "") /room -test.run xxx -test.bench 'Echo|Resample' -test.benchtime 300x;; esac
 echo "init: over"; poweroff -f
