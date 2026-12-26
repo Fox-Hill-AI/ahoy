@@ -1,5 +1,6 @@
 # Builds every download and puts them into a draft. A person looks at it and publishes it, and that also makes the tag. Start it
-# on GitHub under Actions, Release, Run workflow, with the number of the new version.
+# on GitHub under Actions, Release, Run workflow, with the number of the new version. Before that, write into deploy/notes.md
+# what is new.
 # In a private copy, where this would cost money, it is skipped. There, run deploy/release.sh VERSION OUT yourself.
 name: Release
 on:
@@ -26,6 +27,6 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: deploy/release.sh "$VERSION" dist
-      - run: gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ahoy $VERSION" --generate-notes dist/*
+      - run: gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ahoy $VERSION" --notes-file deploy/notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}
