@@ -93,7 +93,7 @@ day yet. If you try something from the right side, please
 | Ordinary numbers through a real Asterisk 20 | FreePBX, 3CX, Twilio or any phone company |
 | A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, and a first call. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a real keypad |
 | A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
-| The Linux package, in a container and on an emulated PC | The Docker image, and home routers |
+| The Linux package and the Docker image: installed and started on GitHub's computers. The package also on an emulated PC | A family that runs Ahoy with Docker, and home routers |
 
 ## More
 

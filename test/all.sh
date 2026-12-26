@@ -25,4 +25,4 @@ out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
 deploy/release.sh 0.0.1 "$out" > /dev/null
 ls "$out"
-say "All good. Not tried here: the installed service and the Docker image (see the job 'install' in .github/workflows/test.yml)"
+say "All good. Only GitHub tries the installed service and the Docker image (the job 'install' in .github/workflows/test.yml)"
