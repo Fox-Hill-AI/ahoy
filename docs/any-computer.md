@@ -52,17 +52,11 @@ numbers. So press one letter and Backspace before you start.
 
 ## 3. Install Ahoy
 
-[Get the package for your computer](install.md#raspberry-pi-debian-ubuntu). Copy it over from the computer you use every day. Do this in a
-new window, in the folder with the package. This is the one for a 64-bit Raspberry Pi:
+The first line gets the newest package for this computer, and the second one installs it:
 
 ```sh
-scp ahoyphone_0.1.0_arm64.deb NAME@HOSTNAME.local:
-```
-
-Then install it, in the window with SSH:
-
-```sh
-sudo apt install ./ahoyphone_0.1.0_arm64.deb
+wget -O ahoyphone.deb https://github.com/Fox-Hill-AI/ahoy/releases/latest/download/ahoyphone_$(dpkg --print-architecture).deb
+sudo apt install ./ahoyphone.deb
 ```
 
 ## 4. Try the sound
