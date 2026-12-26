@@ -14,7 +14,7 @@ send() {
 	install -m 600 -o ahoy -g ahoy "$1" "$home/update/program"
 	sha256sum "$1" | cut -d ' ' -f 1 > "$home/update/test"
 	sum=$(cut -c 1-12 "$home/update/test")
-	systemctl restart ahoy-box
+	systemctl restart ahoy-box || true # one that ends right away may not even count as started
 }
 page() { curl -fsSL --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost/; }
 runs() { # what the service runs, not what the link says
