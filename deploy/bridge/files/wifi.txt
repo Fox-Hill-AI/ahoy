@@ -1,0 +1,7 @@
+To put your Ahoy Bridge on another Wi-Fi network, take out this memory card, put it in a computer,
+fill in the lines below, save this file, and put the card back. The box forgets the password in
+this file as soon as it has read it.
+
+country = US
+name =
+password =

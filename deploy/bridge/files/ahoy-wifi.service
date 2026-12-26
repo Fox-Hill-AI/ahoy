@@ -1,0 +1,12 @@
+[Unit]
+Description=Takes a new Wi-Fi name and password from wifi.txt on the memory card
+After=NetworkManager.service
+Wants=NetworkManager.service
+ConditionPathExists=/boot/firmware/wifi.txt
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ahoy/ahoy-wifi
+
+[Install]
+WantedBy=multi-user.target

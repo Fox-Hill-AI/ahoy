@@ -1,0 +1,46 @@
+/* Ahoy tokens, v2.1 "Red sky at night" (2026-12-23). Load fonts/fonts.css first; no network needed.
+   Use the role names in interfaces. The palette names are for pictures, flags and marketing pages. */
+:root{
+  color-scheme:light dark;
+
+  /* palette: fixed, never changes with the theme */
+  --dusk:#FFB3A1;      /* the pink sky. The brand's ground */
+  --rum:#2A0C18;       /* near-black cherry. Ink, night, the flag */
+  --flare:#E8402A;     /* the handset. Loud, small doses */
+  --lagoon:#0F6B6E;    /* deep water. Calling */
+  --doubloon:#F6B93B;  /* gold. Attention, never decoration by the yard */
+  --sail:#FFF6EE;      /* warm white */
+  --shallows:#9ED8CC;  /* flags and pictures only */
+  --berry:#8C2F5B;     /* flags and pictures only */
+
+  --night:#1C0810;     /* v2.1: the first ground. The app and the site open dark */
+
+  /* roles */
+  --ground:light-dark(#FFF6EE,#1C0810);
+  --ground-loud:light-dark(#FFB3A1,#45202F);   /* the kid's phone, heroes, empty states */
+  --panel:light-dark(#FFFFFF,#2F1220);
+  --panel-2:light-dark(#FFE4DA,#45202F);       /* selected row, quiet fill */
+  --ink:light-dark(#2A0C18,#FFEDE4);
+  --ink-2:light-dark(#7A4A50,#D9A99C);         /* secondary text; not on --ground-loud in light */
+  --line:light-dark(rgb(42 12 24/.14),rgb(255 237 228/.16));
+  --press:light-dark(#2A0C18,#FFB3A1);         /* the main button */
+  --on-press:light-dark(#FFF6EE,#2A0C18);
+  --call:light-dark(#0F6B6E,#5CC4BB);          /* call, answer, on */
+  --on-call:light-dark(#FFFFFF,#1C0810);
+  --end:light-dark(#E8402A,#FF7A61);           /* hang up, stop */
+  --on-end:light-dark(#FFFFFF,#1C0810);        /* icons and text of 19px bold or more */
+  --end-text:light-dark(#C22A18,#FF7A61);      /* red as small text */
+  --help:#F6B93B; --on-help:#2A0C18;
+  --focus:light-dark(#0F6B6E,#F6B93B);
+
+  --display:"Grenze Gotisch","Rockwell","Georgia",serif;
+  --text:"Figtree",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+
+  --r-s:12px; --r-m:20px; --r-l:32px; --r-full:999px;
+  --float:0 14px 40px rgb(42 12 24/.20);       /* only for things that really float: sheets, menus */
+  --quick:140ms cubic-bezier(.2,.8,.3,1);      /* presses */
+  --swing:420ms cubic-bezier(.3,1.5,.5,1);     /* flags, handsets, sheets */
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+@media (prefers-reduced-motion:reduce){:root{--quick:1ms linear;--swing:1ms linear}}

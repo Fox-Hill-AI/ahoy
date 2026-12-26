@@ -1,0 +1,48 @@
+[Unit]
+Description=This computer as a phone of an Ahoy, here or somewhere else
+Documentation=https://github.com/Fox-Hill-AI/ahoy
+# DeviceAllow below only works for kinds of devices that the kernel knows already.
+Wants=network-online.target modprobe@snd.service
+After=network.target NetworkManager.service sound.target modprobe@snd.service
+# Never give up: nobody is there to start it again.
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/ahoy bridge --phone
+# The settings, one a line: AHOY_SERVER=https://ahoy.example.com
+EnvironmentFile=-/etc/ahoy/phone.conf
+Restart=always
+RestartSec=3
+User=ahoy
+StateDirectory=ahoy-phone
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/ahoy-phone
+# The sound, a keypad and a button, and nothing else that is connected.
+SupplementaryGroups=audio input gpio
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+DeviceAllow=char-input rw
+DeviceAllow=char-gpiochip rw
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=300M
+# Sound every 16 milliseconds comes before everything else.
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target

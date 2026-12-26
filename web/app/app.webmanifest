@@ -1,0 +1,16 @@
+{
+  "name": "Ahoy Phone",
+  "short_name": "Ahoy",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#1C0810",
+  "theme_color": "#1C0810",
+  "description": "Your own phone line, for the people in your crew.",
+  "icons": [
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

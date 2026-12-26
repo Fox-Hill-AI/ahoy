@@ -1,0 +1,4 @@
+#!/bin/sh
+# Raspberry Pi OS runs this once, at the first start after the card was written. The real work is in ahoy/install.sh.
+sh /boot/firmware/ahoy/install.sh > /boot/firmware/ahoy/install-log.txt 2>&1 &&
+	systemd-run --no-block --property=After=cloud-final.service systemctl reboot

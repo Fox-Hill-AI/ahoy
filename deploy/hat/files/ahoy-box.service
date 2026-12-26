@@ -1,0 +1,50 @@
+[Unit]
+Description=Ahoy, with a telephone on top of this computer
+# DeviceAllow below only works for kinds of devices that the kernel knows already.
+Wants=network-online.target modprobe@snd.service modprobe@spidev.service
+After=network.target NetworkManager.service sound.target modprobe@snd.service modprobe@spidev.service
+# Never give up: nobody is there to start it again.
+StartLimitIntervalSec=0
+
+[Service]
+# More settings, for people who like to try things. "ahoy box -h" explains them: --debug is AHOY_DEBUG=true here.
+EnvironmentFile=-/etc/ahoy/box.conf
+ExecStart=/opt/ahoy/ahoy box --hat --data /var/lib/ahoy --card /boot/firmware
+Restart=always
+RestartSec=3
+User=ahoy
+StateDirectory=ahoy
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/ahoy
+# The sound, the button, the lights and the keypad, and nothing else that is connected.
+SupplementaryGroups=audio gpio spi input
+DevicePolicy=closed
+DeviceAllow=char-alsa rw
+DeviceAllow=char-gpiochip rw
+DeviceAllow=char-spi rw
+DeviceAllow=char-input rw
+# The page that sets it up is on port 80.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+UMask=0077
+MemoryMax=600M
+# Sound every 16 milliseconds comes before everything else.
+Nice=-10
+
+[Install]
+WantedBy=multi-user.target

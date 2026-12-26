@@ -1,0 +1,6 @@
+
+# Ahoy light: a KY-016 module on the pins 9 (ground), 11 (red), 13 (green) and 15 (blue)
+[all]
+dtoverlay=gpio-led,gpio=17,label=ahoy-red,trigger=none
+dtoverlay=gpio-led,gpio=27,label=ahoy-green,trigger=none
+dtoverlay=gpio-led,gpio=22,label=ahoy-blue,trigger=timer

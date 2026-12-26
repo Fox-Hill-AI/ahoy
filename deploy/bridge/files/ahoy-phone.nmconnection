@@ -1,0 +1,14 @@
+[connection]
+id=ahoy-phone
+uuid=6f0c2469-2469-4a40-9a10-2469a4070001
+type=ethernet
+interface-name=eth0
+autoconnect-priority=100
+
+[ipv4]
+method=manual
+address1=10.77.0.1/24
+never-default=true
+
+[ipv6]
+method=disabled

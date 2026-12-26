@@ -1,0 +1,3 @@
+u ahoy - "Ahoy" /var/lib/ahoy
+# For a button on a Raspberry Pi, which has this group already. The service doesn't start without it.
+g gpio -
