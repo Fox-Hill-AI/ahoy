@@ -9,6 +9,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -42,6 +43,7 @@ const (
 var (
 	version   = "dev"
 	updateKey = "" // of whoever makes releases; without it no update is taken
+	updates   = "" // address of the signed list
 )
 
 func main() {
@@ -75,7 +77,7 @@ func main() {
 		c := exec.Command(path, "box", "--data", data, "--mooring", mooring.Socket)
 		c.Dir = data
 		// The database may need as much room again while a newer version changes it, and /tmp is only memory here.
-		c.Env = append(os.Environ(), "HOME="+data, "USER=ahoy", "AHOY_KEEPER="+ours, "SQLITE_TMPDIR="+data)
+		c.Env = append(os.Environ(), "HOME="+data, "USER=ahoy", "AHOY_KEEPER="+ours, "SQLITE_TMPDIR="+data, "AHOY_UPDATES="+cmp.Or(updates, "off"))
 		c.SysProcAttr = &syscall.SysProcAttr{
 			Credential:  &syscall.Credential{Uid: user, Gid: user},
 			AmbientCaps: []uintptr{10}, // CAP_NET_BIND_SERVICE: the page is on port 80

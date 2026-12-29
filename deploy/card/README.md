@@ -119,11 +119,9 @@ In the emulator a card has taken a good version and kept it, and has come back f
 
 ## Not solved yet
 
-- **A button for updates.** The keeper's part is done, but no page of Ahoy asks for updates yet. Still to decide: who holds the
-  signing key, and where the files are kept. The kernel, the start files and the keeper itself only change with a new card.
-  Before the first update, `/healthz` should learn two more things: that the way in from outside can't start (Tailscale's part
-  goes on trying for ever and never ends), and that a part was broken before the update already, which isn't the new version's
-  fault. Both are in Ahoy, not in the keeper, so they can come with the version that needs them.
+- **Updates on this card.** The Helm has a button for them, and releases are signed, see [Updates](../../docs/how-it-works.md#updates).
+  This card doesn't use them yet: build it with the address of the list and our key, and try it on a real one. The kernel, the
+  start files and the keeper itself only change with a new card.
 - **Licenses.** The image holds the Linux kernel (GPL 2, with gokrazy's patches), Raspberry Pi's start files and the programs for its
   Wi-Fi chips, which may only be passed on for use with a Raspberry Pi. The texts for the Wi-Fi are on the card, in
   `/usr/share/licenses`. Before anybody can download it, it needs all the others next to it, the source of this kernel (linux-7.4,

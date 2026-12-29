@@ -13,4 +13,4 @@ New here? Start with [Ahoy for parents](https://github.com/Fox-Hill-AI/ahoy/blob
 
 This is an early version, and no family uses it every day yet. [What has been tested](https://github.com/Fox-Hill-AI/ahoy#what-has-been-tested) says what we've tried and what we haven't. If you try something new, please [tell us how it went](https://github.com/Fox-Hill-AI/ahoy/blob/main/CONTRIBUTING.md).
 
-**SHA256SUMS** has the checksums of all files.
+**SHA256SUMS** has the checksums of all files. **update.json** and **update.json.sig** are for the box: that's how it finds a new version by itself.

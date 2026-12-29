@@ -93,6 +93,34 @@ Any other Linux computer can do the same with `--phone`, see [the guide](any-com
 has to do 48,000 numbers a second, as nearly all of them can, or another multiple of 8,000. Ahoy turns them into the 8,000 of a
 telephone. A sound card that can both play and listen comes first, and one with a USB plug before one that is built in.
 
+## Updates
+
+A captain of the family that owns a box can bring a newer Ahoy to it in the Helm. Three things have to be right: the program is
+really ours, nobody is cut off, and a bad one doesn't leave a family without a phone.
+
+1. **Looking.** While a captain has the Helm open, the box asks GitHub at most once a day for a list with the newest release. It says
+   nothing about your family, but GitHub sees your internet address. `AHOY_UPDATES=off` in `/etc/ahoy/box.conf` turns it off.
+2. **Checking.** The list is signed with a key that only we have, and the program has to match the size and the
+   SHA-256 in it. Anything else is thrown away, also when it comes from GitHub itself.
+3. **Waiting.** The box starts the new one when nobody is on the phone, nobody is leaving a message, nobody has made an
+   emergency call in the last two hours, and your internet works.
+4. **Trying.** Before the new program starts, the family's data are copied. Then it has to be well for three minutes in a row: the
+   server, the telephones, and whatever worked before, such as the way in from outside, your phone line, and the keypad. If it
+   isn't within ten minutes, or if it ends three times, the program and the data from before come back, and the Helm says so.
+   That also waits until nobody is on the phone. Time without your internet doesn't count, because nobody can tell then.
+
+A version that didn't run, or that a captain went back from, isn't offered to this box again, only the next one. If only something
+from before was missing, such as the way in from outside, it is, because that may have had another reason.
+
+What happens during those minutes is lost when the box goes back: messages, new friends, changed hours.
+
+Ahoy can't do this to itself, because it runs without any rights. It only puts what it has fetched into its own folder. `ahoy keep`
+does the rest, from the program that was installed by hand, as root, and it trusts nothing in that folder: it copies the program first and
+checks the signature again. So a mistake in Ahoy can't become more than that, and there is always a program that has worked before.
+`internal/update` has the details.
+
+`ahoy serve`, Docker and a computer that is only a phone don't update themselves.
+
 ## The parts
 
 | | |
@@ -108,6 +136,7 @@ telephone. A sound card that can both play and listen comes first, and one with 
 | `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
 | `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
 | `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
+| `internal/update`, `deploy/sign` | a newer Ahoy for the box, and the list of releases that it trusts |
 | `internal/hat`, `deploy/hat` | a computer that is a phone itself: the Raspberry Pi with a sound board on top, or any other with a headset |
 | `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
 | `test` | whole families in real browsers, with real sound |

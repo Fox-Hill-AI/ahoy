@@ -18,3 +18,10 @@ func giveTo(file, dir string) error {
 	}
 	return nil
 }
+
+// handOver goes on as another program.
+func handOver(path string, args []string) error { return syscall.Exec(path, args, os.Environ()) }
+
+// readable lets others read what we write from now on, whatever systemd has set for us and for the box alike. The box runs as
+// another user, and it has to start the program and to read the keeper's notes.
+func readable() { syscall.Umask(0o022) }

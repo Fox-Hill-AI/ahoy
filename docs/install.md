@@ -252,8 +252,12 @@ The copy holds everything: your family, messages, and the passwords of your phon
 restore, stop Ahoy, put the copy in place of `/var/lib/ahoy/ahoy.db`, delete `ahoy.db-wal` and `ahoy.db-shm` next to it, make
 it belong to the user `ahoy`, and start again.
 
-**Update.** Install the newer package the same way. Your data is brought up to date by itself, but an older version can't
-read it afterward, so back up first.
+**Update a box.** The Helm tells you when there's a newer Ahoy. Press **Update now**, and the box starts it when nobody is on the phone. If it
+doesn't run well, the one from before comes back by itself, together with your data. See [how that works](how-it-works.md#updates). When
+you install a newer package by hand, the box takes whichever of the two is newer.
+
+**Update a server.** Install the newer package the same way as the first one. In Docker, build the new image. Your data is brought up to
+date by itself, but an older version can't read it afterward, so back up first.
 
 **Every captain's phone is gone?** On a box, open its page at home and press **I've lost all my phones**. On a server, this prints a
 link that signs a captain in again. Both also take the four digits off the Helm:

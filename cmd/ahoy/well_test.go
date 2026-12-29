@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -16,6 +17,9 @@ import (
 
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
 	"github.com/Fox-Hill-AI/ahoy/internal/hat"
+	"github.com/Fox-Hill-AI/ahoy/internal/sipline"
+	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/protocol"
 )
 
 // TestWell: whoever looks after the box learns when a part of it doesn't run, although the page is there.
@@ -40,18 +44,18 @@ func TestWell(t *testing.T) {
 		{"on somebody else's Ahoy", &box{us: home, bridge: &bridge.Bridge{}, kept: kept{Where: there, Server: "https://ahoy.example"}}, true},
 	} {
 		c.b.db = db
-		if c.b.Well() != c.well {
-			t.Errorf("%s: %t", c.what, !c.well)
+		if err := c.b.Well(); (err == nil) != c.well {
+			t.Errorf("%s: %v", c.what, err)
 		}
 	}
 	all := &box{given: given{log: slog.New(slog.DiscardHandler)}, db: db, us: home, bridge: &bridge.Bridge{}}
-	if !all.Well() {
-		t.Error("it is well")
+	if err := all.Well(); err != nil {
+		t.Error("it is well:", err)
 	}
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if all.Well() || (wrecked{}).Well() {
+	if all.Well() == nil || (wrecked{}).Well() == nil {
 		t.Error("the family's data can't be read")
 	}
 }
@@ -88,6 +92,32 @@ func TestWellWithABoard(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+}
+
+type noServer struct{}
+
+func (noServer) LineChanged() {}
+func (noServer) FromLine(_, _, _ string, _ func(protocol.Down)) (func(protocol.Up), error) {
+	return nil, errors.New("nobody is here")
+}
+
+// TestALineThatWorkedBefore: a new version has to bring the family's phone line back, because 911 may need it.
+func TestALineThatWorkedBefore(t *testing.T) {
+	c := &company{lines: sipline.New(sipline.Config{Server: noServer{}})}
+	defer c.lines.Close()
+	b := &box{kept: kept{Worked: "line:mine"}}
+	if w := b.missing(); w != "line:mine" {
+		t.Errorf("without a server %q is missing", w)
+	}
+	b.now = c
+	c.lines.Lines([]store.Line{{ID: "mine", Name: "Provider", Server: "127.0.0.1:9", Transport: "udp", User: "100", Register: true}})
+	if w := b.missing(); w != "line:mine" {
+		t.Errorf("with a line that doesn't work %q is missing", w)
+	}
+	c.lines.Lines(nil) // a captain takes it away
+	if w := b.missing(); w != "" {
+		t.Errorf("without the line %q is missing", w)
 	}
 }
 

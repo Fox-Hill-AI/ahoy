@@ -18,7 +18,7 @@ const (
 // phoneView is everything one phone may know.
 func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 	w := s.world()
-	v := &protocol.Phone{V: protocol.Version, Server: s.cfg.Version, Device: d.ID, Home: w.Homes[me.HomeID].Name, TZ: w.Homes[me.HomeID].TZ, Look: me.Look, Now: s.nowFor(me), Crew: []protocol.Mate{}, Messages: s.messagesFor(me.ID), Calls: s.callsFor(me), Today: s.today(me), Asks: slices.DeleteFunc(s.asksFor(me.ID), notAsked)}
+	v := &protocol.Phone{V: protocol.Version, Server: s.cfg.Version, Build: s.build, Device: d.ID, Home: w.Homes[me.HomeID].Name, TZ: w.Homes[me.HomeID].TZ, Look: me.Look, Now: s.nowFor(me), Crew: []protocol.Mate{}, Messages: s.messagesFor(me.ID), Calls: s.callsFor(me), Today: s.today(me), Asks: slices.DeleteFunc(s.asksFor(me.ID), notAsked)}
 	v.You.ID, v.You.Name, v.You.Flag, v.You.Grown, v.You.Captain, v.You.Chose = me.ID, me.Name, me.Flag, me.Grown, me.Captain, me.ChoseFlag
 	v.You.Locked, v.You.Private = s.locked(d, me), me.PrivateMessages
 	if !me.Grown {
@@ -162,6 +162,11 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 	if v.Server.Owner {
 		v.Server.Others = neighbors(w)
 		v.Server.Box, v.Server.Full = s.cfg.Box != "", s.full()
+		if s.cfg.Update != nil {
+			s.cfg.Update.Look(false)
+			u := s.cfg.Update.Now()
+			v.Server.Update = &u
+		}
 		for _, p := range s.pairs {
 			if p.box && !p.decided() {
 				v.Waiting = append(v.Waiting, protocol.NewPhone{Code: p.code, Name: p.name})
