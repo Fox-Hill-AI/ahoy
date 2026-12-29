@@ -1,0 +1,30 @@
+{
+  "offline": true,
+  "engine": "Chrome, software WebGL 2",
+  "filters": [
+    "orbit",
+    "grid_mx",
+    "grid_film",
+    "band"
+  ],
+  "checks": [
+    "Mesh hit, double press, call and hang up",
+    "Incoming answer and end",
+    "Hold to hear messages",
+    "Names update the tap preview and print view",
+    "Four finishes, four model links and four views for each model",
+    "No page width overflow or footer collision",
+    "Zero remote requests or console errors"
+  ],
+  "widths": [
+    1440,
+    1275,
+    1040,
+    920,
+    800,
+    600,
+    430,
+    360,
+    320
+  ]
+}

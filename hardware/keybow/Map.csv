@@ -1,0 +1,17 @@
+﻿Row from USB edge,Column from left,Keybow board input,Ahoy key,USB keyboard usage decimal,Linux evdev,Linux event,Browser code
+1,1,SW3,1,89,79,KEY_KP1,Numpad1
+1,2,SW7,2,90,80,KEY_KP2,Numpad2
+1,3,SW11,3,91,81,KEY_KP3,Numpad3
+1,4,SW15,Unused,,,,
+2,1,SW2,4,92,75,KEY_KP4,Numpad4
+2,2,SW6,5,93,76,KEY_KP5,Numpad5
+2,3,SW10,6,94,77,KEY_KP6,Numpad6
+2,4,SW14,Unused,,,,
+3,1,SW1,7,95,71,KEY_KP7,Numpad7
+3,2,SW5,8,96,72,KEY_KP8,Numpad8
+3,3,SW9,9,97,73,KEY_KP9,Numpad9
+3,4,SW13,Call,88,96,KEY_KPENTER,NumpadEnter
+4,1,SW0,*,85,55,KEY_KPASTERISK,NumpadMultiply
+4,2,SW4,0,98,82,KEY_KP0,Numpad0
+4,3,SW8,#,84,98,KEY_KPSLASH,NumpadDivide
+4,4,SW12,End,42,14,KEY_BACKSPACE,Backspace

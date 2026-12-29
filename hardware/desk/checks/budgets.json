@@ -1,0 +1,22 @@
+{
+  "Band": {
+    "printed_g": 159.48,
+    "budget_USD": 18.69
+  },
+  "Orbit": {
+    "printed_g": 191.9,
+    "budget_USD": 19.34
+  },
+  "Grid print": {
+    "printed_g": 266.82,
+    "budget_USD": 47.64
+  },
+  "Grid clear": {
+    "printed_g": 243.94,
+    "budget_USD": 57.08
+  },
+  "Grid film": {
+    "printed_g": 246.34,
+    "budget_USD": 34.28
+  }
+}

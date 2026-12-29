@@ -1,0 +1,26 @@
+﻿Basis,Part,Quantity used or pack,Specification,Band USD,Orbit USD,Grid print USD,Grid clear USD,Grid film USD,Source or file
+Reuse,Pi 3 Model B V1.2,1,Bare 85 × 56 mm board. Keep its existing cooler if it clears.,0.00,0.00,0.00,0.00,0.00,https://pip-assets.raspberrypi.com/categories/520-raspberry-pi-3-model-b/documents/RP-008335-DS-1-raspberry-pi-3-b-mechanical-drawing.pdf
+Reuse,Seeed 107100001,1,"ReSpeaker 2-Mics Pi HAT V2.0, TLV320AIC3104. Check the revision.",0.00,0.00,0.00,0.00,0.00,https://wiki.seeedstudio.com/how-to-distinguish-respeaker_2-mics_pi_hat-hardware-revisions/
+Reuse,Pi power supply,1,Known-good Pi 3B supply. Power only the Pi micro-USB.,0.00,0.00,0.00,0.00,0.00,https://www.raspberrypi.com/documentation/computers/sbcs.html
+Reuse,Storage and Wi-Fi,1,Existing working Ahoy microSD. Set up networking before closing.,0.00,0.00,0.00,0.00,0.00,
+Reuse,Bench gear,1 set,"Known wired headphones for J5, keyboard and second client for a test call.",0.00,0.00,0.00,0.00,0.00,
+Listed,DFRobot FIT0502,1,"One passive 8 ohm enclosed speaker with 42 cm lead and PH2.0. Verify plug, polarity, flange and hole pitch.",3.50,3.50,3.50,3.50,3.50,https://www.dfrobot.com/product-1506.html
+Allowance,M2.5 × 6 socket cap,6,"2 Pi rear + 4 backing. DIN 912, nominal Ø4.5 × 2.5 mm head, 2 mm hex.",2.00,2.00,2.00,2.00,2.00,https://www.spaldingfasteners.co.uk/PARENT348
+Allowance,M2.5 × 20 socket cap,2,Pi and HAT shared through screws. Verify 5.1 mm nominal engagement.,1.50,1.50,1.50,1.50,1.50,https://www.spaldingfasteners.co.uk/PARENT348
+Allowance,M2.5 × 8 socket cap,4,Speaker ears. Check actual flange thickness first.,1.50,1.50,1.50,1.50,1.50,https://www.spaldingfasteners.co.uk/PARENT348
+Allowance,Insulating tube,2,"Trim to actual clear gap, nominal 11.7 mm each. OD 4.9, bore 2.85 mm.",1.00,1.00,1.00,1.00,1.00,
+Allowance,Foam stock and soft dot,1 set,Speaker surround compressed to 3 mm + four 0.4 mm isolators. Button silicone dot Ø5 × 1.1 mm nominal including adhesive.,2.00,2.00,2.00,2.00,2.00,
+Allowance,Grip feet,4,Self-adhesive Ø10 × 4 mm. See placement marks on the underside patterns.,1.50,1.50,1.50,1.50,1.50,
+Allowance,Cable retention and connector reserve,1 set,Insulated ties and matching keyed 2-way lead only if required. Do not force the plug.,1.50,1.50,1.50,1.50,1.50,
+Allowance,Finish,1 set,"Color label stock or paint, small piece of frosted insulating film at most 0.3 mm thick.",1.00,1.00,1.00,1.00,1.00,
+Listed,Pico RP2040 bare,1,Original Pico without pin headers. CircuitPython USB HID.,,,4.00,4.00,4.00,https://www.adafruit.com/product/4864
+Listed,USB data cable,1,USB-A to Micro-B. Prefer 25–35 cm soft lead for the external loop. Price reference is 3 ft.,,,2.95,2.95,2.95,https://www.adafruit.com/product/592
+Allowance,"Pico screws, solder and sleeving",4 + supplies,"M2 × 5, head ≤Ø3.2 × 1.3 mm. Allow for 7-way 2.54 mm mating strip on Film.",,,2.00,2.00,2.00,https://www.icshop.com.tw/en/products/368011300342
+Listed,Black silicone wire,1 × 2 m,"26 AWG stranded, common return.",,,0.95,0.95,,https://www.adafruit.com/product/1881
+Listed,Gray silicone wire,2 × 2 m,"26 AWG stranded, separate signals. Mark both ends.",,,1.90,1.90,,https://www.adafruit.com/product/1884
+Listed,Gray silicone wire,1 × 2 m,26 AWG stranded for 7 matrix leads.,,,,,0.95,https://www.adafruit.com/product/1884
+Listed,Kailh BOX Red,12 from 35,CPG1511F01S04. Full height 3-pin. Confirm variant and stock.,,,15.00,15.00,,https://www.kailh.net/products/kailh-box-switch-set?variant=43810892284146
+Listed,Relegendable 1u MX caps,12 from 2 packs of 10,Adafruit 5039. Fit one and verify travel before fitting the rest.,,,,9.90,,https://www.adafruit.com/product/5039
+Listed,Membrane keypad,1,"Adafruit 419. 3 × 4, 70 × 77 mm with 85 mm flex lead. Check supplied header.",,,,,3.95,https://www.adafruit.com/product/419
+Assumed,Tools,1 set,"0.4 mm nozzle FDM printer, calipers, drivers, small bottoming taps M2.5 and Grid M2, meter and cutting tools. Adult soldering station if needed.",0.00,0.00,0.00,0.00,0.00,
+Material,PETG at 20 USD/kg,As sliced,Includes test prints and a printed back for each route.,3.19,3.84,5.34,4.88,4.93,Print-map.csv

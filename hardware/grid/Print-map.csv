@@ -1,0 +1,29 @@
+﻿Print file,Use for printed caps,Use for clear caps,Layer mm,PETG g,Generic estimate,When to print
+print/00_fit/try_a_key.3mf,1,1,0.15,6.68,58m 0s,"Start here. One 5, one answer cap and the three switch sizes. Budget treats both caps as samples."
+print/00_fit/pi_stack.3mf,1,1,0.2,10.82,1h 31m 7s,"Four posts, light window and mic tubes. Fit gauge only."
+print/00_fit/speaker_pitch.3mf,1,1,0.2,5.32,34m 18s,Seat the real speaker on its four mounting points. Fit gauge only.
+print/01_body/shell.3mf,1,1,0.15,136.79,16h 12m 32s,One face-down shell with a 1.50 mm local switch plate and 14 holes.
+print/01_body/back.3mf,1,1,0.2,50.65,6h 41m 4s,Ventilated closure. Omit only when using an equivalent cut insulating sheet.
+print/02_keys/all_14.3mf,1,0,0.15,22.6,3h 25m 54s,Printed route. Select and arrange by filament or print one color and paint the legends.
+print/02_keys/actions.3mf,0,1,0.15,3.93,45m 1s,Clear route. Two round controls with the 12 purchased square caps. Split or paint the pair.
+print/00_fit/sockets.3mf,0,0,0.15,4.66,38m 48s,"Optional L, M and R test if the nominal M cap does not fit. Do not auto-arrange."
+print/00_fit/first_checks.3mf,0,0,0.15,18.26,2h 53m 55s,"Alternate combined plate for switch_plate, pi_stack and speaker_pitch. Avoid duplicate trials."
+print/02_keys/numbers.3mf,0,0,0.15,18.67,2h 40m 33s,Twelve square keys only. Add actions to get all 14. Do not duplicate all_14.
+print/00_fit/switch_plate.3mf,0,0,0.15,3.17,21m 51s,Alternate standalone switch sample. Already included in try_a_key and first_checks.
+print/02_keys/key_0.stl,0,0,0.15,1.56,13m 22s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_1.stl,0,0,0.15,1.56,13m 24s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_2.stl,0,0,0.15,1.56,13m 13s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_3.stl,0,0,0.15,1.56,13m 18s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_4.stl,0,0,0.15,1.56,13m 20s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_5.stl,0,0,0.15,1.55,13m 28s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_6.stl,0,0,0.15,1.56,13m 23s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_7.stl,0,0,0.15,1.56,13m 18s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_8.stl,0,0,0.15,1.56,13m 20s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_9.stl,0,0,0.15,1.56,13m 24s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_call.stl,0,0,0.15,1.97,22m 28s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_end.stl,0,0,0.15,1.96,22m 26s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_hash.stl,0,0,0.15,1.55,13m 20s,Individual replacement. Already included in its grouped 3MF.
+print/02_keys/key_star.stl,0,0,0.15,1.54,13m 11s,Individual replacement. Already included in its grouped 3MF.
+print/00_fit/socket_L.stl,0,0,0.15,1.56,12m 50s,Individual replacement. Already included in its grouped 3MF.
+print/00_fit/socket_M.stl,0,0,0.15,1.55,12m 58s,Individual replacement. Already included in its grouped 3MF.
+print/00_fit/socket_R.stl,0,0,0.15,1.55,12m 43s,Individual replacement. Already included in its grouped 3MF.

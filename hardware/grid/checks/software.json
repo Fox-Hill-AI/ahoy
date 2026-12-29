@@ -1,0 +1,61 @@
+{
+  "software_revision": "9c56c277f9d4246d90c241d589b695f40ba60c9a",
+  "host_tests": {
+    "tool": "go version go1.27.5 windows/amd64",
+    "package": "./internal/hat",
+    "passed": [
+      "TestChoose",
+      "TestForm",
+      "TestTune",
+      "TestEcho",
+      "TestBeeps",
+      "TestMoved",
+      "TestHeadphones",
+      "TestNoEcho",
+      "TestButton",
+      "TestPressBeforeRinging",
+      "TestAlone",
+      "TestSilenceHangsUp",
+      "TestTalkNeverLags",
+      "TestSettings",
+      "TestLights",
+      "TestLevel",
+      "TestResample",
+      "TestKeys",
+      "TestKeysWhileRinging",
+      "TestMirror",
+      "TestMicrophonesAreOff",
+      "TestNotes",
+      "TestRinging",
+      "TestBrokenSound",
+      "TestCallEnds",
+      "TestDialTone",
+      "TestCall",
+      "TestCheck"
+    ]
+  },
+  "compile_only": [
+    {
+      "CGO_ENABLED": "0",
+      "GOARCH": "arm",
+      "GOOS": "linux",
+      "GOARM": "7"
+    },
+    {
+      "CGO_ENABLED": "0",
+      "GOARCH": "arm64",
+      "GOOS": "linux"
+    }
+  ],
+  "check_keymap": "Matched all 14 expected Linux codes with internal/hat/keys_linux.go",
+  "simulated_pico_inputs_passed": [
+    "test_all_fourteen",
+    "test_early_release_and_unknown_key",
+    "test_end_while_number_held",
+    "test_repeat_after_release",
+    "test_separate_call_and_end",
+    "test_startup_suppresses_held_button"
+  ],
+  "firmware_sha256": "c730baaf6ac66a9ce0be4c8b72d9f12befc93e7fa5755a3a85904b14642c1ef9",
+  "physical_tests": []
+}

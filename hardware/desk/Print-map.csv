@@ -1,0 +1,15 @@
+﻿3MF file,Band,Orbit,Grid print,Grid clear,Grid film,Layer mm,PETG g,Generic profile time,Notes
+print/04_one_job/First_fit.3mf,1,1,1,1,1,0.2,18.53,2h 18m 30s,Both gauges on one plate. Install neither in the phone.
+print/00_test/button_test.3mf,0,0,0,0,0,0.2,13.38,1h 45m 45s,Alternate to First_fit. Combine with speaker_test.
+print/00_test/speaker_test.3mf,0,0,0,0,0,0.2,5.16,32m 34s,Alternate to First_fit. Combine with button_test.
+print/00_test/mx_test.3mf,0,0,1,1,0,0.2,3.28,16m 59s,Measure switch latch fit. Not installed.
+print/03_grid_mx_keys/stem_test.3mf,0,0,1,0,0,0.15,4.54,38m 8s,Check one cap socket. Not installed.
+print/04_one_job/Band_full.3mf,1,0,0,0,0,0.2,140.95,14h 53m 13s,One plate. Shell and back. Use instead of band and band_base.
+print/01_shell/band.3mf,0,0,0,0,0,0.2,108.33,10h 37m 55s,Standalone if using sheet or printing the back separately.
+print/02_optional_base/band_base.3mf,0,0,0,0,0,0.2,32.62,4h 15m 23s,For standalone band only. Omit with cut sheet.
+print/01_shell/orbit.3mf,0,1,0,0,0,0.2,128.19,13h 1m 56s,One shell with integral call paddle.
+print/02_optional_base/orbit_base.3mf,0,1,0,0,0,0.2,45.18,5h 59m 20s,Omit with cut sheet.
+print/01_shell/grid_mx.3mf,0,0,1,1,0,0.2,159.38,16h 1m 20s,Twelve switch apertures.
+print/03_grid_mx_keys/all_12.3mf,0,0,1,0,0,0.15,18.34,2h 35m 23s,One set of 12 independent caps.
+print/01_shell/grid_film.3mf,0,0,0,0,1,0.2,165.06,16h 50m 45s,Tail slot for Adafruit 419.
+print/02_optional_base/grid_base.3mf,0,0,1,1,1,0.2,62.75,8h 16m 30s,For either Grid shell. Omit with cut sheet.

@@ -1,0 +1,25 @@
+﻿Basis,Item,Quantity,Printed USD,Clear USD,Selection and fit,Source
+Reuse,Raspberry Pi 3 Model B V1.2,1,0.00,0.00,Existing 85 × 56 board. Confirm the version and cooler clearance.,https://pip-assets.raspberrypi.com/categories/520-raspberry-pi-3-model-b/documents/RP-008335-DS-1-raspberry-pi-3-b-mechanical-drawing.pdf
+Reuse,Seeed ReSpeaker 2-Mics Pi HAT V2.0,1,0.00,0.00,"Check for TLV320AIC3104, J2 and a fully seated header. Bare setup first.",https://wiki.seeedstudio.com/how-to-distinguish-respeaker_2-mics_pi_hat-hardware-revisions/
+Reuse,Pi supply,1,0.00,0.00,"Known good Pi 3 micro-USB supply, 2.5 A recommended. Check boot and bend on template. Only the Pi receives external power.",https://www.raspberrypi.com/documentation/computers/raspberry-pi.html
+Reuse,Ahoy microSD and Wi-Fi,1,0.00,0.00,Set up the phone before assembly. Keep a backup of the working card.,
+Bench,"Computer, test peer and tools",1 set,0.00,0.00,"USB data host, browser, headphones for the bare HAT, soldering station, wire tools, calipers, multimeter, taps and drivers. Costs excluded.",
+Listed,DFRobot FIT0502,1 speaker,3.50,3.50,"One 8 ohm passive enclosure, nominal PH2.0, 42 cm lead. Verify J2 mating, polarity and both pitches.",https://www.dfrobot.com/product-1506.html
+Listed,Raspberry Pi Pico RP2040,1 bare,4.00,4.00,"Original board without headers, not Pico H or W. Program with CircuitPython.",https://www.adafruit.com/product/4864
+Listed,StarTech USBAUB15CMBK,1 data lead,9.21,9.21,"15 cm USB-A to micro-B sync cable. Sizing candidate only. Check real molds, length and flex on the full-size template.",https://www.startech.com/en-us/products/usbaub15cmbk
+Listed,Kailh BOX Red CPG1511F01S04,14 from 35,15.00,15.00,Same full-height 3-pin linear switch for all keys. Price is for a complete pack. Verify selected variant.,https://www.kailh.net/products/kailh-box-switch-set?variant=43810892284146
+Listed,Black flexible wire,1 × 2 m,0.95,0.95,26 AWG stranded. Common GND for 14 switches.,https://www.adafruit.com/product/1881
+Listed,Gray flexible wire,2 × 2 m,1.90,1.90,"26 AWG stranded, individual signal leads. Mark both ends.",https://www.adafruit.com/product/1884
+Listed,Adafruit 5039 clear-top 1u MX caps,12 from 2 × 10,0.00,9.90,Clear route only. Test one 18 mm cap. Print only the two round caps for installation.,https://www.adafruit.com/product/5039
+Allowance,M2.5 × 6 socket cap,6,2.00,2.00,"Two short Pi posts plus four back screws. Head at most Ø4.6 × 2.5 mm, 2 mm hex.",https://www.spaldingfasteners.co.uk/PARENT348
+Allowance,M2.5 × 20 socket cap,2,1.50,1.50,"Through the Pi, insulating spacers and HAT. Confirm length on your actual stack.",
+Allowance,M2.5 × 8 socket cap,4,1.50,1.50,Speaker ears. Measure real ear thickness and check pilot depth before use.,
+Allowance,M2 × 5 low head machine screws,4,2.00,2.00,Pico. Head at most Ø3.2 × 1.3 mm. Check screw clearance next to USB and pads.,https://www.icshop.com.tw/en/products/368011300342
+Allowance,Insulating spacers,2,1.00,1.00,"4.9 mm OD, bore 2.85 mm. Nominal clear height 11.7 mm. Cut to measured HAT gap.",
+Allowance,Closed-cell foam and isolators,1 surround + 4 rings,2.00,2.00,Foam at 3.0 mm installed and four isolators at 0.4 mm installed. Use Template 4.,
+Allowance,Rubber feet,4,1.50,1.50,Self-adhesive Ø10 × 4 mm. Keep back vents clear.,
+Allowance,Cable ties and J2 connector reserve,1 set,2.00,2.00,Soft insulated lacing cord or slim ties up to 2.5 mm wide. Allow for a verified matching speaker pigtail.,
+Allowance,Solder and insulation,1 set,1.50,1.50,Electronics solder and insulated sleeving for all exposed joints.,
+Allowance,Lettering and light window,1 set,1.00,1.00,"Opaque label stock, paint fill, optional diffusing film ≤0.3 mm thick. Adhesive clear of sound and light openings.",
+Filament,PETG at USD 20/kg,232.86 / 214.19 g,4.66,4.28,"Consumed material, printed / clear. Includes try_a_key and two mounting gauges. Excludes optional socket test, spool minimums and failed prints.",
+Total,One build in USD,,55.22,64.74,"Choose one column. Existing Pi, HAT, tools, power and storage excluded. No shipping or tax. Supplier prices checked 2026-12-27.",

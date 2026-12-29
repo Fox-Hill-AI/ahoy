@@ -1,0 +1,30 @@
+{
+  "band": {
+    "outside_paint_mm2": 0.0,
+    "back_cutouts": 14,
+    "grille_holes": 11,
+    "grille_open_mm2": 517.49,
+    "foam_over_grille_mm2": 0.0
+  },
+  "orbit": {
+    "outside_paint_mm2": 0.0,
+    "back_cutouts": 14,
+    "grille_holes": 115,
+    "grille_open_mm2": 338.74,
+    "foam_over_grille_mm2": 0.0
+  },
+  "grid_mx": {
+    "outside_paint_mm2": 0.0,
+    "back_cutouts": 22,
+    "grille_holes": 47,
+    "grille_open_mm2": 215.42,
+    "foam_over_grille_mm2": 0.0
+  },
+  "grid_film": {
+    "outside_paint_mm2": 0.0,
+    "back_cutouts": 22,
+    "grille_holes": 47,
+    "grille_open_mm2": 215.42,
+    "foam_over_grille_mm2": 0.0
+  }
+}

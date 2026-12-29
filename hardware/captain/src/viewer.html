@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ahoy! • Captain / Build 02</title>
+<style>
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,___FONT___) format("woff2");font-weight:300 900}
+*{box-sizing:border-box} :root{--ink:#132f47;--paper:#fffaef;--accent:#ef442d;--sea:#9fe3da;color:var(--ink);background:var(--paper);font:500 17px/1.4 Figtree,system-ui,sans-serif}
+body{margin:0}button,a{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;font-weight:800;touch-action:manipulation}button:hover{transform:translateY(-2px)}:focus-visible{outline:3px dashed var(--ink);outline-offset:5px}
+header,footer,.row,nav,.modes{display:flex;align-items:center;gap:16px}header,footer{justify-content:space-between;padding:19px 4vw}header{border-bottom:2px solid var(--ink)}
+header strong{font-size:30px;letter-spacing:-1.8px;font-weight:900;transform:rotate(-6deg);line-height:1}header span{font-weight:800}
+header svg{width:37px;transform:rotate(-12deg)}
+.small{font-size:12px;letter-spacing:1.55px;text-transform:uppercase;font-weight:900}
+main{display:grid;grid-template-columns:clamp(356px,32vw,540px) 1fr;min-height:max(685px,calc(100svh - 137px))}
+aside{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:46px clamp(26px,4vw,90px);border-right:2px solid var(--ink)}
+h1{font-size:clamp(69px,6.6vw,120px);font-weight:900;line-height:.93;letter-spacing:-.045em;margin:10px 0 21px}
+h1 i{font-style:normal;color:var(--accent)}
+p{margin:0;line-height:1.45}
+legend{padding:0;margin:0 0 12px}
+fieldset{padding:0;margin:28px 0;border:none}
+fieldset button{width:49px;height:49px;border-radius:99px;background:linear-gradient(135deg,var(--a) 54%,var(--b) 55%);border:2px solid var(--ink);box-shadow:0 2px 0 var(--ink)}
+fieldset button[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:4px}
+#desc{margin-top:7px;font-size:16px;min-height:4.5em}
+#part{font-size:23px;font-weight:900;letter-spacing:-.5px;margin:0}
+.status{margin-top:25px;padding-top:17px;border-top:2px solid;width:100%;min-height:134px}
+.modes{flex-wrap:wrap;gap:9px}@media(min-width:851px){.modes{display:grid;grid-template-columns:1fr 1fr;width:100%}}
+.modes button,#reset,.zoom button{border:2px solid var(--ink);border-radius:40px;background:var(--paper);padding:10px 15px;line-height:1.15;font-size:15px}
+.modes [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#stage{position:relative;overflow:hidden;background:radial-gradient(ellipse at center, #ffffff80 0%,transparent 73%),var(--sea);transition:background-color .4s}
+#stage:before{content:"";position:absolute;inset:0;background:radial-gradient(#17494f2b .84px,transparent 1px);background-size:24px 24px;mask-image:radial-gradient(ellipse at center, transparent 38%,black 85%)}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#view:active{cursor:grabbing}
+#reset{position:absolute;top:22px;right:24px;display:flex;align-items:center;gap:8px}#reset svg{width:17px;height:17px}
+#stage .small{position:absolute;top:32px;left:25px;pointer-events:none}
+.zoom{position:absolute;bottom:21px;right:25px;display:flex;gap:6px}.zoom button{font-size:24px;width:45px;height:45px;line-height:1;padding:0}
+#hint{position:absolute;bottom:27px;left:24px;font-weight:800;font-size:15px;pointer-events:none}
+footer{border-top:2px solid var(--ink);font-size:14px;flex-wrap:wrap}footer a{font-weight:800;text-underline-offset:4px}footer nav{flex-wrap:wrap}
+#load{position:absolute;top:44%;left:10%;width:80%;text-align:center}
+@media(max-width:850px){
+header,footer{padding:15px 20px}.small{font-size:10px}header span{font-size:14px}header nav{gap:10px}
+main{display:flex;flex-direction:column;min-height:0}aside{display:grid;padding:24px;grid-template-columns:1fr auto;gap:12px;border:0}h1{font-size:52px;margin:0}aside>p,aside>.small{display:none}
+#stage{order:-1;height:clamp(360px,53svh,650px);border-bottom:2px solid}
+#stage .small{top:20px;left:14px}#reset{top:12px;right:14px;font-size:13px;padding:7px 10px}#hint{font-size:13px;bottom:17px;left:14px}.zoom{bottom:12px;right:14px}.zoom button{width:36px;height:36px}
+fieldset{margin:0}legend{margin:0 0 8px;letter-spacing:.3px}fieldset button{height:33px;width:33px}.row{gap:12px}
+.status,.modes{grid-column:span 2}.modes{margin-top:5px}.modes button{padding:9px 12px;font-size:14px}.status{margin:0;padding-top:12px;min-height:0}#desc{min-height:0}
+}
+@media(max-width:430px){aside{padding:20px 15px}h1{font-size:42px}header .small{letter-spacing:.5px}header strong{font-size:25px}.modes button{font-size:13px;padding:9px 10px}.modes{gap:5px}}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px;width:100%;grid-column:span 2}
+select{border:1.6px solid currentColor;border-radius:9px;padding:8px 10px;color:inherit;background:#fffefa;font:750 15px Figtree,sans-serif;max-width:79%;flex:1;cursor:pointer}
+@media(max-width:850px){.choice{margin:6px 0 0}.status{padding-top:11px}.modes{margin:0}}
+@media(min-width:851px){.status{min-height:152px;margin-top:19px}aside{padding-top:32px;padding-bottom:26px}fieldset{margin:22px 0 24px}}
+___CREW_CSS___
+</style>
+<header>
+<div class="row"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 16Q1 5 20 5T36 16L28 16L27 12Q20 10 13 12L12 16Z" fill="#ff593c"/><ellipse cx="20" cy="25" rx="16" ry="11" fill="#ffbf31"/><circle cx="13" cy="24" r="2.5" fill="currentColor"/><path d="M12 19L36 22M24 21Q27 33 32 22Z" fill="currentColor" stroke-linecap="round"/><path d="M16 29Q19 32 23 29" stroke-linecap="round"/></svg><strong>AHOY!</strong></div>
+<div class="small">Raspberry Pi 3B &nbsp; / &nbsp; Prototype 02 <button id="make" aria-haspopup="dialog">Design your keys ↗</button></div>
+</header>
+<main>
+<aside>
+<div class="small">The phone you build together</div>
+<h1>Captain<i>.</i></h1>
+<p>Lift the receiver. Try the keys. Take a peek at the computer hiding under that grin.</p>
+<fieldset><legend class="small" id="color">Reef</legend><div class="row">
+<button style="--a:#2bc9bb;--b:#ff5439" aria-label="Reef" data-palette="reef" aria-pressed="true"></button>
+<button style="--a:#ffbd37;--b:#fb3e30" aria-label="Mango" data-palette="sunrise" aria-pressed="false"></button>
+<button style="--a:#be9afb;--b:#4d54ed" aria-label="Moon" data-palette="moon" aria-pressed="false"></button>
+</div></fieldset>
+<label class="choice"><span class="small">Keys</span><select id="caps" aria-label="Keypad option"><option value="printed">Printed caps</option><option value="paper">Draw your crew</option><option value="film">Membrane</option></select></label>
+<div class="modes">
+<button data-mode="whole" aria-pressed="true">Together</button>
+<button data-mode="lift" aria-pressed="false">Lift</button>
+<button data-mode="open" aria-pressed="false">Inside</button>
+<button data-mode="apart" aria-pressed="false">Explode</button>
+</div>
+<div class="status" aria-live="polite"><h2 id="part">Who gets key 1?</h2><p id="desc">Pick a crew member for each number from 1 to 9. Tap a key to learn what it does.</p></div>
+</aside>
+<div id="stage">
+<canvas id="view" tabindex="0" aria-label="3D phone. Drag or use arrow keys to rotate, plus and minus to zoom. Press 0–9, star or hash to try keys."></canvas>
+<p id="load">Setting out the parts…</p>
+<div class="small" id="size">166 × 196 mm base</div>
+<button id="reset" aria-label="Reset view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 3V10H10 M4 9A9 9 0 1 1 4 16"/></svg> Reset</button>
+<div id="hint">Drag to turn &nbsp; · &nbsp; Tap a part</div>
+<div class="zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
+</div>
+</main>
+<footer><div>Offline model only. No calls. Wiring omitted. Adult bench prototype.</div><nav><a href="Build-book.pdf">Build book ↗</a><a href="Parts.csv">Parts list ↗</a><a href="Artwork.pdf">Stickers &amp; keys ↗</a></nav></footer>
+<dialog id="crewDialog" aria-labelledby="crewTitle">
+  <div class="bar"><h2 id="crewTitle">Who gets the moon?</h2><button id="closeCrew" aria-label="Close key designer">×</button></div>
+  <div class="art">
+    <div class="board">
+      <div class="small">01 &nbsp; Pick a number</div>
+      <div id="keymap" role="group" aria-label="Crew keys"></div>
+      <p>Keep the same order in the Helm so each picture calls the right person.</p>
+    </div>
+    <div class="design">
+      <div class="small">02 &nbsp; Choose a symbol or draw your own</div>
+      <div class="edit">
+        <div id="writer" role="img" aria-label="Draw with your finger or mouse"></div>
+        <div>
+          <div id="keyname" aria-live="polite"></div>
+          <button id="blank">Blank key</button>
+          <button id="undo">Undo</button>
+        </div>
+      </div>
+      <div id="paints" role="group" aria-label="Paper colors"></div>
+      <div id="symbols" role="group" aria-label="Symbols"></div>
+    </div>
+  </div>
+  <div class="bar bottom">
+    <p>Print or save as PDF before you leave. Your art stays on this page until you reload or close it.</p>
+    <button class="pill" id="preview">Try it in 3D</button>
+    <button class="pill" id="printkeys">Print keys &amp; cards</button>
+  </div>
+</dialog>
+<div id="crewPrint"></div>
+<script>___SCRIPT___</script>
+<!-- ___LICENSE___ -->
+</html>

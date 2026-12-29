@@ -1,0 +1,11 @@
+# Keep print files byte-for-byte intact and keep generated models out of code diffs.
+hardware/**/*.3mf binary
+hardware/**/*.stl binary
+hardware/**/*.step binary
+hardware/**/*.pdf binary
+hardware/**/*.woff2 binary
+hardware/**/*.png binary
+hardware/**/*.mp4 binary
+hardware/captain/Captain.html -diff linguist-generated=true
+hardware/desk/Desk.html -diff linguist-generated=true
+hardware/grid/Grid.html -diff linguist-generated=true
