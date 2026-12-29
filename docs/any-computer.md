@@ -144,7 +144,8 @@ All of these are lines in `/etc/ahoy/box.conf`. A line counts only without the `
 
 The Helm tells you, on its first page. Press **Update now**. It works like on [the phone from the kit](build.md#when-theres-a-newer-ahoy). It's
 for a computer that runs `ahoy-box` for your own family. On a computer that is only a phone, or that belongs to another Ahoy, install the
-newer package instead.
+newer package instead, with the two commands from [step 3](#3-install-ahoy). Ahoy 0.1.0 has no such button yet, so there you do the same
+once. If the second command asks about a file in `/etc/ahoy`, press Enter: that keeps your settings.
 
 ## Keep a laptop awake
 

@@ -64,7 +64,27 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: deploy/release.sh 0.0.1 dist
+      - run: deploy/release.sh 99.0.0 dist # above every release, so that it is a newer package than the first one
+      - name: Bring the first release up to date by hand
+        run: |
+          curl -fsSL --retry 5 -o first.deb https://github.com/Fox-Hill-AI/ahoy/releases/download/v0.1.0/ahoyphone_amd64.deb
+          echo "59ecd7e5e9f9c6ff950b1df805d8b598effadd6626ce0b91fb78ba8dafc35de5  first.deb" | sha256sum -c
+          sudo apt-get install -yq ./first.deb
+          echo 'AHOY_VOLUME=5' | sudo tee -a /etc/ahoy/box.conf # a setting of the family's own
+          sudo systemctl enable --now ahoy-box
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost/
+          before=$(sudo stat -c %i /var/lib/ahoy/ahoy.db)
+          echo | sudo apt-get install -yq ./dist/ahoyphone_amd64.deb # Enter, as the guide says, when it asks about box.conf
+          sudo grep ^AHOY_VOLUME=5 /etc/ahoy/box.conf
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost/
+          grep -qi ahoy page.html
+          ahoy version | grep -F 99.0.0
+          sudo cmp "/proc/$(systemctl show ahoy-box -p MainPID --value)/exe" /usr/bin/ahoy
+          test "$(sudo stat -c %i /var/lib/ahoy/ahoy.db)" = "$before" # still the same family's data
+          systemctl is-active ahoy-box
+          sudo journalctl -u ahoy-box --no-pager | tail -20
+          sudo apt-get purge -yq ahoyphone
+          sudo rm -r /var/lib/ahoy
       - name: Install the package and start the service
         run: |
           sudo apt-get install -yq ./dist/ahoyphone_amd64.deb

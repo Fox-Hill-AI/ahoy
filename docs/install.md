@@ -254,7 +254,8 @@ it belong to the user `ahoy`, and start again.
 
 **Update a box.** The Helm tells you when there's a newer Ahoy. Press **Update now**, and the box starts it when nobody is on the phone. If it
 doesn't run well, the one from before comes back by itself, together with your data. See [how that works](how-it-works.md#updates). When
-you install a newer package by hand, the box takes whichever of the two is newer.
+you install a newer package by hand, the box takes whichever of the two is newer. A box with Ahoy 0.1.0 has no such button yet, so
+install the newer package by hand once, the same way as the first one. If it asks about `box.conf`, press Enter: that keeps your settings.
 
 **Update a server.** Install the newer package the same way as the first one. In Docker, build the new image. Your data is brought up to
 date by itself, but an older version can't read it afterward, so back up first.

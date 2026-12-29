@@ -1,4 +1,11 @@
-The first Ahoy you can download. It's a private phone system for your family: kids call the people you've said yes to, on a phone you build or one you have.
+Ahoy is a private phone system for your family: kids call the people you've said yes to, on a phone you build or one you have.
+
+**New in this version**
+
+- **Your phone gets the next version from the Helm.** The Helm tells you when there's a newer Ahoy. Press **Update now**. If something doesn't work, the one from before comes back by itself.
+- A click in the Helm no longer gets lost when something changes on the page while you press the button.
+
+**Do you have 0.1.0?** It doesn't have that button yet, so you update by hand this one time, and nothing your family has set up is lost. The [build guide](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/build.md#when-theres-a-newer-ahoy) has the steps for the phone from the kit. If you installed the package, [install the newer one the same way](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#4-keep-it-running).
 
 | You want | Take |
 |---|---|

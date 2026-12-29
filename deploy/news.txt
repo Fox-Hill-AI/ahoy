@@ -1,2 +1,2 @@
 You can bring a newer Ahoy to your box right here in the Helm now. The box starts it when nobody is on the phone, and goes back
-to the one from before if something doesn't work.
+to the one from before if something doesn't work. And a click in the Helm no longer gets lost when something changes on the page.
