@@ -1,11 +1,11 @@
 // The phone itself: the crew on a dial, calls and messages, your own page, and
 // the screen that a call fills.
 import { act, api, on, sos, state } from './link.js';
-import { $, ask, busy, clock, clockFull, count, day, emblem, field, flag, flagColors, freeSheets, flagMaker, h, holdSheets, icon, long, minutesNow, names, pick, screenOf, sheet, spell, svg, telephone, toast, toggle, until, waveOf } from './ui.js';
+import { $, ask, busy, callColors, clock, clockFull, count, day, emblem, field, flag, flagMaker, freeSheets, h, holdSheets, icon, long, minutesNow, names, pick, screenOf, sheet, spell, svg, telephone, toast, toggle, until, waveOf } from './ui.js';
 import * as calls from './call.js';
 import * as sound from './sound.js';
 import { ground, look, lookForm, saveMine } from './looks.js';
-import { awake, ringing, setAwake, turnOnRinging } from './wake.js';
+import { awake, notificationSetting, setAwake } from './wake.js';
 
 let chosen = null, page = 0, typed = '', turning = false;
 const go = where => { made = null; making = false; location.hash = where; };
@@ -24,7 +24,7 @@ function scene(me, at, cls, ...inside) {
   const tabs = [['', 'users', 'Crew'], l.messages === 'yes' && ['calls', 'clock', 'Calls'], (l.keypad === 'yes' || me.emergency) && ['keypad', 'numpad', 'Keys'], ['you', 'flag', 'You']].filter(Boolean);
   return h('main.scr.kid', { class: `${cls} ${g.dark ? 'deep' : 'day'} ${look(me.look).ground}`, style: { '--sky': g.color } },
     h('header.top',
-      h('button.me', { 'aria-label': 'Your flag and settings', onclick: () => go('you') }, flag(me.you.flag), h('span', h('b', me.you.name), h('small', hours(me)))),
+      h('button.me', { 'data-focus': 'you', onclick: () => go('you') }, flag(me.you.flag), h('span', h('b', me.you.name), h('small', hours(me))), h('span.unseen', 'Your flag and settings')),
       h('time', { 'data-clock': '' }, clockFull(Date.now())),
       me.you.captain && h('button.round', { 'aria-label': 'Open the Helm', onclick: () => go('helm') }, icon('steering-wheel'))),
     inside,
@@ -56,11 +56,13 @@ function headline(me) {
   if (n.mode === 'quiet') return ['Quiet time', through];
   if (n.friendMinutes === 0) return ['Time’s up today', `That was all your time with friends. ${through}`];
   const left = n.friendMinutes > 0 && n.friendMinutes <= 15 ? ` You have ${n.friendMinutes} friend minutes left.` : '';
-  if (!here.length) return [AROUND, 'No other phone is switched on. You can call and leave a message.' + left];
+  const byPhone = can.filter(m => m.backup || m.via === 'number');
+  if (!here.length && byPhone.length) return [AROUND, `You can try ${names(byPhone.slice(0, 3).map(m => m.name))} by phone.` + left];
+  if (!here.length) return [AROUND, 'Nobody else is here yet. You can still try calling.' + left];
   return [AROUND, (here.length > 3 ? `${names([...here.slice(0, 3), `${here.length - 3} more`])} are.` : `${names(here)} ${here.length > 1 ? 'are' : 'is'}.`) + left];
 }
 
-const status = m => m.break ? 'you’re taking a break' : m.why === 'waiting' ? 'their family has to say yes' : m.can ? (m.via === 'number' ? 'phone number' : m.here ? 'around now' : 'phone is off') : m.until ? `from ${until(m.until)}` : 'not right now';
+const status = m => m.break ? 'you’re taking a break' : m.why === 'waiting' ? 'their family has to say yes' : m.can ? (m.via === 'number' ? 'phone number' : m.here ? 'around now' : m.backup ? 'can try by phone' : 'away from Ahoy') : m.until ? `from ${until(m.until)}` : 'not right now';
 
 export function home() {
   const me = state.phone, l = look(me.look), [title, sub] = headline(me);
@@ -72,12 +74,13 @@ export function home() {
     !me.crew.length && !me.you.grown && h('div.askrow', askButton(me)),
     deaf && micCard(), phoneless(me), l.messages === 'yes' && news(me),
     h('div.rest'),
-    h('div.act',
-      me.crew.length > 0 && (now && mayAsk(me, now.why, now.can)
-        ? h('button.go.wish', { onclick: e => busy(e.currentTarget, () => askNow(now.name)) }, icon('hand-waving'), h('span', `Ask to call ${now.name}`))
-        : h('button.go', { 'aria-disabled': String(!now), onclick: ringChosen }, icon('phone-call-fill'), h('span', now ? `Call ${now.name}` : l.tap === 'one' ? 'Tap a flag' : 'Call'))),
-      aid && h('button.go.help', { onclick: help }, icon('lifebuoy'), 'Help')),
-    !calls911(me) && h('p.note', me.you.grown ? `Ahoy can’t call ${sos()}. Use your phone’s own dialer.` : `This phone can’t call ${sos()}.`));
+    h('div.actions',
+      h('div.act',
+        me.crew.length > 0 && (now && mayAsk(me, now.why, now.can)
+          ? h('button.go.wish', { onclick: e => busy(e.currentTarget, () => askNow(now.name)) }, icon('hand-waving'), h('span', `Ask to call ${now.name}`))
+          : h('button.go', { 'aria-disabled': String(!now), onclick: ringChosen }, icon('phone-call-fill'), h('span', now ? `Call ${now.name}` : l.tap === 'one' ? 'Tap a flag' : 'Call'))),
+        aid && h('button.go.help', { onclick: help }, icon('lifebuoy'), 'Help')),
+      !calls911(me) && h('p.note', me.you.grown ? `Ahoy can’t call ${sos()}. Use your phone’s own dialer.` : `This phone can’t call ${sos()}.`)));
 }
 
 // A closed phone is no dead end: a kid can ask the captains to open it.
@@ -138,7 +141,12 @@ async function ringChosen() {
   call(m);
 }
 
-const mate = (m, inside, x) => h('button', { 'aria-pressed': String(m.id === chosen), 'aria-label': m.name + (m.can ? '' : ', not now'), class: (m.can ? '' : 'asleep') + (m.can && m.here ? ' here' : ''), onclick: () => choose(m), ...x }, inside);
+// Only the dial needs a label. In a grid or list, read the visible name and status.
+const mate = (m, inside) => h('button', {
+  'data-focus': m.id, 'aria-pressed': String(m.id === chosen),
+  'aria-label': inside ? null : m.name + (m.can ? '' : ', not now'),
+  class: (m.can ? '' : 'asleep') + (m.can && m.here ? ' here' : ''), onclick: () => choose(m),
+}, inside || flag(m.flag));
 
 // The dial is an old rotary one. The flags lie still under a wheel with nine
 // holes. They run around from the upper right, the way the numbers did, and stop
@@ -156,7 +164,7 @@ function dial(me) {
     svg('path', { class: 'plate', 'fill-rule': 'evenodd', d: ring(50, 50, 50) + [...Array(9)].map((_, i) => ring(...spot(i, 37.4), 9.7)).join('') }),
     at >= 0 && svg('circle', { class: 'picked', cx: spot(at, 37.4)[0], cy: spot(at, 37.4)[1], r: 10.6 }));
   return h('div.dial',
-    h('div.under', [...Array(9)].map((_, i) => crew[i] ? put(i, mate(crew[i], flag(crew[i].flag)))
+    h('div.under', [...Array(9)].map((_, i) => crew[i] ? put(i, mate(crew[i]))
       : many && i === 8 ? put(i, h('button.more', { 'aria-label': 'More of the crew', onclick: () => { sound.tick(); page = (page + 1) % pages; redraw(); } }, icon('dots-three'))) : null)),
     wheel,
     h('div.tags', { 'aria-hidden': 'true' }, crew.map((m, i) => put(i, h('span', { class: m.can ? '' : 'off' }, m.name)))),
@@ -200,7 +208,7 @@ export function callsPage() {
     me.messages.length > 0 && [h('h2.small', 'Messages'), h('div.stack', me.messages.map(m => strip(m, { bin: true })))],
     me.calls.length > 0 && [h('h2.small', 'Recent'), h('div.recent', me.calls.map(c => {
       const mate = me.crew.find(m => m.id === c.peer.contact), lost = !c.out && !c.seconds && !CAME[c.why];
-      return h('div.call', { class: lost ? 'lost' + (+new Date(c.at) > from ? ' new' : '') : '' }, flag(c.peer.flag), h('span', h('b', c.peer.name), h('small', h('em', what(c)), ` · ${when(c.at)}`)),
+      return h('div.call', { class: lost ? 'lost' + (+new Date(c.at) > from ? ' new' : '') : '' }, flag(c.peer.flag), h('span', h('b', c.peer.name), h('small', h('em', what(c)), c.peer.via === 'number' && ' · by phone', ` · ${when(c.at)}`)),
         mate && h('button.round.call', { 'aria-label': `Call ${mate.name}`, onclick: () => call(mate) }, icon('phone-call')));
     }))]);
 }
@@ -247,7 +255,7 @@ export function you() {
     h('h1', 'Your phone'),
     h('section.card.flagcard', flag(me.you.flag), h('span', h('h3', 'Your flag'), h('p', locked ? 'A grown-up has locked the flag and the look.' : 'It fills your friend’s screen when you call.')),
       !locked && h('button.btn.q', { onclick: () => { making = true; redraw(); scrollTo(0, 0); } }, 'Change')),
-    me.number && card('Your phone number', h('p.number', telephone(me.number)), h('p', me.you.grown ? 'Only people in your crew get through.' : 'People in your crew can call it from any phone. Learn it by heart.')),
+    me.number && card('Your phone number', h('p.number', telephone(me.number)), h('p', me.you.grown ? 'Check incoming numbers in the Helm. Emergency callbacks can ring from an unknown number.' : 'Ask a grown-up who can call you at this number.')),
     !me.you.grown && card('Today',
       h('p', n.hushed && !n.open ? `${hours(me)}. Then the usual hours count.` : `${hours(me) === me.home ? '' : hours(me) + '. '}${n.open ? 'Your whole crew can call' : WHO[n.who] || ''}.`),
       plan(me.today),
@@ -262,17 +270,16 @@ export function you() {
     !locked && lookForm(me.look, l => { saveMine(l); redraw(); }),
     device(me),
     h('section.card.how', h('h3', 'How it works'), h('ul.facts',
-      h('li', icon('phone-call'), 'When you call another Ahoy phone, your voice goes straight to it, scrambled so that nobody on the way can listen. Ahoy only introduces the two phones.'),
-      !me.you.grown && h('li', icon('eye'), `The grown-ups at the Helm see who you call, when, and for how long.${me.you.private ? ' Only you can play your messages.' : ' They can play messages people leave you, and you see when they did.'} Nobody can listen to your calls.`),
+      h('li', icon('phone-call'), 'Ahoy scrambles your voice between two Ahoy phones. When the screen says “by phone,” a phone company carries part of the call.'),
+      !me.you.grown && h('li', icon('eye'), `The grown-ups at the Helm can see who you call, when, and for how long. They can’t listen in from the Helm.${me.you.private ? ' Only you can play your messages.' : ' They can play messages people leave you, and you see when they did.'}`),
       h('li', icon('house'), 'Ahoy isn’t at some big company. It’s one small program on a computer in a family’s home, and anybody can read how it’s made.'),
       h('li', icon('info'), `Ahoy ${me.server}`))));
 }
 
 // device is about this browser: what wakes it, and what keeps it open.
 function device(me) {
-  const ring = ringing();
   return h('section.card', h('h3', 'This device'),
-    ring.why ? h('p', ring.why) : toggle('Tell me when Ahoy is closed', ring.on, async v => { const r = await turnOnRinging(v); if (r.say) toast(r.say, { bad: !r.ok }); return r.ok; }, 'A notification for calls and messages. It doesn’t ring like a phone.'),
+    notificationSetting('Tell me when Ahoy is closed', 'A notification for calls and messages. It doesn’t ring like a phone.'),
     toggle('Keep the screen on', awake(), v => setAwake(v), 'While Ahoy is open'),
     !me.you.grown && h('p', 'It rings best when Ahoy stays open and the device stays plugged in. To keep it on Ahoy: on Android, use “Pin app”. On an iPad or iPhone, use “Guided Access”.'));
 }
@@ -316,18 +323,28 @@ let box, shown = '', drawn, settling = false, settled, banner = {}, said;
 // callView covers everything while there is a call. It is drawn again only when
 // the call reaches a new phase, so nothing jumps under a finger.
 export function callView(c) {
-  if (!c) { if (box) { chosen = null; box.remove(); freeSheets(); } box = null; shown = ''; banner = {}; return; }
-  const wants = calls.help(), phase = [c.phase, c.id, c.message ? 'm' : '', c.rings, c.muted, c.again, c.warning, calls.helps().map(w => w.id)].join();
-  if (!box) { box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call' }); box.addEventListener('click', tooSoon, true); document.body.append(box); holdSheets(); drawn = c; }
+  if (!c) {
+    if (box) { chosen = null; box.remove(); $('#app').inert = false; freeSheets(); }
+    box = null; shown = ''; banner = {}; return;
+  }
+  const wants = calls.help(), phase = [c.phase, c.id, c.peer?.via, c.message ? 'm' : '', c.rings, c.muted, c.again, c.warning, calls.helps().map(w => w.id)].join();
+  if (!box) {
+    // A keyboard or screen reader should reach the call, never the keys behind it.
+    box = h('div.over', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Call', tabindex: -1 });
+    box.addEventListener('click', tooSoon, true);
+    document.body.append(box);
+    $('#app').inert = true;
+    holdSheets();
+    drawn = c;
+  }
   if (phase === shown) return;
   shown = phase;
   // Another call takes the screen: the end of a double tap must not answer it, or turn it away.
   const same = c === drawn;
   if (!same) { settling = true; clearTimeout(settled); settled = setTimeout(() => { settling = false; box?.classList.remove('settling'); }, SETTLE); }
   drawn = c;
-  const p = c.peer || { name: '' }, f = p.help ? HELP : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, col = flagColors(f), me = state.phone?.you;
-  box.style.setProperty('--fg0', col.ground);
-  box.style.setProperty('--fg1', col.emblem);
+  const p = c.peer || { name: '' }, f = p.help ? HELP : p.flag?.p ? p.flag : { p: 'key', a: 'rum', b: 'dusk' }, me = state.phone?.you;
+  for (const [key, color] of Object.entries(callColors(f))) box.style.setProperty(key, color);
   box.className = 'over ' + c.phase + (c.out ? ' out' : ' in') + (wants ? ' wanted' : '') + (settling ? ' settling' : '');
   const round = (cls, name, label, onclick, x) => h('button.' + cls, { onclick, ...x }, h('i', icon(name)), label);
   const who = (cls, ...under) => h('div.who' + cls, emblem(f), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), under);
@@ -341,7 +358,9 @@ export function callView(c) {
       h('div.toys', { role: 'group', 'aria-label': 'Sounds you both hear' }, Object.entries(sound.FUN).map(([k, s]) => h('button', { onclick: () => calls.play(k) }, emblem({ p: s.flag }), h('span', s.name)))),
       h('div.ans', round('m', c.muted ? 'microphone-slash-fill' : 'microphone', c.muted ? 'Muted' : 'Mute', () => calls.mute(!c.muted), { 'aria-pressed': String(!!c.muted) }), round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
   } else {
-    const what = c.phase === 'joining' ? (c.again ? 'Looking for a better connection' : 'Connecting') : c.rings ? 'It’s ringing' : 'Calling';
+    const byPhone = p.via === 'number' && p.contact && !p.number;
+    const what = c.phase === 'joining' ? (c.again ? 'Looking for a better connection' : 'Connecting')
+      : byPhone ? (c.rings ? 'Ringing by phone' : 'Trying the phone number') : c.rings ? 'It’s ringing' : 'Calling';
     body = [who(c.rings ? '.small' : '', h('p', what)),
       c.rings && !p.help && p.via !== 'number' && me && h('div.sees', screenOf(me.flag, me.name), h('span', `${p.name}’s screen right now`)),
       h('div.ans.one', round('h', 'phone-disconnect-fill', 'Hang up', calls.hangUp))];
@@ -354,6 +373,12 @@ export function callView(c) {
   // The focus stays on a button only while that is still about the same call.
   if (focus && (asked ? asked === banner.first : same)) [...box.querySelectorAll('button')].find(b => b.textContent === focus.textContent && !!b.closest('.wants') === !!asked)?.focus({ preventScroll: true });
   if (wants && wants !== said) holdSheets();
+  const details = $('.who', box);
+  if (details) {
+    details.id = 'call-details';
+    box.setAttribute('aria-describedby', details.id);
+  }
+  if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
   const loud = look(state.phone?.look).names === 'yes';
   if (loud && wants && wants !== said) sound.say(`${wants.peer.name} ${wanting(wants)}`);
   said = wants;
@@ -365,15 +390,15 @@ export function callView(c) {
 const tooSoon = e => { if (e.target.closest('.settling .ans, .wants.settling')) e.stopPropagation(); };
 
 // wanting says what somebody who rings wants. 911 can call back, and that is no kid who needs help.
-const wanting = c => c.peer.help && c.peer.via !== 'number' ? 'needs you' : `is calling ${c.over?.name || 'you'}`;
+const wanting = c => c.peer.help && c.peer.via !== 'number' ? 'needs you' : `is calling ${c.over?.name || 'you'}${c.peer.via === 'number' ? ' by phone' : ''}`;
 
 // helpView is somebody who asks for help while this person is in another call.
 // Nobody hangs up on 911 with it: the other call rings as soon as that one is over.
 function helpView(c) {
   const [first, ...more] = calls.helps(), stays = calls.stays(c), key = first && [first.id, more.map(m => m.id), stays, calls.ringsHere()].join();
   if (key === banner.key) return banner.el;
-  const col = flagColors(HELP), next = first && banner.first && first !== banner.first;
-  const el = first && h('div.wants', { class: next ? 'settling' : '', style: { '--fg0': col.ground, '--fg1': col.emblem } },
+  const next = first && banner.first && first !== banner.first;
+  const el = first && h('div.wants', { class: next ? 'settling' : '', style: callColors(HELP) },
     h('div', emblem(HELP), h('div', { role: 'alert' }, h('h2', `${first.peer.name} ${wanting(first)}`), more.length > 0 && h('p', `${names(more.map(m => m.peer.name))} too`))),
     h('div.pair', h('button.btn.q', { onclick: calls.notNow }, 'Not now'), !stays && h('button.btn', { onclick: calls.takeHelp }, icon('phone-call-fill'), calls.ringsHere() ? 'Answer' : 'Hang up and answer')));
   if (next) setTimeout(() => el.classList.remove('settling'), SETTLE);
@@ -415,7 +440,7 @@ async function leave(c) {
     if (calls.current() !== c) return; // somebody calls by now
     if (keep) calls.clear(); else { shown = ''; callView(c); }
   };
-  box.replaceChildren(h('div.who.talk', emblem(p.flag), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', time), meter),
+  box.replaceChildren(h('div.who.talk', { id: 'call-details' }, emblem(p.flag), h('h1', { class: p.name.length > 9 ? 'long' : '' }, p.name), h('p', time), meter),
     h('div.ans', h('button.h', { onclick: () => done(false) }, h('i', icon('x')), 'Delete'), h('button.a', { onclick: () => done(true) }, h('i', icon('check')), 'Send')));
   try {
     sound.beep();

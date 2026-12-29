@@ -891,13 +891,20 @@ func (s *Server) checkCalls() {
 			if _, there := w.People[c.caller]; !there {
 				ok = false
 			} else if to.seen.Contact != "" {
-				_, ok = w.Contact(c.caller, to.seen.Contact)
+				contact, found := w.Contact(c.caller, to.seen.Contact)
+				ok = found
+				if b := c.backup; b != nil {
+					if now := s.configuredBackup(w, contact); now == nil || *now != *b {
+						c.backup = nil // an edit cannot arm it again for this call
+						s.plan(c)
+					}
+				}
 			}
 		}
 		if ok && to.person != "" && to.over == nil && to.peer.Contact != "" {
 			_, ok = w.Contact(to.person, to.peer.Contact)
 		}
-		if !ok {
+		if !ok || !s.routesStillAllowed(w, c) {
 			s.end(c, nil, protocol.WhyRemoved)
 		}
 	}
@@ -1009,14 +1016,13 @@ func (s *Server) addContact(w http.ResponseWriter, r *http.Request, _ store.Devi
 		fail(w, http.StatusBadRequest, "number", "That number can’t be in a crew.")
 		return
 	}
-	if _, twice := wd.KnowsNumber(c.OwnerID, c.Number); twice {
-		fail(w, http.StatusConflict, "number", "That number is in the crew already.")
-		return
-	}
 	if c.Flag == (protocol.Flag{}) {
 		c.Flag = flagBesides(wd, c.OwnerID)
 	}
 	s.mine(w, r, me, "add to a crew", func(tx *store.Tx, p store.Person) error {
+		if err := numberFree(tx, c); err != nil {
+			return err
+		}
 		return cmp.Or(tx.AddContact(c), note(tx, me, "put %s in %s’s crew", c.Name, p.Name))
 	}, func() { s.news(c.OwnerID, c.Name+" is in your crew now.") })
 }
@@ -1063,7 +1069,8 @@ func myContact(tx *store.Tx, id string, me store.Person) (c store.Contact, owner
 func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Device, me store.Person) {
 	var in struct {
 		contactIn
-		Call string // what becomes of a call that is going on
+		Fallback *fallbackIn
+		Call     string // what becomes of a call that is going on
 	}
 	if !read(w, r, &in) {
 		return
@@ -1078,6 +1085,16 @@ func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Dev
 		}
 		owner, name, was = o, n, c
 		in.apply(&c)
+		if in.Fallback != nil {
+			if err := s.setFallback(tx, &c, o, *in.Fallback); err != nil {
+				return err
+			}
+			if in.Fallback.Replace != "" {
+				if err := note(tx, me, "combined a separate phone entry with %s in %s’s crew", n, o.Name); err != nil {
+					return err
+				}
+			}
+		}
 		if c.PersonID == "" && in.Number != nil && number.MatchString(*in.Number) {
 			l, err := tx.Line(c.LineID)
 			if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -1085,6 +1102,9 @@ func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Dev
 			}
 			if n := fullNumber(*in.Number, l.Country); len(n) > 1 && !s.emergency[n] {
 				c.Number = n
+				if err := numberFree(tx, c); err != nil {
+					return err
+				}
 			}
 		}
 		now = c
@@ -1098,6 +1118,9 @@ func (s *Server) editContact(w http.ResponseWriter, r *http.Request, _ store.Dev
 		}
 		return nil
 	}, func() {
+		if in.Fallback != nil || was.Out != now.Out {
+			s.checkCalls() // a separate entry may have been folded into this one
+		}
 		if was.In != now.In || was.Out != now.Out || was.Max != now.Max || was.Always != now.Always {
 			s.recheck(owner.ID, cmp.Or(in.Call, goodbye))
 		}
@@ -1506,6 +1529,7 @@ func (s *Server) addLine(w http.ResponseWriter, r *http.Request, _ store.Device,
 		s.oops(w, err)
 		return
 	}
+	s.checkCalls()
 	s.syncLines()
 	s.refreshSoon()
 	reply(w, map[string]string{"id": l.ID})
@@ -1542,6 +1566,7 @@ func (s *Server) editLine(w http.ResponseWriter, r *http.Request, _ store.Device
 			s.trunk.Retry(l.ID)
 		}
 	}
+	s.checkCalls()
 	s.syncLines()
 	s.refreshSoon()
 	reply(w, map[string]bool{"ok": true})
@@ -1554,5 +1579,5 @@ func (s *Server) deleteLine(w http.ResponseWriter, r *http.Request, _ store.Devi
 			return store.ErrNotFound
 		}
 		return cmp.Or(tx.DeleteLine(l.ID), note(tx, me, "removed the phone line %s", l.Name))
-	}, s.syncLines)
+	}, s.checkCalls, s.syncLines)
 }

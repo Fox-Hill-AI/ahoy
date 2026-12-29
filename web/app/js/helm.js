@@ -10,6 +10,7 @@ export { hours, leaveHours, person } from './helm-kid.js';
 export { changes, leaveChanges, leaveLog, log } from './helm-log.js';
 export { leaveNumber, number } from './helm-number.js';
 export { settings } from './helm-settings.js';
+export { homePhone } from './helm-box.js';
 
 // once keeps one entry of a call between two people of this home.
 const once = list => list.filter(e => e.out || !list.some(o => o.out && o.id === e.id));

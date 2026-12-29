@@ -1,51 +1,49 @@
 # Choose your hardware
 
-Ahoy is a free program, and it runs on many things. You can use an old tablet from a drawer, build a phone from a few parts, or design
-one of your own. This page helps you pick.
+Start with what your kid will press to call you. You can build a phone with one button, add a number pad,
+or give them an old tablet with a flag for each person.
 
-> [!WARNING]
-> **Ahoy can't call 911 by itself, on any hardware.** Keep a phone in the house that can, and show your kids which one it is.
-
-Every Ahoy has two parts. The **phone** is what your kid holds. The **server** is a computer at home that keeps your rules and connects
-the calls. One computer can do both jobs. If your kid joins a friend's Ahoy, you only need the phone.
+Ahoy needs a **phone** to pick up sound and play it, and a **server** to keep your family’s rules and connect calls.
+A Raspberry Pi can do both jobs. If another family hosts your account, you only need the phone.
 
 ## Pick a phone
 
-| Phone | What you need | Good for | Guide |
-|---|---|---|---|
-| **The app** | An old cell phone, a tablet, or a laptop | Starting today, with nothing to buy | [Use an old cell phone or tablet](old-phones.md) |
-| **The Ahoy kit** | Our small board, a handset, and twelve keys. You put them together without soldering | A real phone with the fewest steps. It needs a server | The booklet in the box |
-| **A Raspberry Pi with a sound board** | A Raspberry Pi, a sound board, a keypad, and a speaker | A weekend project. It's phone and server in one | [Build guide](build.md) |
-| **Any Linux computer** | A Raspberry Pi, an old laptop, or a small office PC, with a USB headset and a USB number pad | Using parts you already have | [Make a phone from any Linux computer](any-computer.md) |
-| **Your own design** | Whatever you like to build | Hobbyists, science fairs, and school projects | [Things to try](projects.md) |
+| If you want to… | Use | What you get |
+|---|---|---|
+| Build a phone without a screen | [Pi 3 Model B and ReSpeaker 2-Mics Pi HAT V2.0](build.md) | Microphones, lights, and a button. Plug in a speaker or headphones. The same Pi hosts your family. |
+| Give each person a key | Add a wired USB number pad to the Pi | Keys **1** through **9** call the crew. **0** rings the captains in Ahoy. **✱** plays messages. |
+| Use equipment you own | [A Linux computer, USB headset, and number pad](any-computer.md) | A phone and server in one, or another phone on an existing Ahoy. |
+| Let your kid see who’s calling | [An old phone, tablet, or laptop](old-phones.md) | The web app shows flags, hours, and requests. It needs an Ahoy server. |
+| Build a keypad together | [A small electronics project](projects.md) | A chance to wire your own keys and see how they work. |
 
-You can mix them. A tablet, a phone you built, and your own cell phone all ring in the same Ahoy, and your kid can have more than one.
+Try a USB keyboard before buying a separate keypad. If you use the board button alone, press once for the first person,
+twice for the second, and so on. You can print the names and flags from **Settings → Manage home phone**.
 
-An [ordinary home phone on an adapter](home-phone.md) works in our tests, too. We've set that one aside for now.
+Want a key for each name? [Try the hardware previews](../hardware/README.md) on your computer.
+The Keybow plugs into USB. Grid R4 combines the speaker, keypad, and Pi in a printable case.
+Both are prototypes. Start with the audio setup you know works.
+
+You can mix these. A kid’s Pi and tablet can ring for the same call.
+Dad can use [one flag for his app and cell number](routing.md) on both.
+
+> [!WARNING]
+> Keep a phone that can call emergency services. Ahoy can’t do that by itself.
+> With only a button, the Pi can’t dial Help or an emergency number.
 
 ## Pick a server
 
-The server has to stay on all day. Wi-Fi is fine. If the computer stands next to your router anyway, a network cable is steadier still.
+Choose a computer you can leave on. Ethernet is useful if the router is nearby. WiFi also works.
 
-| Computer | Costs about | Good to know |
-|---|---|---|
-| **The phone you built** | Nothing extra | A Raspberry Pi or a Linux computer can be phone and server at the same time |
-| **A computer you already have** | Nothing | Linux, macOS, or Windows. It must not go to sleep. [This keeps a laptop awake](any-computer.md#keep-a-laptop-awake) |
-| **A used office computer** | $20 to $50 | Look for a "thin client," such as a Dell Wyse 3040 or an HP t520. They're small and quiet, and Linux runs on them |
-| **A Raspberry Pi 4 with 1 GB** | $56 | Plus a memory card and a power supply |
-| **A rented server** | $3 to $5 a month | For people who run one already. You need a [name of your own](install.md#b-a-small-rented-server) |
+- **Pi with a sound board.** The [build guide](build.md) installs the phone and server together. You need no second computer after setup.
+- **A computer you already own.** Use [box mode](install.md#the-short-way-an-ahoy-box) on Linux, macOS, or Windows.
+  [Keep a laptop awake](any-computer.md#keep-a-laptop-awake) if you close the lid.
+- **A separate server.** Run [Ahoy with your own address](install.md#1-choose-how-phones-reach-it) on an always-on computer or a rented server.
+  Allow for the cost of the server and domain name.
 
-The prices are from December 2026, before tax and shipping.
+The [ordinary handset and adapter](home-phone.md) is an older experiment. The ReSpeaker build needs neither.
 
-Ahoy needs little. A computer with 256 MB of memory is enough, and any 64-bit PC or a Raspberry Pi 3 is fast enough. To set one
-up, follow [the short way in Install Ahoy](install.md#the-short-way-an-ahoy-box). You do the rest on your cell phone.
+## Before you buy
 
-## Not sure?
-
-- **You want to see it first.** Put the server on a computer you have, and the app on an old tablet. If you like it, build a phone later.
-  Your people, your hours, and your address stay the same.
-- **You want a project with your kid.** Take the Raspberry Pi with the sound board. You see every part, and it rings at the end.
-- **You have a box of old computer parts.** Start with [any Linux computer](any-computer.md).
-
-We keep a list of [what has been tested](../README.md#what-has-been-tested). If you get Ahoy to run on something that isn't on it, please
-[tell us](../CONTRIBUTING.md).
+Check the [tested hardware](../README.md#what-has-been-tested), particularly the version printed on the sound board.
+Allow for the card, power supply, speaker, and any cables. A [calling service](lines.md) is a separate expense
+only if you want to call regular phone numbers.

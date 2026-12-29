@@ -1,0 +1,257 @@
+{
+  "band": {
+    "paddle": [
+      37.1,
+      39.2
+    ],
+    "lever stop and leaf": [
+      33.25,
+      35.8,
+      37.1,
+      39.2
+    ],
+    "peg": [
+      29.35,
+      39.2
+    ],
+    "free left": [],
+    "free right": [],
+    "free end": [
+      33.25,
+      35.8
+    ],
+    "root": [
+      36.0,
+      39.2
+    ],
+    "mic 0": [],
+    "mic wall 0": [
+      27.4,
+      39.2
+    ],
+    "mic 1": [],
+    "mic wall 1": [
+      27.4,
+      39.2
+    ],
+    "led 0": [],
+    "led 1": [],
+    "led 2": [],
+    "pi_rear1 tap length": 7.6,
+    "pi_rear2 tap length": 7.6,
+    "pi_front1 tap length": 7.6,
+    "pi_front2 tap length": 7.6,
+    "speaker1 tap length": 5.0,
+    "speaker2 tap length": 5.0,
+    "speaker3 tap length": 5.0,
+    "speaker4 tap length": 5.0,
+    "back1 tap length": 7.6,
+    "back2 tap length": 7.6,
+    "back3 tap length": 7.6,
+    "back4 tap length": 7.6
+  },
+  "orbit": {
+    "paddle": [
+      37.1,
+      39.2
+    ],
+    "lever stop and leaf": [
+      33.25,
+      35.8,
+      37.1,
+      39.2
+    ],
+    "peg": [
+      29.35,
+      39.2
+    ],
+    "free left": [],
+    "free right": [],
+    "free end": [
+      33.25,
+      35.8
+    ],
+    "root": [
+      36.0,
+      39.2
+    ],
+    "mic 0": [],
+    "mic wall 0": [
+      27.4,
+      39.2
+    ],
+    "mic 1": [],
+    "mic wall 1": [
+      27.4,
+      39.2
+    ],
+    "led 0": [],
+    "led 1": [],
+    "led 2": [],
+    "pi_rear1 tap length": 7.6,
+    "pi_rear2 tap length": 7.6,
+    "pi_front1 tap length": 7.6,
+    "pi_front2 tap length": 7.6,
+    "speaker1 tap length": 5.0,
+    "speaker2 tap length": 5.0,
+    "speaker3 tap length": 5.0,
+    "speaker4 tap length": 5.0,
+    "back1 tap length": 7.6,
+    "back2 tap length": 7.6,
+    "back3 tap length": 7.6,
+    "back4 tap length": 7.6
+  },
+  "grid_mx": {
+    "paddle": [
+      37.1,
+      39.2
+    ],
+    "lever stop and leaf": [
+      33.25,
+      35.8,
+      37.1,
+      39.2
+    ],
+    "peg": [
+      29.35,
+      39.2
+    ],
+    "free left": [],
+    "free right": [],
+    "free end": [
+      33.25,
+      35.8
+    ],
+    "root": [
+      36.0,
+      39.2
+    ],
+    "mic 0": [],
+    "mic wall 0": [
+      27.4,
+      39.2
+    ],
+    "mic 1": [],
+    "mic wall 1": [
+      27.4,
+      39.2
+    ],
+    "led 0": [],
+    "led 1": [],
+    "led 2": [],
+    "pi_rear1 tap length": 7.6,
+    "pi_rear2 tap length": 7.6,
+    "pi_front1 tap length": 7.6,
+    "pi_front2 tap length": 7.6,
+    "speaker1 tap length": 5.0,
+    "speaker2 tap length": 5.0,
+    "speaker3 tap length": 5.0,
+    "speaker4 tap length": 5.0,
+    "back1 tap length": 7.6,
+    "back2 tap length": 7.6,
+    "back3 tap length": 7.6,
+    "back4 tap length": 7.6,
+    "pico1 tap length": 6.4,
+    "pico2 tap length": 6.4,
+    "pico3 tap length": 6.4,
+    "pico4 tap length": 6.4
+  },
+  "grid_film": {
+    "paddle": [
+      37.1,
+      39.2
+    ],
+    "lever stop and leaf": [
+      33.25,
+      35.8,
+      37.1,
+      39.2
+    ],
+    "peg": [
+      29.35,
+      39.2
+    ],
+    "free left": [],
+    "free right": [],
+    "free end": [
+      33.25,
+      35.8
+    ],
+    "root": [
+      36.0,
+      39.2
+    ],
+    "mic 0": [],
+    "mic wall 0": [
+      27.4,
+      39.2
+    ],
+    "mic 1": [],
+    "mic wall 1": [
+      27.4,
+      39.2
+    ],
+    "led 0": [],
+    "led 1": [],
+    "led 2": [],
+    "pi_rear1 tap length": 7.6,
+    "pi_rear2 tap length": 7.6,
+    "pi_front1 tap length": 7.6,
+    "pi_front2 tap length": 7.6,
+    "speaker1 tap length": 5.0,
+    "speaker2 tap length": 5.0,
+    "speaker3 tap length": 5.0,
+    "speaker4 tap length": 5.0,
+    "back1 tap length": 7.6,
+    "back2 tap length": 7.6,
+    "back3 tap length": 7.6,
+    "back4 tap length": 7.6,
+    "pico1 tap length": 6.4,
+    "pico2 tap length": 6.4,
+    "pico3 tap length": 6.4,
+    "pico4 tap length": 6.4
+  },
+  "button_test": {
+    "paddle": [
+      37.1,
+      39.2
+    ],
+    "lever stop and leaf": [
+      33.25,
+      35.8,
+      37.1,
+      39.2
+    ],
+    "peg": [
+      29.35,
+      39.2
+    ],
+    "free left": [],
+    "free right": [],
+    "free end": [
+      33.25,
+      35.8
+    ],
+    "root": [
+      36.0,
+      39.2
+    ],
+    "mic 0": [],
+    "mic wall 0": [
+      27.4,
+      39.2
+    ],
+    "mic 1": [],
+    "mic wall 1": [
+      27.4,
+      39.2
+    ],
+    "led 0": [],
+    "led 1": [],
+    "led 2": [],
+    "pi_rear1 tap length": 7.6,
+    "pi_rear2 tap length": 7.6,
+    "pi_front1 tap length": 7.6,
+    "pi_front2 tap length": 7.6
+  }
+}

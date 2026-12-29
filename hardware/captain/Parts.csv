@@ -1,0 +1,34 @@
+﻿Build,Item,Fit or model,Qty used,Buy quantity,USD line,Price basis,Source or usage
+Reuse,Raspberry Pi,3 Model B V1.2 with current cooler,1,0,0,On hand,https://pip-assets.raspberrypi.com/categories/520-raspberry-pi-3-model-b/documents/RP-008335-DS-1-raspberry-pi-3-b-mechanical-drawing.pdf
+Reuse,ReSpeaker,Seeed 2-Mics Pi HAT V2.0 TLV320AIC3104,1,0,0,Confirm marking before assembly,https://wiki.seeedstudio.com/respeaker_2_mics_pi_hat_raspberry_v2/
+Reuse,Power,Known-good Pi micro-USB supply rated for Pi 3B,1,0,0,Single input through Pi,https://www.raspberrypi.com/documentation/computers/sbcs.html
+Reuse,Storage,Existing microSD and working Ahoy installation,1,0,0,Do not reimage,Remove old clear cradle for assembly
+Reuse,Baseline input,USB keyboard,1,0,0,Check calls before changing parts,Use a second device with the browser app as peer
+Reuse,Baseline audio,Wired stereo headphones,1,0,0,Check headphones first,Use J5 HEADSET on HAT
+Full,Key controller,Original Raspberry Pi Pico RP2040 without headers,1,1,4.00,Quoted USD,https://www.adafruit.com/product/4864
+Full,Key switches,Kailh BOX Red CPG1511F01S04 3-pin full height,15,1 pack of 35,15.00,Quoted USD - verify stock,https://www.kailh.net/products/kailh-box-switch-set?variant=43810892284146
+Full,USB data cable,USB A to Micro-B data - prefer 25 to 35 cm flexible if available,1,1,2.95,Quoted USD for 3 ft option - secure excess,https://www.adafruit.com/product/592
+Full,Ground harness,26 AWG black stranded silicone wire,as cut,1 x 2 m,0.95,Quoted USD,https://www.adafruit.com/product/1881
+Full,Signals,26 AWG grey stranded silicone wire - label both ends,as cut,2 x 2 m,1.90,Quoted USD,https://www.adafruit.com/product/1884
+Full,Earpiece,PUI Audio AS02832MR-2-R 28 x 4.4 mm 32 ohm 0.25 W,1,1,1.75,Quoted USD - Mouser,https://www.mouser.com/en/ProductDetail/PUI-Audio/AS02832MR-2-R?qs=2QQPt9Tj8X%2FH2uWcSUxVwA%3D%3D
+Full,Receiver cable,3.5 mm TRS stereo to bare ends - meter contacts and verify right-angle clearance,1,1,1.95,Quoted USD - 81 cm black lead,https://www.adafruit.com/product/1700
+Full,Plastic,PETG incl first plate and Pi grid at 20 USD/kg,499.05 g,Allow 600 g total across colors,9.98,Material consumed estimate,More if buying entire spools - use paint or stickers
+Full,Small hardware allowance,All lines marked Allowance below,1,1,18.00,Planning allowance only,Use assorted hardware on hand first
+Allowance,Pi board screws,M2.5 x 6 low heads up to 4.6 mm OD x 1.6 mm on mounting lands,4,4,,Included above,Tap 2.10 mm pilot off-board
+Allowance,Pico screws,M2 x 5 small head OD 3.2 mm or less and height 1.3 mm or less,4,4,,Included above - verify against USB and solder,https://www.icshop.com.tw/en/products/368011300342
+Allowance,Shell screws,M3 x 10 button head up to 5.8 mm OD x 2.9 mm,6,6,,Included above,Tap 2.50 mm pilot - install from below
+Allowance,Perch screws,M3 x 10 low head up to 5.8 mm OD x 2.5 mm,6,6,,Included above,From underside of face into seats before closure
+Allowance,Key plate screws,M2.5 x 6 low head up to 5 mm OD x 1.9 mm,4,4,,Included above,From above into face
+Allowance,Cup screws,M2.5 x 10 low heads up to 5.5 mm OD x 2 mm tall,6,6,,Included above,Must sit below surface
+Allowance,Grip and cable management,12 mm diameter x 4 mm non-slip bonded feet,4,4,,Included above,Keep vents clear
+Allowance,Insulation and routing,2.5 mm ties plus heat-shrink and insulated sleeving,6 ties,1 assortment,,Included above,Keep external cord loops and sharp tie ends away from children
+Allowance,Speaker restraint,Firm adhesive foam ring stock and insulated jacket stop,1 set,1,,Included above,Fit rigid rim only - measure foam compression and strain relief
+Allowance,Series resistor,330 ohm 0.25 W axial MFR-25FTE52-330R or equivalent,1,1,,Included above,https://www.digikey.com/en/products/detail/yageo/MFR-25FTE52-330R/9140099
+Allowance,Finish,Adhesive paper or printable vinyl and contrasting paint for recesses,as needed,1 set,,Included above,Use Artwork.pdf at 100 percent
+Optional,Clear label caps,Adafruit 5039 relegendable 18 x 18 x 8 mm,12,2 packs of 10,9.90,Add to full route - keep printed side and hook caps,https://www.adafruit.com/product/5039
+Alternative,Membrane matrix,Adafruit 419 adhesive 70 x 77 mm,1,1,3.95,Replaces 15 switches if using face_simple - keep Pico,https://www.adafruit.com/product/419
+Alternative,Tail adapter,7-way 2.54 mm mating header and insulated lead extension,1,1,,Verify supplied strip and provide insulated extension if needed,Mount strain relief before closing
+Tools,Bench tools,0.4 mm FDM printer with usable 210 x 210 mm or larger bed,1,0,,Assumed available,Use local machine profile
+Tools,Assembly tools,Plastic calipers and drivers plus M2 M2.5 M3 taps,1 set,0,,Assumed available,Prepare pilots off the electronics
+Tools,Electrical tools,Multimeter and soldering station plus solder and fume extraction,1 set,0,,Assumed available,Adult work only
+Tools,Audio validation,Suitable calibrated ear simulator and level measurement or specialist check,1,0,,Outside budget,Keep experimental receiver off ears pending verification

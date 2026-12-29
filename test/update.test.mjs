@@ -6,7 +6,15 @@ import { addKid, press, setUp, start } from './family.mjs';
 let v, dad, page, view;
 const box = { update: undefined, build: 'one' }, asked = [];
 const show = async update => { box.update = update; page.send(change(view)); };
-const change = text => { const m = JSON.parse(text); if (m.type === 'phone') m.phone.build = box.build; if (m.type === 'helm') m.helm.server.update = box.update; return JSON.stringify(m); };
+const change = text => {
+  const m = JSON.parse(text);
+  if (m.type === 'phone') m.phone.build = box.build;
+  if (m.type === 'helm') {
+    m.helm.server.update = box.update;
+    if (box.home) Object.assign(m.helm.server, { box: true, owner: true });
+  }
+  return JSON.stringify(m);
+};
 const pictures = process.env.PICTURES; // a folder, for people who want to look at it
 const picture = name => pictures && dad.screenshot({ path: `${pictures}/${name}.png`, fullPage: true });
 
@@ -41,6 +49,30 @@ test('a server that can’t update itself says nothing about it', async () => {
   await dad.getByRole('heading', { name: 'New versions' }).waitFor({ state: 'detached' });
 });
 
+test('a captain can check for a signed release from Manage home phone', async () => {
+  box.home = true;
+  await show({ test: true });
+  await dad.getByRole('button', { name: /^Manage home phone/ }).click();
+  await dad.getByRole('heading', { name: 'Home phone', exact: true }).waitFor();
+  await card('New versions').getByText(/newer signed release/).waitFor();
+  assert.equal(await dad.getByRole('button', { name: 'Send a test build' }).count(), 0);
+  await press(dad, 'Look now');
+  assert.deepEqual(asked.splice(0), ['POST update/look', '{}']);
+  await show({ new: '0.4.0', notes: 'Use one key for Dad.' });
+  await card('Ahoy 0.4.0 is here').getByText('Use one key for Dad.').waitFor();
+  await fits('the home phone update');
+  await press(dad, 'Update now');
+  assert.deepEqual(asked.splice(0), ['POST update', '{"version":"0.4.0"}']);
+  await show({ state: 'trying', new: '0.4.0' });
+  await card('Your box is trying out Ahoy 0.4.0').waitFor();
+  await show({ off: true });
+  await card('New versions').getByText(/can’t check for releases/).waitFor();
+  assert.equal(await dad.getByRole('button', { name: 'Look now' }).count(), 0);
+  box.home = false;
+  await show(undefined);
+  await settings();
+});
+
 test('looking for a newer version, and installing it', async () => {
   const now = new Date().toISOString();
   await show({ looked: now });
@@ -53,6 +85,7 @@ test('looking for a newer version, and installing it', async () => {
   await dad.getByRole('button', { name: 'Looking…' }).waitFor();
   await show({ looked: now, problem: 'The box couldn’t reach the place where new versions are. Try again later.' });
   await dad.getByText(/couldn’t reach the place/).waitFor();
+  assert.equal(await card('New versions').getByText(/You have the newest one/).count(), 0);
   const newer = { looked: now, new: '0.5.0', notes: 'The bell is louder now, and your kids can choose from three new flags.' };
   await show(newer);
   await card('Ahoy 0.5.0 is here').getByText(/The bell is louder/).waitFor();

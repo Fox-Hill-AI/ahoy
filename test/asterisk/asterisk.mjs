@@ -5,6 +5,21 @@ import { fileURLToPath } from 'node:url';
 
 export const here = existsSync('/usr/sbin/asterisk');
 
+// Register the test family's line from the Helm. Asterisk answers local
+// calls to full numbers with Echo(), so tests can listen for their own tone.
+export async function connectLine(page, pbx) {
+  await page.goto(new URL('#helm/home', page.url()).href);
+  await page.getByRole('button', { name: 'Connect a phone line', exact: true }).click();
+  const dialog = page.locator('dialog[open]').last();
+  await dialog.getByLabel('Name', { exact: true }).fill('Home number');
+  await dialog.getByLabel('Server').fill(pbx.sip);
+  await dialog.getByLabel('User name').fill('17775550123');
+  await dialog.getByLabel('Password').fill('correct horse');
+  await dialog.getByLabel('Phone number', { exact: true }).fill('6465550188');
+  await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByRole('button', { name: /Home number.*Works/ }).waitFor();
+}
+
 export function startPBX() {
   const env = { ...process.env, AHOY_AST_RUN: '/tmp/ahoy-ast3', AHOY_AST_SIP_PORT: '25080', AHOY_AST_TLS_PORT: '25081', AHOY_AST_RTP_START: '26400', AHOY_AST_RTP_END: '26599' };
   const run = (...a) => execFileSync(fileURLToPath(new URL('asterisk-fixture.sh', import.meta.url)), a, { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });

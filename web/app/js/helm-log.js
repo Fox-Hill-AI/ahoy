@@ -29,7 +29,7 @@ function fold(list) {
   const out = [];
   for (const e of list) {
     const o = out.at(-1);
-    if (o && !e.seconds && !o.seconds && o.person === e.person && o.out === e.out && o.peer.name === e.peer.name && o.why === e.why && day(o.at) === day(e.at)) { o.times++; o.from = e.at; } else out.push({ ...e, times: 1 });
+    if (o && !e.seconds && !o.seconds && o.person === e.person && o.out === e.out && o.peer.name === e.peer.name && o.peer.via === e.peer.via && o.why === e.why && day(o.at) === day(e.at)) { o.times++; o.from = e.at; } else out.push({ ...e, times: 1 });
   }
   return out;
 }
@@ -37,7 +37,7 @@ function fold(list) {
 function entry(e) {
   const who = find(e.person)?.name || '', time = e.times > 1 ? `${e.times} times, ${clock(e.from)} to ${clock(e.at)}` : clock(e.at);
   return h('div.item', e.peer.flag?.p ? flag(e.peer.flag) : disc('question'),
-    h('span', h('b', e.out ? `${who} to ${e.peer.name}` : `${e.peer.name} to ${who}`), h('small', [time, e.seconds ? long(e.seconds) : REASONS[e.why] || 'Hung up before the answer', e.seconds && REASONS[e.why]].filter(Boolean).join(', '))),
+    h('span', h('b', e.out ? `${who} to ${e.peer.name}` : `${e.peer.name} to ${who}`), h('small', [time, e.peer.via === 'number' && 'by phone', e.seconds ? long(e.seconds) : REASONS[e.why] || 'Hung up before the answer', e.seconds && REASONS[e.why]].filter(Boolean).join(', '))),
     h('span.dir', { class: e.seconds ? '' : 'no' }, icon(e.seconds ? (e.out ? 'phone-outgoing' : 'phone-incoming') : 'phone-x')));
 }
 

@@ -1,0 +1,14 @@
+{
+  "outside_ink_mm2": {
+    "wave": 0.0,
+    "chalk": 0.0,
+    "carbon": 0.0,
+    "orchid": 0.0
+  },
+  "back_openings": 25,
+  "face_openings": 28,
+  "sticker_wells": 12,
+  "grille_slots": 11,
+  "grille_area_mm2": 518.67,
+  "foam_occlusion_mm2": 0.0
+}

@@ -35,7 +35,7 @@ type Shop struct {
 
 // On says whether this box can get releases.
 func (s *Shop) On() bool {
-	return s.List != "" && s.Notes != "" && len(s.Key) == ed25519.PublicKeySize && parse(s.release()) != nil
+	return s.List != "" && s.Notes != "" && len(s.Key) == ed25519.PublicKeySize && ValidVersion(s.release())
 }
 
 // release is the number that a newer one has to be above.
@@ -62,7 +62,7 @@ func (s *Shop) Newer(ctx context.Context) (*Release, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := read(s.Key, list, sig)
+	r, err := VerifyList(s.Key, list, sig)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +209,7 @@ func (s *Shop) Fetch(ctx context.Context, r *Release, progress func(done, all in
 		return ErrBusy
 	}
 	defer s.busy.Unlock()
-	r, err := read(s.Key, r.list, r.sig) // once more what was signed: the caller may have changed the fields
+	r, err := VerifyList(s.Key, r.list, r.sig) // once more what was signed: the caller may have changed the fields
 	if err != nil {
 		return err
 	}

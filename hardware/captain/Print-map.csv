@@ -1,0 +1,36 @@
+﻿File,Layer mm,PETG g per file,Printed keys,Clear caps,Membrane,USB keyboard,Reef finish,Mango finish,Moon finish,Notes
+print/00_start/first_plate.3mf,0.15,13.79,1,1,0,0,Match final material,Match final material,Match final material,Four test pieces. Keep caps in L M R order
+print/00_start/fit_strip.3mf,0.15,9.26,0,0,0,0,Match final material,Match final material,Match final material,Already on first_plate
+print/00_start/pi_grid.3mf,0.2,14.99,1,1,1,1,Match final material,Match final material,Match final material,
+print/00_start/stem_L.3mf,0.15,1.52,0,0,0,0,Match final material,Match final material,Match final material,Already on first_plate
+print/00_start/stem_M.3mf,0.15,1.51,0,0,0,0,Match final material,Match final material,Match final material,Already on first_plate
+print/00_start/stem_R.3mf,0.15,1.51,0,0,0,0,Match final material,Match final material,Match final material,Already on first_plate
+print/01_body/01_hull.3mf,0.2,106.34,1,1,1,1,Navy #153453,Plum #422643,Violet #302348,
+print/01_body/02_face.3mf,0.15,164.47,1,1,0,0,Reef #35CABA,Marigold #FFB32A,Lilac #B49AFE,
+print/01_body/03_switchboard.3mf,0.15,19.09,1,1,0,0,Ocean #123E57,Ink #37253E,Indigo #2A2260,
+print/02_keys/all_14_as_one_plate.3mf,0.15,22.6,0,0,0,0,Paint after printing,Paint after printing,Paint after printing,Replaces the 14 individual key files for single-color printing
+print/02_keys/key_0.3mf,0.15,1.53,1,0,0,0,Amber #FFB11D,Amber #FFB11D,Amber #FFB11D,Paint recessed symbol in dark navy
+print/02_keys/key_1.3mf,0.15,1.54,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_2.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_3.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_4.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_5.3mf,0.15,1.52,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_6.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_7.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_8.3mf,0.15,1.51,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_9.3mf,0.15,1.53,1,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Paint recessed symbol in dark navy
+print/02_keys/key_call.3mf,0.15,2.13,1,1,0,0,Green #0D665D,Green #008A73,Green #008673,Paint recessed symbol in ivory
+print/02_keys/key_end.3mf,0.15,2.13,1,1,0,0,Coral #FF5538,Poppy #FB3828,Salmon #FF808C,Paint recessed symbol in ivory
+print/02_keys/key_hash.3mf,0.15,1.52,1,0,0,0,Lilac #CAADFF,Lilac #CAADFF,Lilac #CAADFF,Paint recessed symbol in dark navy
+print/02_keys/key_star.3mf,0.15,1.51,1,0,0,0,Mint #56DFC2,Mint #56DFC2,Mint #56DFC2,Paint recessed symbol in dark navy
+print/03_receiver/cover_listen.3mf,0.2,11.48,1,1,1,1,Gold #FFCD41,Apricot #FFBD58,Peach #FD9679,Skip for headphone-only bench trial
+print/03_receiver/cover_star.3mf,0.2,10.3,1,1,1,1,Gold #FFCD41,Apricot #FFBD58,Peach #FD9679,Skip for headphone-only bench trial
+print/03_receiver/hook_button.3mf,0.15,0.58,1,1,0,0,Amber #FFB11D,Amber #FFB11D,Amber #FFB11D,Print even with automatic pickup disabled on the full build
+print/03_receiver/receiver.3mf,0.2,107.63,1,1,1,1,Coral #FF5538,Poppy #FB3828,Blue #4358ED,Skip for headphone-only bench trial
+print/03_receiver/seat_left.3mf,0.2,14.25,1,1,1,1,Brick #9D3438,Berry #B62430,Purple #38338A,
+print/03_receiver/seat_right.3mf,0.2,13.56,1,1,1,1,Brick #9D3438,Berry #B62430,Purple #38338A,
+print/04_options/blank.3mf,0.2,26.23,0,0,0,1,Ocean #123E57,Ink #37253E,Indigo #2A2260,
+print/04_options/face_simple.3mf,0.15,165.49,0,0,1,1,Reef #35CABA,Marigold #FFB32A,Lilac #B49AFE,
+print/04_options/key_plain.3mf,0.15,1.51,0,0,0,0,Ivory #FFF4D9,Ivory #FFF4D9,Ivory #FFF4D9,Optional blank. Print one per custom key in place of that numbered cap
+print/04_options/membrane_419.3mf,0.2,25.81,0,0,1,0,Ocean #123E57,Ink #37253E,Indigo #2A2260,
+Total PETG g incl listed tests,,,499.05,480.74,469.85,470.27,,,,Choose one build column. 1 means print once and 0 means skip. Colors are finish targets.

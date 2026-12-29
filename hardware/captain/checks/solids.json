@@ -1,0 +1,450 @@
+{
+  "01_body/01_hull": {
+    "mm": [
+      165.5,
+      195.5,
+      10.0
+    ],
+    "volume_cm3": 131.549,
+    "faces": 19552,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  },
+  "01_body/02_face": {
+    "mm": [
+      166.0,
+      196.0,
+      39.6
+    ],
+    "volume_cm3": 153.564,
+    "faces": 26800,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "01_body/03_switchboard": {
+    "mm": [
+      84.8,
+      102.0,
+      3.4
+    ],
+    "volume_cm3": 16.856,
+    "faces": 8276,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_1": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.194,
+    "faces": 2280,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_2": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.187,
+    "faces": 2392,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_3": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.187,
+    "faces": 2420,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_4": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.188,
+    "faces": 2288,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_5": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.182,
+    "faces": 2844,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_6": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.188,
+    "faces": 2436,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_7": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.195,
+    "faces": 2220,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_8": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.182,
+    "faces": 2636,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_9": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.188,
+    "faces": 2436,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_star": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.179,
+    "faces": 2412,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_0": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.186,
+    "faces": 2400,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_hash": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.178,
+    "faces": 2556,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_call": {
+    "mm": [
+      27.0,
+      26.995,
+      7.4
+    ],
+    "volume_cm3": 1.666,
+    "faces": 2206,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "02_keys/key_end": {
+    "mm": [
+      27.0,
+      26.995,
+      7.4
+    ],
+    "volume_cm3": 1.666,
+    "faces": 2206,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "03_receiver/seat_left": {
+    "mm": [
+      42.9,
+      58.89,
+      14.6
+    ],
+    "volume_cm3": 21.125,
+    "faces": 1844,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  },
+  "03_receiver/seat_right": {
+    "mm": [
+      42.9,
+      58.89,
+      14.6
+    ],
+    "volume_cm3": 17.478,
+    "faces": 2288,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  },
+  "03_receiver/hook_button": {
+    "mm": [
+      16.0,
+      15.907,
+      5.55
+    ],
+    "volume_cm3": 0.517,
+    "faces": 1320,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "03_receiver/receiver": {
+    "mm": [
+      189.996,
+      56.0,
+      38.0
+    ],
+    "volume_cm3": 128.262,
+    "faces": 22160,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "03_receiver/cover_listen": {
+    "mm": [
+      57.8,
+      57.776,
+      11.0
+    ],
+    "volume_cm3": 12.685,
+    "faces": 6388,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  },
+  "03_receiver/cover_star": {
+    "mm": [
+      57.8,
+      57.776,
+      5.0
+    ],
+    "volume_cm3": 12.579,
+    "faces": 3416,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "04_options/blank": {
+    "mm": [
+      84.8,
+      102.0,
+      3.4
+    ],
+    "volume_cm3": 28.333,
+    "faces": 2468,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "04_options/membrane_419": {
+    "mm": [
+      84.8,
+      102.0,
+      3.4
+    ],
+    "volume_cm3": 27.627,
+    "faces": 2936,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "04_options/face_simple": {
+    "mm": [
+      166.0,
+      196.0,
+      39.6
+    ],
+    "volume_cm3": 156.434,
+    "faces": 25348,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "04_options/key_plain": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.216,
+    "faces": 2076,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "00_start/fit_strip": {
+    "mm": [
+      80.0,
+      42.0,
+      3.4
+    ],
+    "volume_cm3": 8.367,
+    "faces": 6136,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  },
+  "00_start/stem_L": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.218,
+    "faces": 2076,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "00_start/stem_M": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.216,
+    "faces": 2076,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "00_start/stem_R": {
+    "mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "volume_cm3": 1.213,
+    "faces": 2076,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": true
+  },
+  "00_start/pi_grid": {
+    "mm": [
+      68.0,
+      59.0,
+      9.4
+    ],
+    "volume_cm3": 16.009,
+    "faces": 6628,
+    "brep_valid": true,
+    "watertight": true,
+    "bodies": 1,
+    "positive": true,
+    "face_down": false
+  }
+}

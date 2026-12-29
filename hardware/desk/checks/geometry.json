@@ -1,0 +1,132 @@
+{
+  "button_test": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 11.8099,
+    "dimensions_mm": [
+      69.0,
+      57.2,
+      29.6
+    ],
+    "watertight": true,
+    "triangles": 9960,
+    "face_down": true
+  },
+  "speaker_test": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 4.5234,
+    "dimensions_mm": [
+      35.0,
+      74.0,
+      5.8
+    ],
+    "watertight": true,
+    "triangles": 4448,
+    "face_down": true
+  },
+  "mx_test": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 2.5059,
+    "dimensions_mm": [
+      68.0,
+      24.0,
+      3.2
+    ],
+    "watertight": true,
+    "triangles": 2140,
+    "face_down": true
+  },
+  "band": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 94.1034,
+    "dimensions_mm": [
+      157.0,
+      92.0,
+      39.2
+    ],
+    "watertight": true,
+    "triangles": 26174,
+    "face_down": true
+  },
+  "band_base": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 25.5823,
+    "dimensions_mm": [
+      154.5,
+      89.5,
+      2.0
+    ],
+    "watertight": true,
+    "triangles": 6756,
+    "face_down": false
+  },
+  "orbit": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 113.4879,
+    "dimensions_mm": [
+      155.999,
+      155.997,
+      39.2
+    ],
+    "watertight": true,
+    "triangles": 78390,
+    "face_down": true
+  },
+  "orbit_base": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 35.4792,
+    "dimensions_mm": [
+      153.485,
+      153.492,
+      2.0
+    ],
+    "watertight": true,
+    "triangles": 6920,
+    "face_down": false
+  },
+  "grid_mx": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 138.7213,
+    "dimensions_mm": [
+      156.0,
+      173.0,
+      39.2
+    ],
+    "watertight": true,
+    "triangles": 51370,
+    "face_down": true
+  },
+  "grid_base": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 49.2621,
+    "dimensions_mm": [
+      153.5,
+      170.5,
+      2.0
+    ],
+    "watertight": true,
+    "triangles": 10372,
+    "face_down": false
+  },
+  "grid_film": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 148.8315,
+    "dimensions_mm": [
+      156.0,
+      173.0,
+      39.2
+    ],
+    "watertight": true,
+    "triangles": 46024,
+    "face_down": true
+  }
+}

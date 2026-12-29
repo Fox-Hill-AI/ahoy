@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Try Ahoy</title>
-<meta name="claude:search" content="A working try-out of Ahoy, a free, open-source phone for kids whose parents don't want to hand them a smartphone. Two kids' phones and a parent's controls run side by side on a pink page: call from one phone to the other, play sounds, leave messages, ask a parent for something, hush a phone, and add a friend. Also: softphone demo, private calling app, parental controls, pirate look, rotary dial.">
+<meta name="description" content="Try Ahoy with three simulated phones. Call Dad, change the speed dials, and see what happens when he misses the app.">
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
 :root{color-scheme:light;--dusk:#FFB3A1;--deep:#F59A86;--rum:#2A0C18;--night:#1C0810;--sail:#FFF6EE;--flare:#E8402A;--lagoon:#0F6B6E;
@@ -68,7 +68,7 @@ dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(
 <body>
 <header>
   <img src="lockup.svg" alt="Ahoy" width="88" height="32" style="width:auto">
-  <h1>Pick up a phone</h1>
+  <h1>Phone demo</h1>
   <div class="tools">
     <select id="hour" aria-label="Time of day">
       <option value="open">Afternoon</option>
@@ -79,14 +79,15 @@ dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(
     <button id="about" type="button">About</button>
   </div>
 </header>
-<div class="next"><b id="count">1 of 8</b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
+<div class="next"><b id="count"></b><p id="next" aria-live="polite"></p><button id="skip" type="button">Skip</button></div>
 <nav aria-label="Which phone to show"></nav>
 <main></main>
 <dialog id="info" aria-labelledby="info-title">
   <h2 id="info-title">What’s real here</h2>
-  <p>This is the Ahoy app itself, running three times. What’s missing is the server: this page plays that part, so nothing you do leaves it, and everything is back to the start when you load it again.</p>
-  <p>A page like this can’t use your microphone. Calls are silent, apart from the sounds you play, and messages you leave are hummed by the page.</p>
-  <p>Juniper, Mia and Dad have a phone here. Everybody else is played by the page, also the people who open the links you make. All of them are made up.</p>
+  <p>You’re looking at three copies of the Ahoy app. This page plays the part of the Pi. Reload to start over.</p>
+  <p id="sound-note">The demo doesn’t use your microphone. Try the sound buttons during a call. The page hums a tune for voice messages.</p>
+  <p>Juniper, Mia, and Dad each have a phone here. Everyone is fictional. Use made-up details. This demo can’t call real numbers.</p>
+  <p>Try calling Dad from Juniper’s phone. Let it ring for 15 seconds. Watch the same flag switch to Dad’s backup number. To see how it’s set up, open Settings on Dad’s phone and choose Manage home phone.</p>
   <button type="button" id="close">Back to the phones</button>
 </dialog>
 <script src="harbor.js"></script>
@@ -94,7 +95,11 @@ dialog button{height:48px;width:100%;border:0;border-radius:24px;background:var(
 {
 const $ = s => document.querySelector(s);
 const PHONES = [['juniper', 'Juniper', 'the kid’s phone'], ['mia', 'Mia', 'a friend, in another home'], ['dad', 'Dad', 'a parent’s phone']];
+const silent = !(window.AudioContext || window.webkitAudioContext);
+const messages = !silent && !!window.AudioWorkletNode;
+if (!messages) $('#sound-note').textContent = silent ? 'This browser runs the demo without sound. You can still try calls and change the settings.' : 'This browser can play sounds but can’t record the demo’s voice messages.';
 const TASKS = [
+  ['backup', 'On Juniper’s phone, tap Dad, then Call Dad. Let it ring for 15 seconds. Watch “Ringing by phone” appear when the demo tries his cell.'],
   ['call', 'On Juniper’s phone, tap Mia’s yellow cat, then Call. Mia’s phone rings, and you can answer it there.'],
   ['sound', 'While they talk, tap one of the sounds. Both phones play it.'],
   ['message', 'Call Zoe, the ghost. She doesn’t pick up, so leave her a message.'],
@@ -102,8 +107,8 @@ const TASKS = [
   ['hour', 'Set the time at the top to Night. Look who Juniper can still call.'],
   ['open', 'Friends have to wait for the morning, unless Dad says yes. On Juniper’s phone, tap Theo, the octopus, and ask to call. Then answer on Dad’s phone.'],
   ['friend', 'On Juniper’s phone, open You and ask for somebody new. Say yes on Dad’s phone, and see what a new friend needs.'],
-  ['number', 'Get a real phone number: on Dad’s phone, open Settings and tap Get a phone number. Bring your own calling service, or let Ahoy show you one. Nobody is asked for money here. Make up a server, a user name and a password: here, all of them work. For Callcentric, make up a number that starts with 1777, like 1777 555 0123.'],
-];
+  ['number', 'On Dad’s phone, open Settings and tap Get a phone number. Use made-up details only. For Callcentric, try 1777 555 0123.'],
+].filter(([k]) => !(k === 'sound' && silent || k === 'message' && !messages));
 const done = new Set(), frames = {};
 let shown = 'juniper', hide;
 
@@ -127,7 +132,7 @@ function say(text) {
 function next() {
   const i = TASKS.findIndex(([k]) => !done.has(k));
   $('#count').textContent = i < 0 ? 'All done' : `${done.size + 1} of ${TASKS.length}`;
-  if (!hide) $('#next').textContent = i < 0 ? 'That’s most of it. The rest is yours to explore: hours, days off, flags, looks.' : TASKS[i][1];
+  if (!hide) $('#next').textContent = i < 0 ? 'On Dad’s phone, open Settings and choose Manage home phone. Try changing who’s on key 1.' : (silent && i === 0 ? 'Silent demo. ' : '') + TASKS[i][1];
   $('#skip').hidden = i < 0;
 }
 const did = k => { if (TASKS.some(t => t[0] === k) && !done.has(k)) { done.add(k); setTimeout(next, 600); } };
@@ -135,6 +140,7 @@ $('#skip').addEventListener('click', () => { const t = TASKS.find(([k]) => !done
 
 // What the pretend server tells the page.
 function news(what, x) {
+  if (what === 'backup') { did('backup'); say('Dad’s cell is ringing. Hang up on Juniper’s phone when you’re done.'); return; }
   if (what === 'ring') { for (const el of [$('#f-' + x.who), $(`nav [data-k=${x.who}]`)]) el?.classList.add('ringing'); if (shown !== x.who && innerWidth < 1080) say(`${PHONES.find(p => p[0] === x.who)[1]}’s phone is ringing. Tap ${PHONES.find(p => p[0] === x.who)[1]} below to pick it up.`); }
   else if (what === 'quiet') for (const el of [$('#f-' + x.who), $(`nav [data-k=${x.who}]`)]) el?.classList.remove('ringing');
   else if (what === 'live') { hide = clearTimeout(hide); next(); if ([x.a, x.b].includes('mia')) did('call'); }
@@ -142,7 +148,11 @@ function news(what, x) {
   else did(what);
 }
 
-Harbor.begin((k, m) => frames[k].contentWindow?.postMessage({ ahoy: true, down: m }, '*'), news);
+Harbor.begin((k, m) => {
+  // A viewer without AudioWorklet can show calls but can't record a message.
+  const down = !messages && (m.type === 'stop' || m.type === 'refused') ? { ...m, message: undefined } : m;
+  frames[k].contentWindow?.postMessage({ ahoy: true, down }, '*');
+}, news);
 addEventListener('message', async e => {
   const k = Object.keys(frames).find(k => frames[k].contentWindow === e.source), m = e.data;
   if (!k || !m?.ahoy) return;

@@ -87,12 +87,29 @@ func TestList(t *testing.T) {
 		}
 	}
 	write("The bell\nis louder.\n")
-	if list("v0.2.0", out, news, key) == nil {
-		t.Error("v0.2.0 is no number")
+	for _, bad := range []string{"v0.2.0", "0.02.0", "0.2.1000000"} {
+		if list(bad, out, news, key) == nil {
+			t.Errorf("a box would refuse %q", bad)
+		}
 	}
 	if err := list("0.2.0", out, news, key); err != nil {
 		t.Fatal(err)
 	}
+	if err := verify("0.2.0", out, news, pub); err != nil {
+		t.Fatal(err)
+	}
+	other, _, _ := secret(t)
+	if err := verify("0.2.0", out, news, other); err != update.ErrNotOurs {
+		t.Errorf("unexpected result for a different signing key: %v", err)
+	}
+	if err := verify("0.2.1", out, news, pub); err == nil {
+		t.Error("accepted a list for a different version")
+	}
+	write("Different news.")
+	if err := verify("0.2.0", out, news, pub); err == nil {
+		t.Error("accepted a list with different news")
+	}
+	write("The bell is louder.")
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = strings.Replace(r.URL.Path, "/releases/latest/download/", "/releases/download/v0.2.0/", 1) // as GitHub does
@@ -112,6 +129,10 @@ func TestList(t *testing.T) {
 		t.Errorf("the box has %q", b)
 	}
 
+	pack(t, filepath.Join(out, "ahoy_linux_arm.tar.gz"), "A different program")
+	if err := verify("0.2.0", out, news, pub); err == nil {
+		t.Error("accepted a different program for arm")
+	}
 	if err := os.Remove(filepath.Join(out, "ahoy_linux_arm.tar.gz")); err != nil {
 		t.Fatal(err)
 	}

@@ -126,7 +126,9 @@ on('calling', m => {
   // Hung up before the server had an id for it, or while the server was away.
   if (!call?.out || call.phase === 'over' || left.includes(m.call) || (m.ref ? m.ref !== call.ref : m.call !== call.id)) { bye(m.call); return; }
   if (m.state === 'ringing') sound.ringback();
-  set({ id: m.call, peer: m.peer || call.peer, phase: m.state === 'ringing' ? 'ringing' : call.phase, rings: m.state === 'ringing' });
+  const switching = m.state === 'trying' && call.phase === 'ringing';
+  if (switching) sound.quiet();
+  set({ id: m.call, peer: m.peer || call.peer, phase: m.state === 'ringing' || switching ? m.state : call.phase, rings: m.state === 'ringing' });
 });
 
 on('refused', m => { if (call?.ref === m.ref) finish({ why: m.why, say: m.say, message: m.message, peer: m.peer || call.peer }); });

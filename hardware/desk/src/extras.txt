@@ -1,0 +1,7 @@
+-r requirements.txt
+mapbox_earcut==2.1.0
+fonttools==4.69.1
+Brotli==1.2.0
+reportlab==5.2.0
+adafruit-circuitpython-hid==6.1.10
+bpy==4.5.18

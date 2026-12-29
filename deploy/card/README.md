@@ -1,133 +1,112 @@
-# The ready memory card
+# Experimental image for an analog telephone
 
-> For a home phone on an adapter, which is set aside since December 24, 2026. The card for the phone to build is in
-> [deploy/hat](../hat/README.md).
+> [!NOTE]
+> This image belongs to the [adapter prototype](../../docs/home-phone.md). Work paused in December 2026.
+> For the Pi phone with a ReSpeaker board, [use the current installer](../hat/README.md).
 
-One image for every family and for the Raspberry Pi 3B, 3B+, 4 and 5. Whoever writes it types nothing: no Wi-Fi, no user, no
-password.
+This is a complete disk image. It runs the server and connects a telephone through an adapter.
+It has **no sound drivers** for a microphone board. It doesn’t run Raspberry Pi OS.
 
-The home phone plugs into its adapter, the adapter into the Raspberry Pi, and the Pi goes on the home Wi-Fi. For that, the box
-opens a small Wi-Fi of its own called Ahoy. The home phone rings and says so. A grown-up joins it on a cell phone, picks the
-home Wi-Fi and types its password. The rest happens on the page of `ahoy box`, at http://ahoy.local.
+The setup has run in an emulator with a simulated adapter, router, phone, and WiFi radio.
+The tests covered a wrong password, a successful connection, and a change of router.
+A physical Pi and an HT801 V2 still need testing together.
+
+## Build a test card
+
+Use Linux with Go, `mke2fs`, `e2fsck`, and `zip`. The first build also runs
+[supplicant/build.sh](supplicant/build.sh). Check its Ubuntu and cross-compiler requirements first.
+Set `AHOY_SUPPLICANT` to reuse an existing build.
+
+From the repository root, use a three-part version number and an output directory.
 
 ```sh
-deploy/card/build.sh 0.3.0 OUT      # OUT/ahoy-box-0.3.0.img.zip, about 85 MB
+deploy/card/build.sh 0.3.0 OUT
 ```
 
-It needs Go, `mke2fs`, `e2fsck` and `zip`, and no special rights. The first time it also makes the program for the Wi-Fi, and
-`supplicant/build.sh` says what that needs. Write the image with Raspberry Pi Imager: "Use custom", without unpacking it. Any
-microSD card of 4 GB or more will do.
-
-**It has run in an emulator only, never on a real board.** There it had a pretend adapter, a pretend router and a pretend cell
-phone, on Linux's own pretend Wi-Fi. It went from power-on over a wrong password and the right one to "It works!", and a family
-got it onto the Wi-Fi of a new router. The radio of a Raspberry Pi is another matter: see "Not solved yet".
+This example writes `OUT/ahoy-box-0.3.0.img.zip`. In Raspberry Pi Imager, choose **Use custom** and select
+the zip. Skip OS customization. Use a spare microSD card of at least 4 GB.
 
 > [!WARNING]
-> **Writing a card erases everything on it**, also the family's people, rules and messages. Before you write a card again, save
-> a copy in the Helm, under Settings. The new card brings it back with "I have a copy from my old box" on its first page.
+> Writing erases the entire card. [Save a copy](../../docs/install.md#backups) before replacing one.
+> Restore it on the first setup page before creating a new home. Only run one copy of a home at a time.
 
 ## What is on it
 
-The card is made with [gokrazy](https://gokrazy.org): the Linux kernel, Raspberry Pi's start files, and Go programs. There is
-no shell, no package manager and no way to sign in.
+[gokrazy](https://gokrazy.org) packages the Linux kernel, Pi boot files, and Go programs.
+Its web interface is off. There’s no shell, package manager, or login.
 
-| | |
+| Program | Job |
 |---|---|
-| `keeper` | looks after Ahoy, see below |
-| `ahoy box --data /perm/ahoy` | all of Ahoy: the server, the setup page and the home phone |
-| `mooring` | the Wi-Fi and the network cable, see below |
-| `ntp`, `randomd` | the clock, good random numbers |
+| [keeper](keeper) | Start Ahoy, check it, and handle a failed update |
+| `ahoy box --data /perm/ahoy` | Run the server, local setup page, and adapter phone |
+| [mooring](mooring) | Manage WiFi and Ethernet |
+| `ntp`, `randomd` | Set the clock and supply randomness |
 
-gokrazy's own web page is off (`"NoPassword"`), so nothing but Ahoy answers on the network. The kernel has no sound drivers:
-this card is for a phone on an adapter, not for a microphone on the board.
-
-The fourth part of the card, `/perm`, is the family's own and has 2.4 GB. `build.sh` formats it, so the first start has nothing
-left to do. Versions are pinned in `ahoy/builddir/go.mod`; `ahoy/builddir/parts.go` only keeps them there. After a change to the
-main `go.mod`, run `go mod tidy` in `ahoy/builddir`.
+The fourth partition, `/perm`, gives the home about 2.4 GB. [build.sh](build.sh) formats it.
+[ahoy/builddir/go.mod](ahoy/builddir/go.mod) pins the versions. After changing the main `go.mod`,
+run `go mod tidy` in `ahoy/builddir`.
 
 ## The mooring
 
-Changing networks takes rights that a server on the internet shouldn't have. So `mooring/` does it as root, and Ahoy asks for it
-over a socket that only the two can open. There are three things to ask: how are we doing, open our own Wi-Fi, and join this one.
+The network manager runs as root. Ahoy can ask it for status, open setup WiFi, or join a network over a private socket.
 
-**The cable.** The box asks on it for an address. If a router answers, the box is a guest there, and needs no Wi-Fi: both cables in
-the router still work. If nobody answers, the phone adapter is on the other end. Then the box is 10.77.0.1, and gives an address
-to adapters of the makers it knows and to nobody else. After a router was there, it waits four minutes before it believes that
-there is none, so whoever moves the cable to the adapter has to wait that long too.
+**Ethernet.** If a router offers an address, the Pi uses it. Otherwise the Pi uses `10.77.0.1`
+and offers an address to recognized adapters only. Allow four minutes after moving the cable from a router to an adapter.
 
-**The Wi-Fi.** There is one radio, so the box is either in the home Wi-Fi or has its own open.
+**WiFi.** One radio serves either the home network or setup. The temporary network is called **Ahoy**.
 
-- Its own is called Ahoy, has no password, and the address is 4.3.2.1. Every name leads there, so a cell phone opens the page by
-  itself, as in a hotel. The page locks the home password with a key of the box before it sends it (NaCl), because everybody near
-  can listen.
-- In a box without a family it opens by itself. In a box with one, only somebody at the home phone can open it, with the # key,
-  and only while calls don't get out. Otherwise a neighbor could wait until the router is off, and take the box into a Wi-Fi of
-  theirs. It closes after 15 minutes, or after 30 while somebody is on it.
-- On it, there is nothing to see but that page: no name, no phone, no family. It speaks IPv4 only.
-- A network is remembered once it has given the box an address. After a power cut the box goes back there by itself.
-- Phones with a dial have no # key. A family with only those needs any phone with push buttons once, or both cables in the router.
+- A new box opens it on first boot. After setup, someone at the handset has to press **#** while the box can’t connect.
+  The network closes after 15 minutes, or 30 minutes with a client connected.
+- This IPv4 network is open. DNS directs the phone to `4.3.2.1`. Only setup is available there.
+  The page encrypts the WiFi password to a key provided by the box. Use an isolated test network.
+- Once the box gets an address, it remembers the network for the next start.
+  Switch the cell back to that network and open [ahoy.local](http://ahoy.local).
+- For a dial without **#**, use a push-button phone for setup or connect both devices to a router.
 
-`supplicant/` builds `wpa_supplicant` 2.11 with Ubuntu's fixes and those for its newest advisories. gokrazy has a Wi-Fi program of
-its own, but it knows neither WPA2 with mixed WPA3 nor a Wi-Fi of our own. The settings of the Broadcom driver are those of
-Raspberry Pi OS: no roaming by itself, and the passwords stay with `wpa_supplicant`. So a Wi-Fi with WPA3 alone doesn't work, and
-the page says what to change in the router.
+The [supplicant build](supplicant/build.sh) handles access point mode and mixed WPA2/WPA3 networks.
+WPA3-only networks don’t work with this configuration.
 
 ## The keeper
 
-Nobody can look at an error message on this box, so a small program stays next to Ahoy (`keeper/`):
+The supervisor runs Ahoy as an unprivileged user with permission to bind port 80.
+It restarts Ahoy on any exit and cleans up child processes.
 
-- It runs Ahoy as an ordinary user, whose only extra right is to use port 80. Only the keeper itself is root.
-- It starts Ahoy again whenever it ends, with any exit code. (gokrazy leaves a program alone that ends with 0 or 125.) Ahoy has
-  a process space of its own, so nothing that it started is left over, and it ends when the keeper does.
-- After three quick failures it shows a plain page in Ahoy's place, with the last error and without any line of the log. It keeps
-  trying, at least once a minute.
-- If the family's part of the card is missing or can't be written, the page says so.
-- When Ahoy has fetched a newer version of itself, it tries that one, and goes back if it doesn't answer. See below.
-- It starts the clock at the last known time. A Raspberry Pi has no clock that goes on without power, and until the internet
-  answers it would be 1970: a parent's hours would be wrong, and new voice messages would look old enough to delete.
+- After three quick failures it shows the last error on a local page and continues retrying at least once a minute.
+- If `/perm` is missing or read-only, the page says so.
+- It restores the last known time on startup. A badly wrong clock can apply the wrong hours or expire new messages.
+- It keeps two copies of the program and its records. It retries reads and repairs a damaged copy from the other one.
 
 ## Updates
 
-A box can get a newer Ahoy without a new card, so the family's data stay. `internal/update` has both halves:
+This section describes the prototype’s [update code](../../internal/update). The standard ReSpeaker installer
+[has its own procedure](../hat/README.md#update-an-installed-phone).
 
-1. Ahoy looks for a newer version when a grown-up asks for it, and fetches it into `/perm/ahoy/update` (`update.Shop`). The list
-   of versions is signed, and it names the size and the SHA-256 of each program. Then Ahoy ends once nobody is on the phone.
-2. The keeper checks everything again and copies the program to `/perm/keeper`, where Ahoy can't change it. It also copies the
-   family's database and the keys of the home phones (`update.Locker`).
-3. The new program is on trial. The keeper asks `/healthz` every few seconds. Ahoy answers "ok" there only if its server and the
-   telephones run too, not only its page. After three good minutes in a row the program stays, and the keeper makes a second copy
-   of it. Any answer below 500 counts as good, so a later Ahoy can decide for itself what being well means.
-4. If it ends or isn't well in three starts of ten minutes at most, the keeper puts the family's data back and starts the program
-   from before. That version isn't offered to this box again.
-
-What happened during the trial is lost when the box goes back: messages, new friends, changed hours. That is why nobody can bring
-back a saved copy during a trial. Ahoy's other files, such as `adapters.json`, stay as the newer version left them, so older
-versions have to be able to read them.
-
-Memory cards wear out. The keeper has two copies of the program and of its notes, looks at both at every start, and makes a
-damaged one again from the other. If something can't be read, it tries five times before it takes it for lost.
-
-Without `AHOY_UPDATES` and `AHOY_UPDATE_KEY`, `build.sh` makes a card that takes no updates. The list looks like this, and next
-to it is a file with the same name and `.sig`, made with `update.Sign`:
+The image needs both `AHOY_UPDATES` and `AHOY_UPDATE_KEY` at build time to take updates.
+The first points to the version list. The second holds its public verification key in base64.
+This example shows the format. Put the signature from `update.Sign` beside the list with a `.sig` extension.
 
 ```json
 {"version": "0.3.0", "notes": "Voice messages are louder.",
  "files": {"linux-arm64": {"url": "0.3.0/ahoy-linux-arm64", "size": 34472096, "sha256": "…"}}}
 ```
 
-In the emulator a card has taken a good version and kept it, and has come back from one that spoiled the database.
+1. `update.Shop` can fetch a signed update into `/perm/ahoy/update`. Ahoy waits for calls to finish before it exits.
+2. The keeper checks the files again. It copies the program to `/perm/keeper` and saves the database and phone keys.
+3. The keeper checks `/healthz`. It accepts responses below 500 for three consecutive minutes before keeping the program.
+4. After three failed starts of up to 10 minutes each, it restores the old program and saved data.
+   It won’t offer that version again.
+
+**A rollback loses changes made during the trial**, including new messages and changes to the crew.
+You can’t restore a backup during a trial. Other files such as `adapters.json` stay at the newer version.
+Keep older readers compatible. The emulator has tested both a successful update and recovery after a damaged database.
 
 ## Not solved yet
 
-- **Updates on this card.** The Helm has a button for them, and releases are signed, see [Updates](../../docs/how-it-works.md#updates).
-  This card doesn't use them yet: build it with the address of the list and our key, and try it on a real one. The kernel, the
-  start files and the keeper itself only change with a new card.
-- **Licenses.** The image holds the Linux kernel (GPL 2, with gokrazy's patches), Raspberry Pi's start files and the programs for its
-  Wi-Fi chips, which may only be passed on for use with a Raspberry Pi. The texts for the Wi-Fi are on the card, in
-  `/usr/share/licenses`. Before anybody can download it, it needs all the others next to it, the source of this kernel (linux-7.4,
-  gokrazy's patches and its settings), and what `supplicant/build.sh` has downloaded: `wpa_supplicant` holds parts of libnl and
-  glibc, and the LGPL lets people put newer ones in.
-- **A real board**: how long it takes to start, how warm it gets, whether all four models start.
-- **A real radio**: whether the box's own Wi-Fi opens on each model, how well it sees the networks around it, how fast it changes
-  from one to the other, and how calls sound over Wi-Fi.
-- **Real cell phones**: whether the page opens by itself on iPhones and on Android, and how fast they go back to the home Wi-Fi.
+- **Distribution.** The [standard Pi installer](../../docs/how-it-works.md#updates) supports signed updates from the Helm.
+  This experimental image still needs a configured release list and key, plus a test on a physical card.
+  Updating the kernel, boot files, or keeper still takes a new card.
+- **Licenses and source.** Before distribution, review the kernel, gokrazy patches, firmware, WiFi files,
+  and dependencies in the supplicant build. Preserve the exact source, configuration, patches, and license texts.
+  The WiFi notices are in `/usr/share/licenses`. Keep the supplicant source cache.
+- **Physical devices.** Check boot time, temperature, radio behavior, and call quality on each Pi model.
+  Try setup on iPhone and Android. Record whether each phone returns to the right network.

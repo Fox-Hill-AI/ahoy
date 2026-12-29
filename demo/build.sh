@@ -15,3 +15,6 @@ grep -q 'src="phone.js"' "$out/phone.html"
 # Calls go to the stand-in by its own name: some viewers take RTCPeerConnection away for good.
 sed 's|new RTCPeerConnection(|new PretendPeer(|' web/app/js/call.js > "$out/js/call.js"
 grep -q 'new PretendPeer(' "$out/js/call.js"
+# In a silent preview there is no AudioContext to unlock.
+sed 's/let isOn = false/let isOn = !(window.AudioContext || window.webkitAudioContext)/' web/app/js/main.js > "$out/js/main.js"
+grep -q 'let isOn = !' "$out/js/main.js"

@@ -82,6 +82,10 @@ type Contact struct {
 	Grown  bool   `json:"grown"`
 	Via    string `json:"via"`
 	Number string `json:"number,omitempty"`
+	// Person identifies a member of this home, even with a different crew name.
+	Person   string    `json:"person,omitempty"`
+	Line     string    `json:"line,omitempty"`
+	Fallback *Fallback `json:"fallback,omitempty"`
 	// Home is set when they belong to another family on this server.
 	Home   string `json:"home,omitempty"`
 	In     bool   `json:"in"`
@@ -96,6 +100,14 @@ type Contact struct {
 	Digits  string `json:"digits,omitempty"`
 	Can     bool   `json:"can"` // may ring in right now
 	Why     string `json:"why,omitempty"`
+}
+
+// Fallback is set only in the Helm. The regular phone never needs the digits.
+type Fallback struct {
+	Number   string `json:"number"`
+	Line     string `json:"line"`
+	Incoming bool   `json:"incoming"`
+	Ready    bool   `json:"ready"`
 }
 
 // Device is one paired phone, browser or box.

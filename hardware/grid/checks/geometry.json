@@ -1,0 +1,288 @@
+{
+  "pi_stack": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 9.7264,
+    "dimensions_mm": [
+      69.0,
+      59.5,
+      32.0
+    ],
+    "watertight": true,
+    "triangles": 7386,
+    "face_down": true
+  },
+  "speaker_pitch": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 4.7484,
+    "dimensions_mm": [
+      35.0,
+      74.0,
+      5.8
+    ],
+    "watertight": true,
+    "triangles": 4504,
+    "face_down": true
+  },
+  "switch_plate": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 2.5059,
+    "dimensions_mm": [
+      68.0,
+      24.0,
+      3.2
+    ],
+    "watertight": true,
+    "triangles": 2140,
+    "face_down": true
+  },
+  "socket_L": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2506,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2088,
+    "face_down": true
+  },
+  "socket_M": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.248,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2088,
+    "face_down": true
+  },
+  "socket_R": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2454,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2088,
+    "face_down": true
+  },
+  "shell": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 121.3648,
+    "dimensions_mm": [
+      153.0,
+      144.0,
+      41.6
+    ],
+    "watertight": true,
+    "triangles": 34790,
+    "face_down": true
+  },
+  "back": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 39.7346,
+    "dimensions_mm": [
+      150.5,
+      141.5,
+      2.0
+    ],
+    "watertight": true,
+    "triangles": 11928,
+    "face_down": false
+  },
+  "key_1": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2054,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2756,
+    "face_down": true
+  },
+  "key_2": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2005,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2868,
+    "face_down": true
+  },
+  "key_3": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2009,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2896,
+    "face_down": true
+  },
+  "key_4": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2015,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2764,
+    "face_down": true
+  },
+  "key_5": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.1919,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 3776,
+    "face_down": true
+  },
+  "key_6": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2016,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2912,
+    "face_down": true
+  },
+  "key_7": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2059,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2696,
+    "face_down": true
+  },
+  "key_8": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.1973,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 3112,
+    "face_down": true
+  },
+  "key_9": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2016,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2912,
+    "face_down": true
+  },
+  "key_star": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.1953,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2888,
+    "face_down": true
+  },
+  "key_0": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.2,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2876,
+    "face_down": true
+  },
+  "key_hash": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.1949,
+    "dimensions_mm": [
+      20.4,
+      20.4,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 3032,
+    "face_down": true
+  },
+  "key_call": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.5363,
+    "dimensions_mm": [
+      23.7,
+      23.7,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2242,
+    "face_down": true
+  },
+  "key_end": {
+    "brep_valid": true,
+    "solids": 1,
+    "volume_cm3": 1.5363,
+    "dimensions_mm": [
+      23.7,
+      23.7,
+      7.4
+    ],
+    "watertight": true,
+    "triangles": 2242,
+    "face_down": true
+  }
+}

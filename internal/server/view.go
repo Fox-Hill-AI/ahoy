@@ -59,6 +59,7 @@ func (s *Server) phoneView(me store.Person, d store.Device) *protocol.Phone {
 			m.Key = i + 1
 		}
 		can := s.may(me, c, now)
+		m.Backup = can.ok && s.backupFor(w, c) != nil
 		m.Can, m.Why, m.Say = can.ok, can.why, can.say
 		if !can.until.IsZero() {
 			m.Until = &can.until
@@ -108,13 +109,31 @@ func (s *Server) callsFor(me store.Person) []protocol.Recent {
 		if !r.Out {
 			r.Peer, other = c.From, c.FromID
 		}
+		contact := r.Peer.Contact
 		r.Peer.Contact = ""
 		now, known := w.Knows(me.ID, other)
 		if other == "" && r.Peer.Number != "" {
 			now, known = w.KnowsNumber(me.ID, r.Peer.Number)
+			// A captain can combine the old "Dad cell" entry with Dad's
+			// app. Redial his one flag, without showing the old digits or
+			// turning refused calls from strangers into crew history.
+			if !known && contact != "" {
+				for _, entry := range w.Crew[me.ID] {
+					if entry.Fallback == r.Peer.Number {
+						now, known = entry, true
+						break
+					}
+				}
+			}
+		} else if !r.Out && other == "" && r.Peer.Via == "number" && contact != "" {
+			now, known = w.Contact(me.ID, contact)
 		}
 		if known {
+			via := r.Peer.Via
 			r.Peer = w.Peer(now)
+			if via == "number" {
+				r.Peer.Via = via
+			}
 		}
 		if known || c.Seconds > 0 {
 			list = append(list, r)
@@ -224,6 +243,13 @@ func (s *Server) helmView(me store.Person, device string) *protocol.Helm {
 			cv := protocol.Contact{ID: c.ID, Name: peer.Name, Flag: peer.Flag, Grown: c.Grown, Via: peer.Via, Number: c.Number, In: c.In, Out: c.Out, Always: c.Always, Max: c.Max, Break: c.Break, Family: ask.Family, Waiting: ask.Waiting, Can: d.OK, Why: string(d.Reason)}
 			if them := w.People[c.PersonID]; c.PersonID != "" && them.HomeID != h.ID {
 				cv.Home = w.Homes[them.HomeID].Name
+			} else {
+				cv.Person = c.PersonID
+				if c.Fallback != "" {
+					cv.Fallback = &protocol.Fallback{Number: c.Fallback, Line: c.LineID, Incoming: c.FallbackIn, Ready: s.backupFor(w, c) != nil}
+				} else if c.Number != "" {
+					cv.Line = c.LineID
+				}
 			}
 			if ask.Waiting { // their captains have a card about it, with the same digits
 				for _, a := range s.asksFor(c.PersonID) {

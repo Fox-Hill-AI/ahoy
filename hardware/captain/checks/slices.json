@@ -1,0 +1,244 @@
+{
+  "slicer": "PrusaSlicer-2.9.8 based on Slic3r (with GUI support)",
+  "settings": "--export-gcode --bed-shape 0x0,220x0,220x220,0x220 --nozzle-diameter 0.4 --perimeters 4 --fill-density 22% --fill-pattern gyroid --top-solid-layers 5 --bottom-solid-layers 5 --filament-type PETG --filament-density 1.27 --skirts 0 --threads 4",
+  "parts": {
+    "first_plate": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 13.79,
+      "diagnostics": []
+    },
+    "fit_strip": {
+      "layer_mm": 0.15,
+      "layers": 23,
+      "top_mm": 3.45,
+      "grams": 9.26,
+      "diagnostics": []
+    },
+    "pi_grid": {
+      "layer_mm": 0.2,
+      "layers": 47,
+      "top_mm": 9.4,
+      "grams": 14.99,
+      "diagnostics": []
+    },
+    "stem_L": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.52,
+      "diagnostics": []
+    },
+    "stem_M": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.51,
+      "diagnostics": []
+    },
+    "stem_R": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.51,
+      "diagnostics": []
+    },
+    "01_hull": {
+      "layer_mm": 0.2,
+      "layers": 50,
+      "top_mm": 10.0,
+      "grams": 106.34,
+      "diagnostics": []
+    },
+    "02_face": {
+      "layer_mm": 0.15,
+      "layers": 264,
+      "top_mm": 39.6,
+      "grams": 164.47,
+      "diagnostics": []
+    },
+    "03_switchboard": {
+      "layer_mm": 0.15,
+      "layers": 23,
+      "top_mm": 3.45,
+      "grams": 19.09,
+      "diagnostics": []
+    },
+    "all_14_as_one_plate": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 22.6,
+      "diagnostics": []
+    },
+    "key_0": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_1": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.54,
+      "diagnostics": []
+    },
+    "key_2": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_3": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_4": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_5": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.52,
+      "diagnostics": []
+    },
+    "key_6": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_7": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_8": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.51,
+      "diagnostics": []
+    },
+    "key_9": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.53,
+      "diagnostics": []
+    },
+    "key_call": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 2.13,
+      "diagnostics": []
+    },
+    "key_end": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 2.13,
+      "diagnostics": []
+    },
+    "key_hash": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.52,
+      "diagnostics": []
+    },
+    "key_star": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.51,
+      "diagnostics": []
+    },
+    "cover_listen": {
+      "layer_mm": 0.2,
+      "layers": 55,
+      "top_mm": 11.0,
+      "grams": 11.48,
+      "diagnostics": []
+    },
+    "cover_star": {
+      "layer_mm": 0.2,
+      "layers": 25,
+      "top_mm": 5.0,
+      "grams": 10.3,
+      "diagnostics": []
+    },
+    "hook_button": {
+      "layer_mm": 0.15,
+      "layers": 37,
+      "top_mm": 5.55,
+      "grams": 0.58,
+      "diagnostics": []
+    },
+    "receiver": {
+      "layer_mm": 0.2,
+      "layers": 190,
+      "top_mm": 38.0,
+      "grams": 107.63,
+      "diagnostics": []
+    },
+    "seat_left": {
+      "layer_mm": 0.2,
+      "layers": 73,
+      "top_mm": 14.6,
+      "grams": 14.25,
+      "diagnostics": []
+    },
+    "seat_right": {
+      "layer_mm": 0.2,
+      "layers": 73,
+      "top_mm": 14.6,
+      "grams": 13.56,
+      "diagnostics": []
+    },
+    "blank": {
+      "layer_mm": 0.2,
+      "layers": 17,
+      "top_mm": 3.4,
+      "grams": 26.23,
+      "diagnostics": []
+    },
+    "face_simple": {
+      "layer_mm": 0.15,
+      "layers": 264,
+      "top_mm": 39.6,
+      "grams": 165.49,
+      "diagnostics": []
+    },
+    "key_plain": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 1.51,
+      "diagnostics": []
+    },
+    "membrane_419": {
+      "layer_mm": 0.2,
+      "layers": 17,
+      "top_mm": 3.4,
+      "grams": 25.81,
+      "diagnostics": []
+    }
+  }
+}

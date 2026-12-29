@@ -360,7 +360,7 @@ func waiting(home fs.FS, key ed25519.PublicKey) (*Release, error) {
 	if err != nil {
 		return nil, err
 	}
-	return read(key, list, sig)
+	return VerifyList(key, list, sig)
 }
 
 func some(home fs.FS, name string, limit int64) ([]byte, error) {

@@ -32,11 +32,14 @@ var second string
 //go:embed 003.sql
 var third string
 
+//go:embed 004.sql
+var fourth string
+
 // migrations brings an older file up to date. The number of the last one that
 // ran is kept in the file's user_version. Never change one that was released.
 // None may write the table messages anew: it can be most of a small box's
 // memory card. A new column with a default value is fine, and so is a new table.
-var migrations = []string{schema, second, third}
+var migrations = []string{schema, second, third, fourth}
 
 // ErrNotFound means there is no such thing, or that it is not yours to see.
 var ErrNotFound = errors.New("not found")
@@ -485,7 +488,10 @@ func (t *Tx) DeleteDevice(id string) error { return t.exec("DELETE FROM devices 
 type Contact struct {
 	ID, OwnerID    string
 	PersonID       string // somebody on this server, or
-	Number, LineID string // a number reached over a line
+	Number         string // a number instead of an Ahoy person
+	Fallback       string // a number to try after Ahoy, never shown on a kid's phone
+	FallbackIn     bool   // also accept calls from this number
+	LineID         string // the line for Number or Fallback
 	Name           string // what this family calls them; empty for their own name
 	Flag           protocol.Flag
 	Grown, In, Out bool
@@ -494,10 +500,10 @@ type Contact struct {
 	Max, Pos       int
 }
 
-const contactCols = "id, owner_id, person_id, number, line_id, name, flag, grown, allow_in, allow_out, always, on_break, max_minutes, pos"
+const contactCols = "id, owner_id, person_id, number, line_id, name, flag, grown, allow_in, allow_out, always, on_break, max_minutes, fallback, fallback_in, pos"
 
 func scanContact(c *Contact, scan func(...any) error) error {
-	return scan(&c.ID, &c.OwnerID, null{&c.PersonID}, &c.Number, null{&c.LineID}, &c.Name, js{&c.Flag}, &c.Grown, &c.In, &c.Out, &c.Always, &c.Break, &c.Max, &c.Pos)
+	return scan(&c.ID, &c.OwnerID, null{&c.PersonID}, &c.Number, null{&c.LineID}, &c.Name, js{&c.Flag}, &c.Grown, &c.In, &c.Out, &c.Always, &c.Break, &c.Max, &c.Fallback, &c.FallbackIn, &c.Pos)
 }
 
 // Contact finds one contact.
@@ -515,9 +521,9 @@ func (t *Tx) ContactOf(owner, person string) (Contact, error) {
 	return one(t, scanContact, "SELECT "+contactCols+" FROM contacts WHERE owner_id = ? AND person_id = ?", owner, person)
 }
 
-// ContactByNumber finds how owner knows a number.
+// ContactByNumber finds the entry using a number, including outgoing-only backups.
 func (t *Tx) ContactByNumber(owner, number string) (Contact, error) {
-	return one(t, scanContact, "SELECT "+contactCols+" FROM contacts WHERE owner_id = ? AND number = ?", owner, number)
+	return one(t, scanContact, "SELECT "+contactCols+" FROM contacts WHERE owner_id = ? AND (number <> '' OR fallback <> '') AND coalesce(nullif(number, ''), fallback) = ?", owner, number)
 }
 
 // AddContact puts somebody at the end of a crew.
@@ -526,9 +532,9 @@ func (t *Tx) AddContact(c Contact) error {
 	if c.Flag != (protocol.Flag{}) {
 		flag = enc(c.Flag)
 	}
-	return t.exec(`INSERT INTO contacts(`+contactCols+`, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,
+	return t.exec(`INSERT INTO contacts(`+contactCols+`, created) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,
 		(SELECT COALESCE(MAX(pos), -1) + 1 FROM contacts WHERE owner_id = ?), ?)`,
-		c.ID, c.OwnerID, orNull(c.PersonID), c.Number, orNull(c.LineID), c.Name, flag, c.Grown, c.In, c.Out, c.Always, c.Break, c.Max, c.OwnerID, now())
+		c.ID, c.OwnerID, orNull(c.PersonID), c.Number, orNull(c.LineID), c.Name, flag, c.Grown, c.In, c.Out, c.Always, c.Break, c.Max, c.Fallback, c.FallbackIn, c.OwnerID, now())
 }
 
 // SaveContact stores a changed contact.
@@ -537,7 +543,7 @@ func (t *Tx) SaveContact(c Contact) error {
 	if c.Flag != (protocol.Flag{}) {
 		flag = enc(c.Flag)
 	}
-	return t.exec("UPDATE contacts SET number=?, line_id=?, name=?, flag=?, grown=?, allow_in=?, allow_out=?, always=?, on_break=?, max_minutes=?, pos=? WHERE id=?", c.Number, orNull(c.LineID), c.Name, flag, c.Grown, c.In, c.Out, c.Always, c.Break, c.Max, c.Pos, c.ID)
+	return t.exec("UPDATE contacts SET number=?, line_id=?, name=?, flag=?, grown=?, allow_in=?, allow_out=?, always=?, on_break=?, max_minutes=?, fallback=?, fallback_in=?, pos=? WHERE id=?", c.Number, orNull(c.LineID), c.Name, flag, c.Grown, c.In, c.Out, c.Always, c.Break, c.Max, c.Fallback, c.FallbackIn, c.Pos, c.ID)
 }
 
 // DeleteContact takes somebody out of a crew.
