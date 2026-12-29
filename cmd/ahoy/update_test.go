@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func nextAhoy(t *testing.T) []byte {
 }
 
 // TestUpdateFromTheHelm goes the whole way with a real box and a real keeper: a captain sends a program, the box waits for
-// the end of a call, and the new one has to do what the old one did. This one doesn't.
+// the end of a call, and the new one has to do what the old one did. This one doesn't. A phone that somebody made is there, too.
 func TestUpdateFromTheHelm(t *testing.T) {
 	program := nextAhoy(t)
 	s := newSlip(t)
@@ -65,6 +66,20 @@ func TestUpdateFromTheHelm(t *testing.T) {
 	_, token, _ := strings.Cut(p.until("the link for the first captain", func(s gangway.State) bool { return s.Link != "" }).Link, "#setup=")
 	mom = newCell(t, w)
 	mom.do("POST", "setup", map[string]any{"token": token, "name": "Mom", "home": "Harbor Street", "tz": "UTC"}, nil)
+	june, home := newTin(t, "Junes tin can"), &http.Client{}
+	if err := june.tie(home, p.at); err != nil {
+		t.Fatal(err)
+	}
+	june.becomes(protocol.LineNew)
+	june.lift()
+	var numbers []string
+	within(t, 10*time.Second, "the numbers of the homemade phone", func() bool {
+		numbers = regexp.MustCompile(`numbers="(\d+) (\d+)"`).FindStringSubmatch(p.log.String())
+		return numbers != nil
+	})
+	mom.do("POST", "pair/decide", map[string]any{"code": numbers[1] + numbers[2], "person": mom.helm().People[0].ID}, nil)
+	june.becomes(protocol.LineReady)
+	june.hang()
 	send := func(b []byte) (say string) {
 		r, _ := http.NewRequest("PUT", "https://"+harbor.Name+"/api/v1/update/file", strings.NewReader(string(b)))
 		r.Header.Set("Content-Type", "application/octet-stream")
@@ -99,7 +114,7 @@ func TestUpdateFromTheHelm(t *testing.T) {
 	if u := shows("waiting"); u.New != "test" {
 		t.Errorf("%+v", u)
 	}
-	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in keys:hall"`) {
+	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in homemade keys:hall keys:made-`) {
 		t.Errorf("what works before the update: %s, %v", b, err)
 	}
 	select {
@@ -107,7 +122,15 @@ func TestUpdateFromTheHelm(t *testing.T) {
 		t.Fatal("it cut somebody off")
 	case <-time.After(3 * time.Second):
 	}
+	june.lift()
+	time.Sleep(time.Second)
 	hall.Hang()
+	select {
+	case <-p.done:
+		t.Fatal("it cut somebody off who wants to dial on a homemade phone")
+	case <-time.After(6 * time.Second):
+	}
+	june.hang()
 	select {
 	case <-p.done:
 	case <-time.After(15 * time.Second):
@@ -124,7 +147,20 @@ func TestUpdateFromTheHelm(t *testing.T) {
 		return h.why != nil && strings.Contains(h.why.Error(), wayIn) && h.Lost
 	})
 	w.Open.Store(true)
+	within(t, 60*time.Second, "the box to miss the homemade phone", func() bool {
+		h := wellAt(t.Context(), at, 5*time.Second)
+		return h.why != nil && strings.Contains(h.why.Error(), aMade)
+	})
+	if err := june.tie(home, p.at); err != nil {
+		t.Fatal(err)
+	}
+	june.becomes(protocol.LineReady)
 	within(t, 60*time.Second, "the box to be well", func() bool { return wellAt(t.Context(), at, 5*time.Second).why == nil })
+	june.cut() // somebody switches it off, and that isn't the new version's fault
+	time.Sleep(time.Second)
+	if why := wellAt(t.Context(), at, 5*time.Second).why; why != nil {
+		t.Error("without the homemade phone:", why)
+	}
 	outside := func() bool { _, err := w.Get(t.Context(), harbor.Name, "/"); return err == nil }
 	within(t, 20*time.Second, "people to get in", outside)
 	shows("trying")

@@ -127,9 +127,10 @@ really ours, nobody is cut off, and a bad one doesn't leave a family without a p
 3. **Waiting.** The box starts the new one when nobody is on the phone, nobody is leaving a message, nobody has made an
    emergency call in the last two hours, and your internet works.
 4. **Trying.** Before the new program starts, the family's data are copied. Then it has to be well for three minutes in a row: the
-   server, the telephones, and whatever worked before, such as the way in from outside, your phone line, and the keypad. If it
-   isn't within ten minutes, or if it ends three times, the program and the data from before come back, and the Helm says so.
-   That also waits until nobody is on the phone. Time without your internet doesn't count, because nobody can tell then.
+   server, the telephones, and whatever worked before, such as the way in from outside, your phone line, the keypad, and the
+   phones you made. If it isn't within ten minutes, or if it ends three times, the program and the data from before come back,
+   and the Helm says so. That also waits until nobody is on the phone. Time without your internet doesn't count, because nobody
+   can tell then.
 
 A version that didn't run, or that a captain went back from, isn't offered to this box again, only the next one. If only something
 from before was missing, such as the way in from outside, it is, because that may have had another reason.

@@ -5,7 +5,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
@@ -23,6 +25,9 @@ type made struct {
 	inside string // what the server knows the operator by
 	ice    func(user string) []protocol.ICEServer
 	sound  media.Config
+
+	bridge atomic.Pointer[bridge.Bridge] // the operator, once it runs
+	came   atomic.Bool                   // see worked
 }
 
 // linePath is where a string is tied to a server.
@@ -43,8 +48,20 @@ func (m *made) run(ctx context.Context, ln *door) error {
 	if err != nil {
 		return err
 	}
+	m.bridge.Store(b)
 	return b.Run(ctx, m.x)
 }
+
+// phones lists those that belong to somebody here. Everybody on the internet can tie a string, and the others don't count.
+func (m *made) phones() []bridge.Telephone {
+	if m == nil || m.bridge.Load() == nil {
+		return nil // still starting
+	}
+	return slices.DeleteFunc(m.bridge.Load().Telephones(), func(t bridge.Telephone) bool { return !t.Ours })
+}
+
+// worked says whether one of them has been ready since this program started.
+func (m *made) worked() bool { return m != nil && m.came.Load() }
 
 func (m *made) tell(t bridge.Telephone) {
 	state := protocol.LineReady
@@ -53,6 +70,8 @@ func (m *made) tell(t bridge.Telephone) {
 		state = protocol.LineNew
 	case t.Sign == bridge.Starting:
 		state = protocol.LineWait
+	case t.Sign == bridge.Ready:
+		m.came.Store(true)
 	}
 	m.x.Tell(t.ID, state)
 }

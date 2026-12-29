@@ -294,15 +294,10 @@ func (b *box) company() *company { b.mu.Lock(); defer b.mu.Unlock(); return b.no
 // quiet says whether nobody at home would notice if the box ended now.
 func (b *box) quiet() bool {
 	b.mu.Lock()
-	c, br, busy := b.now, b.bridge, b.busy || b.filling
+	c, busy := b.now, b.busy || b.filling
 	b.mu.Unlock()
 	busy = busy || c != nil && !c.s.Quiet()
-	up := false
-	if br != nil {
-		for _, t := range br.Telephones() {
-			up = up || t.Up || t.Sign == bridge.Ringing
-		}
-	}
+	up := slices.ContainsFunc(slices.Concat(b.phones(), b.homemade()), func(t bridge.Telephone) bool { return t.Up || t.Sign == bridge.Ringing })
 	return b.still(busy, up)
 }
 
@@ -320,7 +315,7 @@ func (b *box) still(busy, up bool) bool {
 	return time.Since(b.upSince) >= enough
 }
 
-const wayIn, theBoard, aPhone, aLine, theKeys = "way-in", "board", "phone", "line:", "keys:" // of which line, and of which telephone
+const wayIn, theBoard, aPhone, aMade, aLine, theKeys = "way-in", "board", "phone", "homemade", "line:", "keys:" // of which line, and of which telephone
 
 // works lists what works now and might not with another version. The rest is what Well always looks at.
 func (b *box) works() string {
@@ -334,11 +329,14 @@ func (b *box) works() string {
 	if _, online := calls(b.phones()); online {
 		all = append(all, aPhone)
 	}
+	if _, online := calls(b.homemade()); online {
+		all = append(all, aMade)
+	}
 	_, ready := b.lines()
 	for _, id := range ready {
 		all = append(all, aLine+id)
 	}
-	for _, t := range b.phones() {
+	for _, t := range slices.Concat(b.phones(), b.homemade()) {
 		if t.Here && t.Keys {
 			all = append(all, theKeys+t.ID)
 		}
@@ -354,7 +352,7 @@ func (b *box) missing() string {
 			all, ready := b.lines()
 			ok = slices.Contains(ready, id) || b.company() != nil && !slices.Contains(all, id)
 		} else if id, isPhone := strings.CutPrefix(w, theKeys); isPhone { // 911 needs them, too
-			ok = !keyless(b.phones(), id)
+			ok = !keyless(slices.Concat(b.phones(), b.homemade()), id)
 		}
 		switch w {
 		case wayIn:
@@ -364,6 +362,10 @@ func (b *box) missing() string {
 		case aPhone: // somebody may have unplugged it, or its adapter only looks for us once in a while
 			here, online := calls(b.phones())
 			ok = online || !here
+		case aMade: // they come back by themselves. After one has, the new version can do it, and somebody may switch it off
+			c := b.company()
+			_, ok = calls(b.homemade())
+			ok = ok || update.Trying(b.keeper) && c != nil && c.made.worked()
 		}
 		if !ok {
 			return w
@@ -392,6 +394,14 @@ func (b *box) phones() []bridge.Telephone {
 		return nil
 	}
 	return br.Telephones()
+}
+
+// homemade lists the phones that people here made themselves.
+func (b *box) homemade() []bridge.Telephone {
+	if c := b.company(); c != nil {
+		return c.made.phones()
+	}
+	return nil
 }
 
 // calls says whether a telephone is plugged in here, and whether one can call.
