@@ -297,7 +297,8 @@ func (b *box) quiet() bool {
 	c, busy := b.now, b.busy || b.filling
 	b.mu.Unlock()
 	busy = busy || c != nil && !c.s.Quiet()
-	up := slices.ContainsFunc(slices.Concat(b.phones(), b.homemade()), func(t bridge.Telephone) bool { return t.Up || t.Sign == bridge.Ringing })
+	made, _ := b.homemade()
+	up := slices.ContainsFunc(slices.Concat(b.phones(), made), func(t bridge.Telephone) bool { return t.Up || t.Sign == bridge.Ringing })
 	return b.still(busy, up)
 }
 
@@ -329,14 +330,15 @@ func (b *box) works() string {
 	if _, online := calls(b.phones()); online {
 		all = append(all, aPhone)
 	}
-	if _, online := calls(b.homemade()); online {
+	made, _ := b.homemade()
+	if _, online := calls(made); online {
 		all = append(all, aMade)
 	}
 	_, ready := b.lines()
 	for _, id := range ready {
 		all = append(all, aLine+id)
 	}
-	for _, t := range slices.Concat(b.phones(), b.homemade()) {
+	for _, t := range b.phones() {
 		if t.Here && t.Keys {
 			all = append(all, theKeys+t.ID)
 		}
@@ -352,7 +354,7 @@ func (b *box) missing() string {
 			all, ready := b.lines()
 			ok = slices.Contains(ready, id) || b.company() != nil && !slices.Contains(all, id)
 		} else if id, isPhone := strings.CutPrefix(w, theKeys); isPhone { // 911 needs them, too
-			ok = !keyless(slices.Concat(b.phones(), b.homemade()), id)
+			ok = !keyless(b.phones(), id)
 		}
 		switch w {
 		case wayIn:
@@ -362,10 +364,10 @@ func (b *box) missing() string {
 		case aPhone: // somebody may have unplugged it, or its adapter only looks for us once in a while
 			here, online := calls(b.phones())
 			ok = online || !here
-		case aMade: // they come back by themselves. After one has, the new version can do it, and somebody may switch it off
-			c := b.company()
-			_, ok = calls(b.homemade())
-			ok = ok || update.Trying(b.keeper) && c != nil && c.made.worked()
+		case aMade: // the only one may be a laptop that somebody has closed
+			made, runs := b.homemade()
+			here, online := calls(made)
+			ok = runs && (online || !here)
 		}
 		if !ok {
 			return w
@@ -396,12 +398,12 @@ func (b *box) phones() []bridge.Telephone {
 	return br.Telephones()
 }
 
-// homemade lists the phones that people here made themselves.
-func (b *box) homemade() []bridge.Telephone {
-	if c := b.company(); c != nil {
+// homemade lists the phones that people made themselves, and says whether there is an operator for them.
+func (b *box) homemade() (all []bridge.Telephone, runs bool) {
+	if c := b.company(); c != nil && c.made != nil {
 		return c.made.phones()
 	}
-	return nil
+	return nil, false
 }
 
 // calls says whether a telephone is plugged in here, and whether one can call.

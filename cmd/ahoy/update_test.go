@@ -114,7 +114,7 @@ func TestUpdateFromTheHelm(t *testing.T) {
 	if u := shows("waiting"); u.New != "test" {
 		t.Errorf("%+v", u)
 	}
-	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in homemade keys:hall keys:made-`) {
+	if b, err := os.ReadFile(filepath.Join(s.home, "box.json")); err != nil || !strings.Contains(string(b), `"worked": "way-in homemade keys:hall"`) {
 		t.Errorf("what works before the update: %s, %v", b, err)
 	}
 	select {
@@ -131,6 +131,7 @@ func TestUpdateFromTheHelm(t *testing.T) {
 	case <-time.After(6 * time.Second):
 	}
 	june.hang()
+	june.cut() // somebody switches it off, and that isn't the new version's fault
 	select {
 	case <-p.done:
 	case <-time.After(15 * time.Second):
@@ -147,19 +148,13 @@ func TestUpdateFromTheHelm(t *testing.T) {
 		return h.why != nil && strings.Contains(h.why.Error(), wayIn) && h.Lost
 	})
 	w.Open.Store(true)
-	within(t, 60*time.Second, "the box to miss the homemade phone", func() bool {
-		h := wellAt(t.Context(), at, 5*time.Second)
-		return h.why != nil && strings.Contains(h.why.Error(), aMade)
-	})
+	within(t, 60*time.Second, "the box to be well", func() bool { return wellAt(t.Context(), at, 5*time.Second).why == nil })
 	if err := june.tie(home, p.at); err != nil {
 		t.Fatal(err)
 	}
 	june.becomes(protocol.LineReady)
-	within(t, 60*time.Second, "the box to be well", func() bool { return wellAt(t.Context(), at, 5*time.Second).why == nil })
-	june.cut() // somebody switches it off, and that isn't the new version's fault
-	time.Sleep(time.Second)
 	if why := wellAt(t.Context(), at, 5*time.Second).why; why != nil {
-		t.Error("without the homemade phone:", why)
+		t.Error("with the homemade phone:", why)
 	}
 	outside := func() bool { _, err := w.Get(t.Context(), harbor.Name, "/"); return err == nil }
 	within(t, 20*time.Second, "people to get in", outside)
