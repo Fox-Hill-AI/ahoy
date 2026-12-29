@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -342,20 +343,23 @@ type berthed struct {
 	*renewal
 	kept   kept
 	left   int
-	phone  bool // somebody is on it
-	broken bool // something that worked doesn't any more
-	out    bool // the internet
-	news   int
+	phone  atomic.Bool // somebody is on it
+	broken atomic.Bool // something that worked doesn't any more
+	out    atomic.Bool // the internet
 	handed int
 }
 
 func newBerthed(ctx context.Context, s *slip) *berthed {
 	b := &berthed{}
 	b.renewal = &renewal{log: slog.New(slog.DiscardHandler), shop: s.shop(), rest: 2 * time.Second,
-		changed: func() { b.news++ }, quiet: func() bool { return !b.phone }, fit: func() bool { return !b.broken }, online: func() bool { return !b.out }, kept: func() kept { return b.kept },
+		changed: func() {},
+		quiet:   func() bool { return !b.phone.Load() },
+		fit:     func() bool { return !b.broken.Load() },
+		online:  func() bool { return !b.out.Load() },
+		kept:    func() kept { return b.kept },
 		hand: func(v string) error {
 			if b.handed++; b.handed > 1 {
-				b.broken = false // the new version needn't have it either
+				b.broken.Store(false) // the new version needn't have it either
 			}
 			b.kept.Next, b.kept.Back = v, ""
 			return nil
@@ -373,6 +377,13 @@ func (b *berthed) shows(t *testing.T, state string) protocol.Update {
 	return u
 }
 
+// Advancing the test clock alone doesn't synchronize access to the fake
+// phone and keeper. Let the handover goroutine settle before touching them.
+func advanceRenewal(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
+}
+
 func TestSendATestBuild(t *testing.T) {
 	s := newSlip(t)
 	s.runs("card")
@@ -381,11 +392,11 @@ func TestSendATestBuild(t *testing.T) {
 		if u := b.shows(t, ""); !u.Files || !u.Off || u.New != "" {
 			t.Errorf("%+v", u)
 		}
-		b.phone = true
+		b.phone.Store(true)
 		if err := b.Take(strings.NewReader("new"), 3); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(time.Hour)
+		advanceRenewal(time.Hour)
 		b.shows(t, "waiting")
 		if b.left > 0 {
 			t.Fatal("it cut off a call")
@@ -396,10 +407,10 @@ func TestSendATestBuild(t *testing.T) {
 		if err := b.Take(strings.NewReader("newer"), 5); !errors.Is(err, update.ErrBusy) {
 			t.Error("a second one:", err)
 		}
-		b.phone = false
-		time.Sleep(3 * time.Second)
+		b.phone.Store(false)
+		advanceRenewal(3 * time.Second)
 		b.shows(t, "starting")
-		time.Sleep(3 * time.Second)
+		advanceRenewal(3 * time.Second)
 		if b.left != 1 {
 			t.Error("left", b.left, "times")
 		}
@@ -417,7 +428,7 @@ func TestSendATestBuild(t *testing.T) {
 		if err := b.Back(); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(5 * time.Second)
+		advanceRenewal(5 * time.Second)
 		if b.left != 1 {
 			t.Error("left", b.left, "times")
 		}
@@ -443,31 +454,33 @@ func TestNotInAnOutage(t *testing.T) {
 	s.runs("card")
 	synctest.Test(t, func(t *testing.T) {
 		b := newBerthed(t.Context(), s)
-		b.phone = true
+		b.phone.Store(true)
 		if err := b.Take(strings.NewReader("new"), 3); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(3 * time.Hour)
-		b.phone, b.broken, b.out = false, true, true
-		time.Sleep(5 * time.Hour)
-		b.out = false // the phone line still waits for its next try
-		time.Sleep(5 * time.Minute)
+		advanceRenewal(3 * time.Hour)
+		b.broken.Store(true)
+		b.out.Store(true)
+		b.phone.Store(false)
+		advanceRenewal(5 * time.Hour)
+		b.out.Store(false) // the phone line still waits for its next try
+		advanceRenewal(5 * time.Minute)
 		if b.shows(t, "waiting"); b.left > 0 || b.handed != 1 {
 			t.Fatal("it starts without the internet:", b.left, b.handed)
 		}
-		b.broken = false
-		time.Sleep(10 * time.Second)
+		b.broken.Store(false)
+		advanceRenewal(10 * time.Second)
 		if b.left != 1 {
 			t.Error("left", b.left, "times")
 		}
 	})
 	synctest.Test(t, func(t *testing.T) { // the internet is there, but something else never comes back
 		b := newBerthed(t.Context(), s)
-		b.broken = true
+		b.broken.Store(true)
 		if err := b.Take(strings.NewReader("newer"), 5); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(61 * time.Minute)
+		advanceRenewal(61 * time.Minute)
 		if b.left != 1 || b.handed != 2 {
 			t.Error("left", b.left, "times, handed over", b.handed)
 		}
@@ -519,18 +532,18 @@ func TestBackDuringACall(t *testing.T) {
 	s.runs("new")
 	synctest.Test(t, func(t *testing.T) {
 		b := newBerthed(t.Context(), s)
-		b.phone = true
+		b.phone.Store(true)
 		for range 2 {
 			if err := b.Back(); err != nil {
 				t.Error(err)
 			}
 		}
-		time.Sleep(time.Hour)
+		advanceRenewal(time.Hour)
 		if b.shows(t, "returning"); b.left > 0 || !b.returning() {
 			t.Error("it cut off a call")
 		}
-		b.phone = false
-		time.Sleep(10 * time.Second)
+		b.phone.Store(false)
+		advanceRenewal(10 * time.Second)
 		if b.left != 1 {
 			t.Error("left", b.left, "times")
 		}
@@ -611,7 +624,7 @@ func TestLookForUpdates(t *testing.T) {
 		if err := b.Install("0.2.0"); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(5 * time.Second)
+		advanceRenewal(5 * time.Second)
 		if u := b.shows(t, "starting"); u.Problem != "" || b.left != 1 || b.kept.Next != "0.2.0" {
 			t.Errorf("%+v, left %d times", u, b.left)
 		}

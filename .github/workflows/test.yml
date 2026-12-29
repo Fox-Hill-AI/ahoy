@@ -30,6 +30,8 @@ jobs:
       - run: go vet ./...
       - run: GOOS=windows go vet ./cmd/ahoy && GOOS=darwin go vet ./cmd/ahoy
       - run: go test ./...
+      - name: Check handover during calls and outages for data races
+        run: go test -race -count=3 -run '^Test(SendATestBuild|NotInAnOutage|BackDuringACall|LookForUpdates)$' ./cmd/ahoy
 
   browsers:
     if: ${{ !github.event.repository.private }}
