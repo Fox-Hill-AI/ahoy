@@ -8,12 +8,13 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { connectLine, here, startPBX } from './asterisk/asterisk.mjs';
 import { answer, hangUp, hears, live, phone, press, ring, toneShare } from './family.mjs';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const direct = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/_proxy$/i.test(k)));
 const problems = [], dir = mkdtempSync(join(tmpdir(), 'ahoy-first-'));
-let p, stage, browser, mom, page, tablet, copy, log = '';
+let p, stage, browser, mom, page, tablet, copy, pbx, log = '';
 
 const does = async (what, q = {}) => (await fetch(`${stage.does}/${what}?${new URLSearchParams(q)}`)).json();
 const until = async (what, f, ms = 15000) => { for (const end = Date.now() + ms; Date.now() < end; await new Promise(r => setTimeout(r, 50))) if (await f()) return; throw new Error('waited for ' + what); };
@@ -59,6 +60,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
+  pbx?.stop();
   p.removeAllListeners('exit');
   const gone = new Promise(r => p.on('exit', r));
   p.stdin.end();
@@ -141,6 +143,36 @@ test('3. Mom is the captain, adds a kid and gives the phone to them', async () =
   await press(page, 'Choose whose phone it is');
   await page.locator('dialog').getByRole('button', { name: /^Mia/ }).click();
   await page.getByRole('heading', { name: 'A new home phone is here' }).waitFor({ state: 'detached' });
+  await press(page, 'Settings');
+  await page.getByRole('button', { name: /^Manage home phone/ }).click();
+  await title(page, 'Home phone');
+  await press(page, 'Print a card');
+  const keys = page.locator('.key-card li');
+  assert.equal(await keys.count(), 9);
+  assert.equal(await keys.first().textContent(), '1Mom');
+  const labels = page.locator('.key-labels');
+  assert.ok(!await labels.isVisible());
+  await page.getByRole('switch', { name: 'Include key labels' }).click();
+  await page.emulateMedia({ media: 'print' });
+  assert.ok(await keys.first().isVisible());
+  const squares = labels.locator('span');
+  assert.equal(await squares.count(), 9);
+  assert.equal(await squares.locator('.flag').count(), 1);
+  assert.equal(await labels.locator('div').textContent(), '123456789');
+  const { width, height } = await squares.first().boundingBox();
+  assert.ok([width, height].every(n => Math.abs(n * 25.4 / 96 - 10) < .1), 'a key label should be 10 mm square');
+  assert.equal(await keys.first().evaluate(el => getComputedStyle(el.closest('dialog')).opacity), '1');
+  assert.ok(!await page.locator('#app').isVisible(), 'printing the card also printed the Helm');
+  if (process.env.SHOTS) await page.pdf({ path: join(process.env.SHOTS, 'key-card.pdf'), format: 'Letter' });
+  await page.emulateMedia({ media: 'screen' });
+  await press(page, 'Close');
+  const edit = page.getByRole('button', { name: 'Edit key 1 Mom Ahoy' });
+  await edit.click();
+  await page.getByRole('button', { name: /^Add a backup number/ }).click();
+  await page.getByRole('dialog', { name: 'How to reach Mom' }).getByText('Connect a phone line').waitFor();
+  await press(page, 'Close');
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await page.getByRole('link', { name: 'Open ahoy.local' }).getAttribute('href'), 'http://ahoy.local/');
 });
 
 const phoneUp = async () => { await page.goto(`https://${stage.name}/#`); await page.reload(); await press(page, 'Switch on'); await page.locator('.home').waitFor(); };
@@ -191,6 +223,18 @@ test('5. Mia’s tablet, with a link', async () => {
   await page.locator('.over').waitFor({ state: 'detached' });
 });
 
+const needsLine = { skip: !here && 'needs the package asterisk' };
+test('give Mom a backup number before saving a copy', needsLine, async () => {
+  pbx = startPBX();
+  await connectLine(page, pbx);
+  await page.getByRole('button', { name: /^Manage home phone/ }).click();
+  await page.getByRole('button', { name: 'Edit key 1 Mom Ahoy', exact: true }).click();
+  await page.getByRole('button', { name: /^Add a backup number/ }).click();
+  await page.getByLabel('Backup number', { exact: true }).fill('+15055550142');
+  await press(page, 'Save backup number');
+  await page.getByRole('button', { name: 'Edit key 1 Mom Ahoy, then phone' }).waitFor();
+});
+
 test('6. the box breaks, and a new one goes on with the copy', async () => {
   await page.goto(`https://${stage.name}/#helm/home`);
   await page.getByText('Not saved yet').waitFor();
@@ -232,6 +276,30 @@ test('6. the box breaks, and a new one goes on with the copy', async () => {
   await press(page, 'I’ve looked at everybody');
   await back.waitFor({ state: 'detached' });
   problems.length = before; // the phones said that their server was gone for a moment
+});
+
+test('after a restore, the same key reaches Mom through the line', needsLine, async () => {
+  await page.goto(`https://${stage.name}/#helm/home`);
+  await page.getByRole('button', { name: /^Manage home phone/ }).click();
+  const key = page.getByRole('button', { name: 'Edit key 1 Mom Ahoy, then phone' });
+  await key.waitFor();
+  await key.click();
+  await page.getByRole('button', { name: /^Ahoy, then phone/ }).click();
+  assert.equal(await page.getByLabel('Backup number', { exact: true }).inputValue(), '+15055550142');
+  assert.equal(await page.getByRole('dialog').getByRole('switch').getAttribute('aria-checked'), 'false');
+  await press(page, 'Close');
+  await does('lift');
+  await until('the dial tone', async () => await does('hears', { hz: 350 }) > .3);
+  await does('dial', { keys: '1' });
+  await page.locator('.over.ringing.in').getByText('Mia', { exact: true }).waitFor();
+  await does('hum', { hz: 600 });
+  await page.locator('.over.ringing.in').waitFor({ state: 'detached', timeout: 22000 });
+  await until('the phone line echoes the audio', async () => await does('hears', { hz: 600 }) > .8);
+  assert.match(pbx.cli('dialplan show globals'), /LAST_STATUS=15055550142/);
+  await does('hang');
+  await pbx.idle();
+  await page.goto(`https://${stage.name}/#helm/log`);
+  await page.getByText(/by phone/).first().waitFor();
 });
 
 test('nothing went wrong on the way', () => assert.deepEqual(problems, []));

@@ -154,7 +154,9 @@ func TestFloods(t *testing.T) {
 	}
 
 	// Questions, which send a notification each time.
+	v.s.limits.mu.Lock()
 	v.s.limits.left = nil
+	v.s.limits.mu.Unlock()
 	n := 0
 	for ; n < 300 && kid.code("POST", "/api/v1/me/asks", `{"kind":"time"}`) != http.StatusTooManyRequests; n++ {
 	}

@@ -1,16 +1,25 @@
-The first Ahoy you can download. It's a private phone system for your family: kids call the people you've said yes to, on a phone you build or one you have.
+Your kid presses **1** to call Dad. Ahoy rings his app first. If he misses it, the Pi can try his cell number.
+Dad keeps one flag and one key.
 
-| You want | Take |
+On a paired captain’s phone, open **Settings → Manage home phone** to see the keys, change their order,
+or print a card to put beside the phone. [Add a backup number](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/routing.md)
+to a grown-up’s flag. You’ll need an outgoing phone line. Your provider can charge for these calls.
+Calls from the backup number need separate permission.
+
+**Already have a Pi?** [Save a copy before upgrading](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#backups).
+This version changes the database. Keep the old version and its backup together.
+
+| What you have | What to download |
 |---|---|
-| To build the phone from a Raspberry Pi, a sound board, and a keypad | **ahoy-hat-card.zip**, and the [build guide](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/build.md) |
-| To make a phone or a server from any computer with Debian, Ubuntu, or Raspberry Pi OS | The commands in [Make a phone from any Linux computer](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/any-computer.md), or in [Install Ahoy](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md). They get the right **ahoyphone** package for you |
-| To run it on a Mac or a Windows PC | **ahoy_macos_arm64.tar.gz** for a Mac with an Apple chip, **ahoy_macos_amd64.tar.gz** for an older one, or **ahoy_windows_amd64.zip** |
+| Pi and ReSpeaker 2-Mics Pi HAT V2.0 | **ahoy-hat-card.zip** and the [build guide](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/build.md) |
+| Debian, Ubuntu, or Raspberry Pi OS | [Choose the right package](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md) for a server or [USB phone](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/any-computer.md) |
+| Mac | **ahoy_macos_arm64.tar.gz** for Apple silicon or **ahoy_macos_amd64.tar.gz** for Intel |
+| Windows PC with an x64 processor | **ahoy_windows_amd64.zip** |
 
-New here? Start with [Ahoy for parents](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/parents.md).
+Compare your download’s SHA-256 checksum with its entry in **SHA256SUMS**.
 
 > [!WARNING]
-> **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kids which one it is.
+> Keep another phone for emergencies. Help rings the captains in Ahoy. It never calls backup numbers or emergency services.
+> [Check emergency calling separately](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/lines.md#911).
 
-This is an early version, and no family uses it every day yet. [What has been tested](https://github.com/Fox-Hill-AI/ahoy#what-has-been-tested) says what we've tried and what we haven't. If you try something new, please [tell us how it went](https://github.com/Fox-Hill-AI/ahoy/blob/main/CONTRIBUTING.md).
-
-**SHA256SUMS** has the checksums of all files.
+[Make your first call](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/parents.md) · [See what’s been tested](https://github.com/Fox-Hill-AI/ahoy#what-has-been-tested) · [Report a problem](https://github.com/Fox-Hill-AI/ahoy/blob/main/CONTRIBUTING.md)

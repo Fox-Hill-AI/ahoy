@@ -1,44 +1,80 @@
 // Waking up a phone that is closed, and keeping an open one awake.
-import { api, state } from './link.js';
+import { api, state, tell } from './link.js';
+import { busy, h, toast, toggle } from './ui.js';
 
 const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 
-let worker, sub = null;
+let worker, sub = null, checking = false, uncertain = false;
 export async function start() {
   if (!('serviceWorker' in navigator) || !isSecureContext) return;
   try {
     worker = await navigator.serviceWorker.register('sw.js');
-    sub = await worker.pushManager?.getSubscription() || null;
-    clear();
-    navigator.serviceWorker.addEventListener('message', e => { if (['helm', 'calls'].includes(e.data?.at)) location.hash = e.data.at; });
-  } catch (e) { console.warn('no service worker', e); }
+  } catch { return; }
+  navigator.serviceWorker.addEventListener('message', e => { if (['helm', 'calls'].includes(e.data?.at)) location.hash = e.data.at; });
+  clear();
+  if (worker.pushManager) await check();
+}
+
+// A phone can register the worker and still be unable to check for a
+// subscription. Checking again must not ask for permission or enroll it.
+async function check() {
+  checking = true;
+  try {
+    sub = await worker.pushManager.getSubscription();
+    uncertain = false;
+  } catch { uncertain = true; }
+  checking = false;
+  tell('notifications');
 }
 
 // clear takes away what was shown while Ahoy was closed: it is all in the app now.
 async function clear() {
   if (document.visibilityState !== 'visible') return;
-  for (const n of await worker?.getNotifications?.() || []) n.close();
+  try {
+    for (const n of await worker?.getNotifications?.() || []) n.close();
+  } catch { /* some browsers don't let a page dismiss notifications */ }
 }
 document.addEventListener('visibilitychange', clear);
 
 // ringing says whether this phone gets a notification while Ahoy is closed.
 export function ringing() {
   if (apple && !installed()) return { why: 'To hear about calls when Ahoy is closed, add it to your Home Screen first: tap Share, then Add to Home Screen.' };
-  if (!worker?.pushManager || !state.phone?.pushKey) return { why: 'This browser can’t tell you about calls while Ahoy is closed. Keep it open.' };
+  if (!worker?.pushManager || !state.phone?.pushKey || !('Notification' in window)) return { why: 'This browser can’t tell you about calls while Ahoy is closed. Keep it open.' };
   if (Notification.permission === 'denied') return { why: 'Notifications are blocked for Ahoy. You can allow them in this browser’s settings.' };
-  return { on: !!sub };
+  if (checking) return { why: 'Checking notifications…' };
+  if (uncertain) return { why: 'Ahoy couldn’t check notifications on this phone. Keep Ahoy open for calls.', retry: true };
+  const here = state.helm?.people.find(p => p.id === state.phone.you.id)?.devices.find(d => d.this);
+  return { on: !!sub && here?.push !== false };
+}
+
+export function notificationSetting(label, hint) {
+  const ring = ringing();
+  if (ring.why) return [h('p', { role: 'status' }, ring.why),
+    ring.retry && h('button.btn.q', { onclick: e => busy(e.currentTarget, check) }, 'Check notifications again')];
+  return toggle(label, ring.on, async v => {
+    const r = await turnOnRinging(v);
+    if (r.say) toast(r.say, { bad: !r.ok });
+    return r.ok;
+  }, hint);
 }
 
 export async function turnOnRinging(on) {
   try {
-    if (!on) { await api('PUT', 'me/push', null); await sub?.unsubscribe(); sub = null; return { ok: true }; }
+    if (!on) {
+      await api('PUT', 'me/push', null);
+      const old = sub;
+      sub = null;
+      await old?.unsubscribe().catch(() => {}); // the hub has already forgotten it
+      return { ok: true };
+    }
     if (await Notification.requestPermission() !== 'granted') return { ok: false, say: 'Notifications stay off.' };
-    sub = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(state.phone.pushKey) });
-    await api('PUT', 'me/push', sub.toJSON());
+    const next = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(state.phone.pushKey) });
+    await api('PUT', 'me/push', next.toJSON());
+    sub = next;
     return { ok: true, say: 'You’ll hear about calls' };
-  } catch (e) { return { ok: false, say: e.message || 'That didn’t work.' }; }
+  } catch { return { ok: false, say: 'Ahoy couldn’t change notifications. Keep it open for calls and try again.' }; }
 }
 
 /* ---------- keep the screen on ---------- */

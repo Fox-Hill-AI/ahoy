@@ -48,7 +48,8 @@ type callee struct {
 	limit  time.Duration
 	counts bool // uses up this person's friend minutes
 	line   *store.Line
-	woken  bool // a closed phone shows a notification about this call
+	route  *backup // a call using a backup number, in either direction
+	woken  bool    // a closed phone shows a notification about this call
 }
 
 type call struct {
@@ -63,7 +64,8 @@ type call struct {
 	callees []*callee
 	rings   map[*phone]*callee
 	help    bool
-	test    string // the line on which this is the test call for 911
+	test    string  // the line on which this is the test call for 911
+	backup  *backup // one optional second way to reach the same person
 
 	to       *phone // the phone that answered
 	who      *callee
@@ -91,7 +93,8 @@ func (c *call) sees() *protocol.Peer {
 	if c.help && c.callees[0].line == nil {
 		return &protocol.Peer{Name: "A grown-up", Grown: true, Help: true, Via: "ahoy"}
 	}
-	return &c.callees[0].seen
+	peer := c.callees[0].seen // a fallback may change the route after this is queued
+	return &peer
 }
 
 func (c *call) other(p *phone) *phone {
@@ -166,7 +169,7 @@ func (s *Server) hello(p *phone, m protocol.Up) {
 		}
 		if c.to == nil && c.from != p {
 			for _, to := range c.callees {
-				if to.person == p.person && p.person != "" {
+				if to.line == nil && to.person == p.person && p.person != "" {
 					s.ring(c, p, to)
 				}
 			}
@@ -181,15 +184,25 @@ func (s *Server) detach(p *phone) {
 	delete(s.phones, p)
 	for _, c := range s.calls {
 		if c.from == p || c.to == p {
-			if p.device.ID == "" {
+			if p.device.ID == "" || c.to == nil && len(c.callees) > 0 && c.callees[0].route != nil {
 				s.end(c, p, protocol.WhyLost)
 				continue
 			}
 			c.gone[p] = time.Now().Add(comeBackIn)
+			c.backup = nil // never start a paid call for a disconnected caller
 			s.plan(c)
 		}
 		if _, was := c.rings[p]; was {
 			delete(c.rings, p)
+			if c.backup != nil && len(c.rings) == 0 && !c.callees[0].woken {
+				// Losing WiFi can close the socket while there is still
+				// time to answer on mobile data. Try the now-closed app.
+				to := c.callees[0]
+				to.woken = s.wake(c, to)
+				if !to.woken {
+					s.tryBackup(c)
+				}
+			}
 		}
 	}
 	s.refreshSoon()
@@ -380,15 +393,30 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 	them := w.People[contact.PersonID]
 	theirs, _ := w.Knows(them.ID, me.ID)
 	c.callees = []*callee{{person: them.ID, peer: w.Peer(theirs), seen: peer, limit: v.theirs, counts: counts(w, theirs)}}
+	c.backup = s.backupFor(w, contact)
 	if them.AlsoRing {
 		s.ringAlong(c, them)
 	}
 	s.ringAll(c)
 }
 
+// An incoming line may ring more than one child. Each has their own name
+// for the caller and their own permissions.
+func (c *call) calleeFor(person string) *callee {
+	for _, to := range c.callees {
+		if to.person == person && to.over == nil {
+			return to
+		}
+	}
+	return nil
+}
+
 // ringAlong adds the captains of a child's home to a call for the child.
 func (s *Server) ringAlong(c *call, child store.Person) {
-	first := c.callees[0]
+	first := c.calleeFor(child.ID)
+	if first == nil {
+		return
+	}
 	for _, cap := range s.world().Captains(child.HomeID) {
 		if cap.ID != c.caller && !slices.ContainsFunc(c.callees, func(e *callee) bool { return e.person == cap.ID }) {
 			over := protocol.Peer{Name: child.Name, Flag: child.Flag}
@@ -602,7 +630,9 @@ func (s *Server) ringAll(c *call) {
 		sleeping = sleeping || to.woken
 	}
 	if len(c.rings) == 0 && !sleeping {
-		s.end(c, nil, protocol.WhyOffline)
+		if !s.tryBackup(c) {
+			s.end(c, nil, protocol.WhyOffline)
+		}
 		return
 	}
 	s.plan(c)
@@ -624,8 +654,13 @@ func (s *Server) cannotRing(c *call, p *phone, why string) {
 		return
 	}
 	delete(c.rings, p)
+	if why == protocol.WhyBusy {
+		c.backup = nil
+	}
 	if len(c.rings) == 0 && !slices.ContainsFunc(c.callees, func(e *callee) bool { return e.woken }) {
-		s.end(c, nil, why)
+		if !s.tryBackup(c) {
+			s.end(c, nil, why)
+		}
 	}
 }
 
@@ -651,6 +686,7 @@ func (s *Server) decline(c *call, p *phone) {
 /* ---------- talking ---------- */
 
 func (s *Server) answer(c *call, p *phone, to *callee) {
+	c.backup = nil
 	c.to, c.who = p, to
 	delete(c.rings, p)
 	for q := range c.rings {
@@ -748,6 +784,9 @@ func (c *call) next() (at time.Time, why string) {
 	switch {
 	case c.to == nil:
 		soonest(c.started.Add(ringFor), protocol.WhyNoAnswer)
+		if c.backup != nil {
+			soonest(c.started.Add(appFirst), tryNumber)
+		}
 	case c.answered.IsZero():
 		soonest(c.started.Add(connectIn), protocol.WhyFailed)
 	case !c.ends.IsZero() && !c.warned && c.ends.Sub(c.answered) > warnBefore+30*time.Second:
@@ -776,6 +815,12 @@ func (s *Server) plan(c *call) {
 		at, why := c.next()
 		if at.IsZero() || time.Until(at) > 0 {
 			s.plan(c) // the plan has changed since
+			return
+		}
+		if why == tryNumber {
+			if !s.tryBackup(c) {
+				s.plan(c)
+			}
 			return
 		}
 		if why == protocol.Warn {
@@ -859,7 +904,9 @@ func (s *Server) logCall(c *call, to *callee, why string) {
 		if to.counts && to.over == nil && !c.help {
 			spend = append(spend, to.person)
 		}
-		if c.caller == "" || to.peer.Name != "" && !c.help {
+		if c.caller == "" && to.over == nil {
+			e.From = to.peer // the right crew entry when several phones rang
+		} else if to.peer.Name != "" && !c.help {
 			e.From.Name, e.From.Number = cmp.Or(to.peer.Name, c.as.Name), to.peer.Number
 		}
 	}
@@ -930,7 +977,7 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 	from := &phone{home: line.HomeID, tab: "line", send: send, kick: func() {}}
 	number = fullNumber(number, line.Country)
 	if h := s.helped[line.ID]; time.Since(h.at) < callBack {
-		if _, known := w.KnowsNumber(h.person, number); !known {
+		if _, known := s.fromNumber(w, h.person, line, number); !known {
 			return s.callBack(line, h.person, number, from)
 		}
 	}
@@ -942,11 +989,12 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 		if !ok || p.HomeID != line.HomeID {
 			continue
 		}
-		contact, known := w.KnowsNumber(p.ID, number)
+		contact, known := s.fromNumber(w, p.ID, line, number)
 		peer := protocol.Peer{Name: cmp.Or(cleanName(name), number, "Somebody"), Number: number, Via: "number"}
 		ask := rules.Contact{}
 		if known {
 			peer, ask = w.Peer(contact), w.Ask(contact)
+			peer.Via = "number"
 		}
 		d := p.Rules.Decide(ask, rules.In, time.Now().In(w.Loc(p)), s.friendTime(p))
 		if !d.OK {
@@ -958,7 +1006,7 @@ func (s *Server) FromLine(lineID, number, name string, send func(protocol.Down))
 			})
 			continue
 		}
-		callees = append(callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}, limit: d.Limit, counts: counts(w, contact)})
+		callees = append(callees, &callee{person: p.ID, peer: peer, seen: protocol.Peer{Name: p.Name, Flag: p.Flag, Grown: p.Grown, Via: "ahoy"}, limit: d.Limit, counts: counts(w, contact), route: s.configuredBackup(w, contact)})
 		if p.AlsoRing {
 			along = append(along, p)
 		}

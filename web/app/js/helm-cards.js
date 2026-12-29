@@ -16,7 +16,7 @@ export function live(c) {
   const p = find(c.person), on = c.state === 'live', name = p?.name || '';
   return h('section.card.live',
     h('div.item', flag(c.peer.flag), h('span', h('b', on ? `${name} is talking with ${c.peer.name}` : c.out ? `${name} is calling ${c.peer.name}` : `${c.peer.name} is calling ${name}`),
-      h('small', on ? [h('span', { 'data-since': +new Date(c.started) }, count((Date.now() - new Date(c.started)) / 1000)), c.ends && `, ends at ${clock(c.ends)}`] : 'Ringing now'))),
+      h('small', c.peer.via === 'number' && 'Phone line · ', on ? [h('span', { 'data-since': +new Date(c.started) }, count((Date.now() - new Date(c.started)) / 1000)), c.ends && `, ends at ${clock(c.ends)}`] : 'Ringing now'))),
     h('div.pair', on && c.ends && h('button.btn.q', { onclick: e => busy(e.currentTarget, async () => {
       const r = await act(api('POST', `calls/${c.id}/more`, { minutes: 10 }));
       if (r) toast(r.seconds > 570 ? '10 minutes more' : r.seconds >= 60 ? `${Math.round(r.seconds / 60)} more. The other family’s time ends then` : 'No longer: the other family’s time ends then');
@@ -87,7 +87,7 @@ export const noMicrophone = () => !state.helm.server.secure && location.protocol
 export function deaf() {
   if (!kids().some(p => p.devices.length) || captains().some(p => p.devices.some(d => d.push || (d.kind === 'bridge' && d.online)))) return null;
   const r = ringing();
-  return h('section.card.ask', h('h3', 'Help can’t reach you while Ahoy is closed'), h('p', `When a kid presses Help, it rings the grown-ups’ phones. No grown-up here gets a notification yet, so it only works while one of you has Ahoy open.`),
+  return h('section.card.ask', h('h3', 'Help can’t reach you while Ahoy is closed'), h('p', `Help rings the captains on Ahoy. It never calls backup numbers. No captain has notifications on yet, so keep Ahoy open on at least one phone.`),
     r.why ? h('p', h('b', r.why)) : h('button.btn.wide', { onclick: e => busy(e.currentTarget, async () => { const t = await turnOnRinging(true); if (t.say) toast(t.say, { bad: !t.ok }); }) }, icon('bell'), 'Turn on notifications here'));
 }
 

@@ -850,9 +850,11 @@ func TestRecentCalls(t *testing.T) {
 	crew := j.until(protocol.PhoneIs).Phone.Crew
 	j.up(protocol.Up{Type: protocol.Dial, Ref: "1", To: &protocol.Target{Contact: crew[0].ID}})
 	j.until(protocol.Stop) // his phone is off
+	// Receive the refresh before waiting for a refusal. It can arrive before
+	// the second dial reaches the server, in which case until would discard it.
+	now := j.when(func(m protocol.Down) bool { return m.Type == protocol.PhoneIs && len(m.Phone.Calls) > 0 }).Phone
 	j.up(protocol.Up{Type: protocol.Dial, Ref: "2", To: &protocol.Target{Digits: "5551234"}})
 	j.until(protocol.Refused) // nobody they know
-	now := j.when(func(m protocol.Down) bool { return m.Type == protocol.PhoneIs && len(m.Phone.Calls) > 0 }).Phone
 	if len(now.Calls) != 1 || !now.Calls[0].Out || now.Calls[0].Peer.Contact != crew[0].ID || now.Calls[0].Why != protocol.WhyOffline {
 		t.Errorf("Juniper sees %+v", now.Calls)
 	}

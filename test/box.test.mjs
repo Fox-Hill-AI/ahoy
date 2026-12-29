@@ -49,7 +49,9 @@ test('a box with a sound board on top', async () => {
   await shows({ ...b, phones: [{ ...hat, state: 'used' }] }, 'It works!', /pressed the button/);
   await shows({ ...b, ...mine, phones: [hat] }, 'All is well', 'This box: new', /say whose it is/);
   await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', 'This box: ready');
-  await shows({ ...b, ...mine, phones: [], broke: 'there is no sound card' }, 'All is well', 'This box: no sound');
+  assert.equal(await page.getByRole('link', { name: 'Manage home phone' }).getAttribute('href'), `https://${name}/#helm/box`);
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }], broke: 'microphone disconnected' }, 'Something needs a look', 'This box: no sound', 'microphone disconnected');
+  await shows({ ...b, ...mine, phones: [], broke: 'there is no sound card' }, 'Something needs a look', 'This box: no sound');
   await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Press the button on the box');
   // With a keypad, which can be plugged in while the page is open. Nothing else changes, so the page has to notice that alone.
   const ways = [
@@ -126,7 +128,7 @@ test('a computer that is a phone with whatever sound it has', async () => {
   await shows({ ...b, phones: [hat], button: true }, 'Try the button', /Press it once/);
   await shows({ ...b, phones: [{ ...hat, state: 'ringing' }] }, 'Your box is ringing', /^Plug in a number pad, press any number, and listen/);
   await shows({ ...b, phones: [{ ...hat, state: 'used' }], keypad: true }, 'It works!', /^The box answered/);
-  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'All is well', 'This box: no keys');
+  await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }] }, 'Something needs a look', 'This box: no keys');
   await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }], keypad: true }, 'All is well', /Every number answers, and Backspace hangs up/);
   await shows({ ...b, ...mine, phones: [{ ...hat, ours: true }], keypad: true, button: true }, 'All is well', /Backspace or the button hangs up/);
   await shows({ ...b, where: 'there', server: 'https://ahoy.example.org', phones: [hat] }, 'Your phone is on board', 'Plug in a number pad and press any number');
@@ -204,6 +206,7 @@ test('a box that is set up', async () => {
   await shows(mine, 'All is well', 'Home phone: Ready', 'Not saved yet');
   await shows({ ...mine, copied: '2026-12-23T12:00:00Z' }, 'All is well', 'Last saved on December 23, 2026');
   await shows({ ...mine, down: true, moved: true, waited: 400, phones: [phone('gone', true)] }, 'Something needs a look', 'Wake up the adapter', 'Home phone: Unplugged');
+  assert.equal(await page.getByRole('link', { name: 'Manage home phone' }).count(), 0);
   await shows({ ...mine, ends: days(100) }, 'All is well', /lasts until/);
   await shows({ ...mine, wake: true, phones: [phone('gone', true)] }, 'Something needs a look', 'Wake up the adapter', /taken over from the old one/);
   await shows({ ...mine, ends: days(20) }, 'All is well', 'Sign in again soon', /Disable key expiry/);

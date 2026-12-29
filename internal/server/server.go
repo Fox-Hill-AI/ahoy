@@ -394,7 +394,14 @@ func (s *Server) wake(c *call, to *callee) bool {
 	if c.help {
 		title = to.peer.Name + " needs you"
 	}
-	return s.pushTo(to.person, push{Kind: "ring", Call: c.id, Title: title, Flag: to.peer.Flag}, ringFor)
+	ttl := ringFor
+	if c.backup != nil {
+		ttl = time.Until(c.started.Add(appFirst))
+		if ttl <= 0 {
+			return false
+		}
+	}
+	return s.pushTo(to.person, push{Kind: "ring", Call: c.id, Title: title, Flag: to.peer.Flag}, ttl)
 }
 
 // settle tells the phones that were woken for a call how it went on. The news
@@ -407,6 +414,8 @@ func (s *Server) settle(c *call) {
 		to.woken = false
 		title, at := "Missed call from "+to.peer.Name, "calls"
 		switch {
+		case to.line != nil:
+			title = "Trying your phone number for " + to.peer.Name
 		case c.who == to:
 			title = "You answered " + to.peer.Name + " on another phone"
 		case c.who != nil:

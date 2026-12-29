@@ -151,9 +151,13 @@ test('a family that moves tests the new address', o, async () => {
   await press(dad, 'Make the test call');
   await live(dad);
   await hangUp(dad);
+  // The call still covers the form during “Bye!”. A keyboard can't type
+  // into a field behind it, even after the test result has arrived.
+  await dad.locator('.over').waitFor({ state: 'detached' });
   await dad.getByText('Did the voice read out this address?').waitFor();
   // While another address is being typed, there is nothing to say yes to.
   await dad.getByLabel('Your address').fill('8 Mill Lane, Hudson NY 12534');
+  assert.equal(await dad.getByLabel('Your address').inputValue(), '8 Mill Lane, Hudson NY 12534');
   await dad.getByRole('button', { name: 'Yes, it did' }).waitFor({ state: 'hidden' });
   await dad.getByLabel('Your address').fill('7 Mill Lane, Hudson NY 12534');
   await press(dad, 'No');

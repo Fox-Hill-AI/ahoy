@@ -105,7 +105,10 @@ export function sheet(title, build, { onclose } = {}) {
 export const holdSheets = () => document.querySelectorAll('dialog.sheet[open]').forEach(d => { d.dataset.held = 'yes'; d.close(); });
 export const freeSheets = () => document.querySelectorAll('dialog.sheet[data-held]').forEach(d => { delete d.dataset.held; d.showModal(); });
 
-export const closeSheets = () => document.querySelectorAll('dialog.sheet').forEach(d => { if (d.open) d.close(); else d.remove(); });
+export const closeSheets = () => document.querySelectorAll('dialog.sheet').forEach(d => {
+  if (d.open) d.close();
+  else if (d.dataset.held) { delete d.dataset.held; d.dispatchEvent(new Event('close')); }
+});
 
 // ask puts a yes-or-no question and gives the answer.
 export const ask = (title, body, yes, { danger } = {}) => new Promise(done => {
@@ -191,13 +194,27 @@ const ORDER = ['bolt', 'octopus', 'ghost', 'crown', 'key', 'fishbone', ...Object
 export const freeFlag = (taken = []) => { const p = [...ORDER.slice(7), ...ORDER].find(p => !taken.includes(p)); return { p, a: FLAGS[p].a, b: FLAGS[p].b }; };
 
 // Two colors go together when somebody can still make out the emblem.
-const light = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(COLORS[c].slice(i, i + 2), 16) / 255).map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
-const together = (a, b) => (Math.max(light(a), light(b)) + .05) / (Math.min(light(a), light(b)) + .05) > 2.2;
+function light(hex) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+  return .2126 * r + .7152 * g + .0722 * b;
+}
+function contrast(a, b) {
+  const x = light(a), y = light(b);
+  return (Math.max(x, y) + .05) / (Math.min(x, y) + .05);
+}
+const together = (a, b) => contrast(COLORS[a], COLORS[b]) > 2.2;
+
+// Keep the caller's flag. Small words like “Answer” need more contrast than the emblem.
+export function callColors(f) {
+  const { ground, emblem } = flagColors(f);
+  const ink = [emblem, COLORS.sail, '#1C0810'].find(c => contrast(ground, c) >= 4.5);
+  return { '--fg0': ground, '--fg1': ink, '--emblem': emblem };
+}
 
 // screenOf is a small phone on which this flag is calling.
 export function screenOf(f, name) {
-  const c = flagColors(f);
-  return h('div.small-phone', { 'aria-hidden': 'true', style: { '--fg0': c.ground, '--fg1': c.emblem } }, emblem(f), h('b', name || 'You'), h('span', h('i'), h('i')));
+  return h('div.small-phone', { 'aria-hidden': 'true', style: callColors(f) }, emblem(f), h('b', name || 'You'), h('span', h('i'), h('i')));
 }
 
 // flagMaker is where somebody makes their own flag: an emblem and two colors. It

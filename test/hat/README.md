@@ -1,20 +1,48 @@
-# Ahoy on an emulated computer with a pretend board
+# Test a Pi phone without a Pi
 
-A real Raspberry Pi with a 2-Mics Pi HAT can't be in a test. This comes close: an emulated 64-bit ARM computer with a
-real Linux, whose kernel pretends to have a sound card (`snd-aloop`), a button (`gpio-sim`), lights (`spidev`) and a USB
-number pad (`uinput`). A program next to Ahoy is the room around the board. It presses the button and the keys, hums into
-the microphones, listens at the speaker, and lets the microphones hear the speaker, so that there is an echo to take out.
+Run a Linux ARM64 phone under QEMU. Pair it with a browser, place a call in each direction,
+and check the button, keypad, and sound. With local Asterisk, one more call tries Dad’s app,
+waits for it to go unanswered, and reaches his backup number over the test line.
 
-    test/hat/get.sh /tmp/hat                                          # once, and after every change of the program
-    go build -o ahoy ./cmd/ahoy
-    cd test && EMULATOR=/tmp/hat/boot.sh AHOY=../ahoy node hat/hat.mjs   # about a minute
+The host runs the Ahoy server and Chromium. The guest runs the phone. This tests the hardware interface
+separately from [the combined Pi service](../../deploy/hat/README.md).
 
-With `KIND=phone` the same computer is an ordinary one with a headset: `--phone` instead of `--hat`, a sound card with 48,000 numbers a
-second and one microphone, no lights, and a button on a pin.
+## Run the tests
 
-`SHOW=1` also prints what the emulated computer says. It needs `qemu-system-aarch64`, `dtc`, `cpio`, `dpkg-deb`, `unzstd`,
-and Playwright like the other tests in `test`. It isn't part of `test/all.sh`: the emulation is slow, and on a busy
-computer the sound has holes, which a real Raspberry Pi shouldn't have. If the calls fail, try `NICE=-15` as root.
+Use Linux with Go, Node, [the browser test dependencies](../../CONTRIBUTING.md#run-the-tests),
+`qemu-system-aarch64`, `dtc`, `cpio`, `dpkg-deb`, `unzstd`, and `curl`.
+The first run downloads an Ubuntu kernel and modules. Asterisk runs on loopback.
+The backup test skips if the test harness can’t find it. No provider account is needed.
 
-What it can't show: the sound chip, its driver and its volume, how loud a real speaker and a real room are, the speed of
-a Raspberry Pi 3, and whether the lights shine.
+From the repository root, build the guest and host after each code change.
+
+```sh
+test/hat/get.sh /tmp/hat
+go build -o ahoy ./cmd/ahoy
+cd test
+EMULATOR=/tmp/hat/boot.sh AHOY=../ahoy node --test hat/hat.mjs
+```
+
+To test the generic Linux phone, stay in `test` and run it again.
+
+```sh
+KIND=phone EMULATOR=/tmp/hat/boot.sh AHOY=../ahoy node --test hat/hat.mjs
+```
+
+Run one at a time. Asterisk tests share local ports. Add `SHOW=1` to print the guest log.
+
+## What to look for
+
+- **Board mode** uses the ReSpeaker path with simulated button, LEDs, keypad, and audio.
+- **Phone mode** uses a 48 kHz sound card like a USB headset, one microphone, and a GPIO button.
+- The guest kernel provides `snd-aloop`, `gpio-sim`, `spidev`, and `uinput`. A second program acts as the room.
+  It plays sounds into the microphones, measures the speaker, and feeds some sound back to test echo cancellation.
+- The backup call checks two tones in sequence, the number reached on the test system, and hang-up.
+  [The browser suite](../routing.test.mjs) also checks callbacks, declines, and phone number privacy.
+
+This suite runs separately from `test/all.sh`. A busy host can leave gaps in simulated sound.
+For a failure, keep the packet count, echo and voice readings, and any “hole in the sound” messages.
+Repeat on an idle host before drawing conclusions about a real board.
+
+The emulator can’t verify the physical driver, wiring, speaker levels, room acoustics, LED brightness,
+or the speed of a particular Pi. [Check the hardware](../../docs/build.md) before relying on it.

@@ -1,37 +1,49 @@
 # Security
 
-Ahoy is for kids, so please tell us quietly first. On GitHub, open **Security**, then **Report a vulnerability**. Don't open a
-public issue for it, and don't try things out on somebody else's server.
+**[Report a vulnerability privately](https://github.com/Fox-Hill-AI/ahoy/security/advisories/new).**
+On GitHub, open **Security → Report a vulnerability**. Please keep security details out of public issues.
+Use a test family on a computer you control. Leave real children, accounts, and phone lines out of the report.
 
-Only the [newest version](https://github.com/Fox-Hill-AI/ahoy/releases/latest) gets fixes. Nobody outside the project has reviewed
-the code.
+Include the Ahoy version, the setup you used, what happened, and what you expected.
+Use made-up names and numbers. Remove addresses, device IDs, links, QR codes, and credentials from screenshots and logs.
+Never attach a family database, backup, or voice message.
 
-## What Ahoy promises
+Only the [latest release](https://github.com/Fox-Hill-AI/ahoy/releases/latest) receives fixes.
+The project has had no independent security review.
 
-- Nobody outside a kid's crew can make their phone ring or leave a message. The server decides, not the app.
-- Two families are connected only after a grown-up in both has said yes. Either can end it at any time, at once.
-- The server can't hear calls between Ahoy phones, and it has no way to record them.
-- One family can't see another's kids, hours, log or settings, apart from the friends they share.
-- A phone that a captain removes stops working at once.
-- Strangers who find the server see a welcome page. They can't list who is on it. Guessing codes and links is slowed down.
+## What to report
 
-If you can break one of these, that is a security problem.
+- A phone bypasses a crew permission, a break, a time limit, or a parent’s decision.
+- A kid or a guest can change phone lines, read a private backup number, or turn on calls from that number.
+- A phone dials a backup after the server accepted a decline or hang-up, or it switches to a line the captain didn’t choose.
+- A family can read another family’s settings, unrelated contacts, or call history in the app.
+- A removed device can still use its old access, or an expired invitation lets another phone join.
+- Someone can reach private data from the public welcome page or local status page.
 
-## What it can't do
+[Help, emergency calls, and dispatcher callbacks](docs/lines.md#911) have separate rules.
+For two hours after an emergency call, an unknown caller on that line can reach the caller and captains.
+**Never test with an emergency number on a real line.**
 
-- **Call 911 by itself.** See the [front page](README.md).
-- Prove who holds a phone. Whoever has an unlocked phone of a captain is that captain.
-- Stop somebody with a fake caller ID on an ordinary [phone line](docs/lines.md).
-- Protect you from the person who runs the server. See [Who knows what](docs/how-it-works.md#who-knows-what).
-- Hide your internet address from a family you call.
-- Encrypt the file with your data. Protect the computer, the box and the backups. The passwords of phone lines are in there, too.
-  Copies that a box makes are locked with your password. What `ahoy backup` writes is not.
-- Keep your home network honest. The page of a box is open to everybody on it, and calls travel from the box to a phone adapter
-  without encryption. A box that has no family yet belongs to whoever sets it up first.
+## What families should know
+
+- The server checks call permissions. A friend connection needs both families’ approval. Either family can end it.
+- A paired phone acts as its owner. Lock the device, protect the Helm with four digits, and remove lost phones promptly.
+- Adding a backup number authorizes outgoing calls that may cost money. Incoming calls from that number start off.
+  [Caller ID can be faked](https://consumer.ftc.gov/consumer-alerts/2016/05/scammers-can-fake-caller-id-info).
+- Ahoy has no live listening or call recording control. A calling service handles line audio.
+  Direct app calls can reveal the phones’ internet addresses. [See who can access each kind of data](docs/how-it-works.md#who-knows-what).
+- Whoever controls the server can change its software and read its files. The database includes phone line credentials.
+  The Helm’s `.ahoy` copy is password protected. The output of `ahoy backup` is unencrypted.
+- The Pi’s setup page is available to people on the local network. Set up a new box on a network you trust.
+  Protect your Tailscale account. A fresh box belongs to whoever completes setup first.
 
 ## For people who run a server
 
-- Set `AHOY_BEHIND_PROXY` only when a web server of yours really is in front.
-- Open only the [two ports](docs/install.md#the-two-ports).
-- Prefer phone lines that sign in, and TLS. A line that doesn't sign in trusts every packet that carries the provider's address.
-- Keep the setup link from the log to yourself until you have used it.
+- Keep setup and recovery links private, including the log where a link first appears.
+- Box mode needs no router port forwarding. Keep the local setup page off the public internet.
+- For a server with your own domain, review [the two ports](docs/install.md#the-two-ports).
+  Set `AHOY_BEHIND_PROXY` only behind a proxy you control.
+- Prefer a dedicated SIP account with registration and TLS when your provider supports it.
+  An unregistered line relies on the source address. Limit charges and available destinations with the provider.
+- The [older telephone adapter](docs/home-phone.md) carries unencrypted audio on its local connection.
+- [Back up](docs/install.md#backups) before updating. After a restore, review the phones, invitations, and crew that came back.

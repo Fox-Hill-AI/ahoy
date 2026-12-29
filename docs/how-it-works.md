@@ -1,113 +1,123 @@
 # How it works
 
+The Raspberry Pi on the counter runs one program. It reads the button and keypad, plays sound,
+and serves the web app that parents use to manage the phone. It also decides whether a call can go through.
+
+A browser uses the same server as the phone on the Pi. A [calling service](lines.md) comes into the picture
+only for calls to or from ordinary phone numbers.
+
 ```mermaid
 flowchart LR
-  A["A kid's phone<br>(browser)"] <-- "sound, encrypted all the way" --> B["A friend's phone<br>(browser)"]
-  A -- "who, when, ringing" --> S["Ahoy server"]
-  B -- "who, when, ringing" --> S
-  G["The phone you build<br>(keypad, no screen)"] -- "who, when, ringing" --> S
-  G <-- "sound, encrypted all the way" --> A
-  S <-- "SIP" --> P["Another phone system"]
+  subgraph Pi["Raspberry Pi at home"]
+    Phone["Button, keypad, speaker, and microphones"]
+    Hub["Ahoy server and rules"]
+    Data[("Family database")]
+    Phone -->|Call Dad| Hub
+    Hub --- Data
+  end
+  Parent["Dad’s web app"] <-->|Calls and the Helm| Hub
+  Phone <-->|Encrypted app audio| Parent
+  Hub <-->|Optional SIP line| Provider["Calling service"]
+  Provider <-->|Phone call| Cell["Dad’s cell number"]
 ```
-
-The server is one program with everything in it: the phone app, the Helm, the rules, the ringing, and a relay for calls
-that find no direct way. It keeps everything in one SQLite file.
 
 ## A call
 
-1. A phone asks the server to ring somebody. It only names somebody in its crew. A phone with a keypad sends the digits that were dialed.
-2. The server checks the rules of both homes: is each in the other's crew, is it a good hour, are there minutes left?
-3. It rings every phone of that person. The first to answer gets the call.
-4. The two phones find a way to each other (WebRTC). They try the home network, then the internet, then the server's relay.
-5. The sound goes that way, encrypted from one phone to the other. The server isn't part of it.
-6. The server ends the call when time is up. Phones can't stretch it.
+1. Your kid presses **1**. The Pi looks up the first entry in that kid’s crew. A browser can send the entry ID directly.
+2. The server checks both sides of the call. Each person must have permission to call or answer at that hour.
+   It checks breaks, quiet time, and remaining minutes.
+3. The server rings the person’s connected phones. It can also send a notification to a paired browser that’s closed.
+4. The first phone to answer gets the call. The two phones use WebRTC to connect. They can talk directly or use
+   an encrypted relay when a direct connection fails.
+5. The server tracks the time and ends the call at the limit.
 
-The rules are in [`rules/rules.go`](../rules/rules.go). They use no clock, no file and no network, so all of them can be tested.
+The [rules](../rules/rules.go) take the time and prior use as inputs. A kid can change their browser’s clock
+without changing the time the Pi uses for a call.
+
+### When Dad has a backup number
+
+The backup belongs to the same crew entry. The server stores a full number, the selected line,
+and a separate permission for ordinary calls back. The phone gets a flag that says whether it can try the number.
+It doesn’t need the digits.
+
+A ready line gives this call one possible second attempt. The app gets up to 15 seconds of the usual 45 seconds.
+If no app can ring or receive a notification, the server can try the line immediately. A notification address
+indicates a way to reach a device. It doesn’t confirm that Dad saw the notification.
+
+The same [call handler](../internal/server/hub.go) handles answers, declines, timeouts, and changes in the Helm.
+Before dialing, it [checks the rules, destination, and line again](../internal/server/fallback.go).
+It stops the app ring before dialing. A late answer can’t take over the call from the line.
+The call keeps its ID, crew entry, and time limit. The history shows which route it used.
+
+Calling a backup doesn’t add a number to the dial pad’s list of allowed destinations.
+Help and emergency calls have their own paths. [See the parent guide to backup numbers](routing.md).
 
 ## Who knows what
 
-| | The server | Other families on it | Calling service (only for a line) |
+| Information | The computer running Ahoy | Other families in the app | A calling service |
 |---|---|---|---|
-| Names and flags | yes | only of friends | no |
-| Who called whom, and when | yes, as long as you choose | their own calls | calls over the line |
-| Hours and limits | yes | only "around now" or not | no |
-| What you say | no | no | yes |
-| Voice messages | yes, until you delete them or their time is up | their own | no |
-| Your internet address | yes | yes, during a call | yes, if the server is at your home |
+| Names and flags | Stores them | See the friends they share | Can see caller ID on its line |
+| Who called and when | Stores the history you choose to keep | See their side of shared calls | Sees calls through its line |
+| Hours and limits | Checks them for each call | Can see availability for friends | Doesn’t get the schedule |
+| Call audio | Normally relays encrypted packets for app calls if needed. A Pi that’s a phone or connects a line handles audio at that endpoint. | People on the call hear it | Handles audio for line calls |
+| Voice messages | Stores them until deleted or expired | Can access their own messages | May offer separate voicemail |
+| Internet addresses | Sees connections to the server | Direct calls can reveal the other phone’s address | Sees the server’s connection |
 
-Two things to know before you invite somebody:
+The server introduces the phones and supplies the web app. Whoever runs it can change the software and read its files.
+Join a family you trust. The Helm keeps families separate, even when they share one server.
 
-- **A direct call shows each family the other's internet address.** That is how the sound gets there without a detour.
-- **Whoever runs the server could cheat.** The server introduces the phones to each other, so a changed server could put itself
-  in the middle of a call. For your own family that's you. If you join somebody else's server, you trust them. Signing the
-  introduction with a key that never leaves the phone is planned.
-
-When an app is closed, the server wakes it through the push service of the browser's maker (Google, Mozilla, Apple). That
-company sees that something came from your server, but not what it says.
+Browser notifications travel through a push service. It can see delivery traffic.
+Ahoy encrypts the payload, but the phone can display a caller’s name on the lock screen.
+Ordinary phone calls use provider-supplied caller ID. [It can be forged](https://consumer.ftc.gov/consumer-alerts/2016/05/scammers-can-fake-caller-id-info).
 
 ## Phones and people
 
-There are no passwords. Every phone holds its own key, and the server stores only its fingerprint. A phone gets in with six
-numbers that a captain types, or with a link that works once. A captain can remove any phone, and it stops at once.
+A phone pairs through a one-use link or six digits approved by a captain. The device keeps a secret.
+The server stores its fingerprint. Remove a lost device in the Helm to revoke access.
 
-- **Captains** are the grown-ups of a home. All of them can do everything in it. Only nobody can remove a captain who was there before them.
-- **Kids** can change their own flag and look, and ask for people and for more time.
-- **Guests** are grown-ups from outside. They can only reach the kid they were invited for.
-- The home that set up the server owns it. Only its captains can connect lines and remove other families. They can't look into
-  another family's Helm.
+- **Captains** manage the home. An earlier captain has protection against removal by a later one.
+- **Kids** can change their flag, ask for more time, and ask to add someone.
+- **Guests** can call the kids they were invited for. They have no parent controls.
+
+The first home owns the server. Its captains can connect lines and remove other families.
+They can’t open another family’s Helm.
 
 ## Home phones
 
-[A home phone on an adapter](home-phone.md) is set aside for now, but its code is here and works in our tests. The phone plugs
-into an adapter that you can buy, and the adapter plugs into the box. It can also plug into the router. The program tells the adapter what to do, and to the server the telephone is a phone like any other. It speaks where an app
-would show words, and plays the tones a home phone expects. The telephone itself can't encrypt anything, so its calls are
-unlocked in the box and travel from there to the adapter as they are, on your home network or on the cable.
+The [ReSpeaker build](../deploy/hat/README.md) runs `ahoy box --hat`. The button can dial by counting presses.
+A USB keypad adds individual keys. The microphones run during ringing, use, and a sound check.
+The audio code reduces the sound of the speaker in the microphone signal.
 
-`ahoy bridge` is the same thing without a server: a box for a home phone that joins somebody else's Ahoy.
+If an Ahoy call goes unanswered, the board hangs up. It won’t leave the room microphone open to record an Ahoy message.
+A carrier can still answer a line call with its own voicemail.
+
+On [other Linux computers](any-computer.md), `--phone` uses a sound card and can resample audio to 8 kHz.
+To add a phone to an existing hub, use `ahoy bridge`.
+
+The [older adapter build](home-phone.md) connects a telephone to the hub over a cable or local network.
+That local audio connection is unencrypted. Its setup WiFi and adapter provisioning are separate from the ReSpeaker build.
 
 ## The box
 
-`ahoy box` is the server, a phone and a setup page in one, for a family that wants its own. The phone you build runs it.
-
-- **The Wi-Fi.** For now this belongs to the memory card for a home phone. The phone you build gets its Wi-Fi while you write its card.
-  A Raspberry Pi has no screen, so somebody has to tell it the password of the home Wi-Fi. It opens a
-  small Wi-Fi of its own called Ahoy, with one page on it, and a grown-up types the password there on a cell phone. The page locks the
-  password before it sends it. Once a family lives in the box, only somebody at the home phone can open that Wi-Fi again, with the # key,
-  and only while calls don't get out. A program of its own does this, `deploy/card/mooring`, because Ahoy itself has no right to change networks.
-- **The setup page** is at `http://ahoy.local`, only on the home network, and open to everybody there. So it never shows names or
-  calls, and what could hurt needs more: a captain who lost every phone has to sign in to the family's Tailscale account again.
-  Until they have, the other captains hear of it, and no other browser at home sees the page to sign in.
-- **The address** comes from Tailscale's Funnel, which is built in. Phones outside reach the box through it. Tailscale passes on what
-  it can't read: the certificate and its key are on the box.
-- **A copy of everything** can be saved in the Helm and is always locked with a password. A box brings one back only while it has no family.
-  Then it is as it was on that day, with phones and people that have been removed since. So the Helm asks a captain to look them over.
-
-A Raspberry Pi with a [2-Mics Pi HAT](../deploy/hat/README.md) needs neither adapter nor telephone: `--hat` makes the board
-one more telephone of `ahoy bridge` or `ahoy box`, and its button is the hook and the dial. With a USB number pad it
-dials like any other phone. A speaker and microphones in the open need what a handset doesn't: `internal/hat` takes the
-speaker's sound out of what the microphones hear, so nobody hears their own echo. The microphones are on only while it rings,
-while somebody has pressed the button or a key to call or to listen, and for a check of the sound, which somebody starts by
-holding the button while calls don't work yet, or with `ahoy sound --try`. When nobody answers, such a telephone doesn't offer to record a message: a microphone could stay on in a room that everybody has left.
-
-Any other Linux computer can do the same with `--phone`, see [the guide](any-computer.md). It uses the sound card it finds. That one
-has to do 48,000 numbers a second, as nearly all of them can, or another multiple of 8,000. Ahoy turns them into the 8,000 of a
-telephone. A sound card that can both play and listen comes first, and one with a USB plug before one that is built in.
+- The [local setup page](http://ahoy.local) is open on your home network. It reports hardware and connection status.
+  A link opens the secure Helm, where the paired phone’s permissions still apply.
+- [Tailscale Funnel](https://tailscale.com/docs/features/tailscale-funnel) provides the public HTTPS address.
+  The Pi holds the certificate key. You can also [use your own address](install.md).
+- The application stores family data in SQLite. The box also keeps local files, including its network identity.
+  A password-protected [box backup](install.md#backups) moves that identity and the family data to a fresh box.
+  Only run one copy of the box at a time.
 
 ## The parts
 
-| | |
+| Source | Responsibility |
 |---|---|
-| `cmd/ahoy` | the program and its commands |
-| `rules` | who may call whom, when, and how long |
-| `protocol` | what phones, the Helm and the server say to each other |
-| `internal/server` | homes, crews, ringing, invites |
-| `internal/store` | the SQLite file |
-| `internal/relay` | STUN and TURN, on UDP and inside https |
-| `internal/sipua`, `internal/sipline` | SIP, and lines to other phone systems |
-| `internal/bridge`, `internal/media`, `line` | the client without a screen, and its sound |
-| `internal/gangway`, `internal/outside`, `internal/chest` | the box: its setup page, its address, and the copy of everything |
-| `internal/ata`, `internal/light`, `deploy/bridge`, `deploy/card` | the box: the phone adapter, its light, its installation, its memory card |
-| `internal/mooring`, `internal/dhcp` | the box: its Wi-Fi, and the addresses it gives out |
-| `internal/hat`, `deploy/hat` | a computer that is a phone itself: the Raspberry Pi with a sound board on top, or any other with a headset |
-| `web/app` | the phone app and the Helm, in plain JavaScript. There is no build step |
-| `test` | whole families in real browsers, with real sound |
+| [cmd/ahoy](../cmd/ahoy) | Commands and startup |
+| [rules](../rules) and [protocol](../protocol) | Call policy and the messages phones exchange with the server |
+| [internal/server](../internal/server) and [internal/store](../internal/store) | Homes, pairing, crews, routing, history, and the database |
+| [internal/hat](../internal/hat) and [deploy/hat](../deploy/hat) | Audio, buttons, keypad, and Pi installation |
+| [internal/bridge](../internal/bridge), [internal/media](../internal/media), and [line](../line) | Screenless phones and audio |
+| [internal/relay](../internal/relay) | Finding a path between phones and relaying sound |
+| [internal/sipua](../internal/sipua) and [internal/sipline](../internal/sipline) | Accounts and calls through a phone system |
+| [internal/gangway](../internal/gangway), [internal/outside](../internal/outside), and [internal/chest](../internal/chest) | Local setup, the public address, and backups |
+| [web/app](../web/app) and [demo](../demo) | The web app, the Helm, and the simulated family |
+| [test](../test) | Browser calls, a local phone system, and an [emulated ARM phone](../test/hat/README.md) |
