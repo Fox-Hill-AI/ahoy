@@ -19,6 +19,10 @@ A Raspberry Pi can do both jobs. If another family hosts your account, you only 
 Try a USB keyboard before buying a separate keypad. If you use the board button alone, press once for the first person,
 twice for the second, and so on. You can print the names and flags from **Settings → Manage home phone**.
 
+Want a key for each name? [Try the hardware previews](../hardware/README.md) on your computer.
+The Keybow plugs into USB. Grid R4 combines the speaker, keypad, and Pi in a printable case.
+Both are prototypes. Start with the audio setup you know works.
+
 You can mix these. A kid’s Pi and tablet can ring for the same call.
 Dad can use [one flag for his app and cell number](routing.md) on both.
 

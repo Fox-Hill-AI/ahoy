@@ -152,7 +152,7 @@ server {
 ## 2. Install the program
 
 Choose the [release](https://github.com/Fox-Hill-AI/ahoy/releases) for your system. Compare the file’s SHA-256
-checksum with `SHA256SUMS` for that release. Backup numbers and **Manage home phone** are new since v0.1.0.
+checksum with `SHA256SUMS` for that release. Choose v0.4.0 or later for backup numbers and updates from the Helm.
 
 To build the downloads from a checkout on Linux, install Go 1.27.5 or newer, `dpkg-deb`, and `zip`.
 Run `sh deploy/release.sh 0.0.1 /tmp/ahoy-build`. Use a fresh output directory.
@@ -250,7 +250,8 @@ docker compose cp ahoy:/data/backup.db .
 Save a copy before each update. A new version can migrate the database on startup.
 An older program may refuse to open the migrated file. Keep the matching old version and a pre-update backup together.
 
-**Boxes.** From a captain’s phone in the hosting home, open **Settings → New versions**.
+**Boxes.** From a captain’s phone in the hosting home, open **Settings → New versions → Look now**.
+On a Pi you can also check under **Manage home phone**. A v0.1.0 installation needs a manual upgrade first.
 [Read the Pi update steps](build.md#when-theres-a-newer-ahoy). If you install a package by hand,
 the box uses the newer of the package and the version installed through the Helm.
 

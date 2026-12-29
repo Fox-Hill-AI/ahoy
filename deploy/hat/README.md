@@ -29,10 +29,10 @@ for **Settings → Manage home phone**. [Set the order of the keys and add a bac
 
 ## Update an installed phone
 
-For a regular release, open **Settings → New versions** in the Helm.
+For a regular release, open **Settings → New versions → Look now** in the Helm.
+Starting with v0.4.0, you can also do this under **Manage home phone**.
 [Read the update steps](../../docs/build.md#when-theres-a-newer-ahoy) before starting.
-Use the manual steps below for an older card or to update the service, sound board files, and recovery program.
-
+Use the steps below for a v0.1.0 card or to update the service, sound board files, and recovery program.
 
 [Save a copy](../../docs/install.md#backups) before updating. Keep the old card or a separate copy from before the upgrade.
 A newer program can change the database so an older version can’t read it.

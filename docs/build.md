@@ -29,7 +29,7 @@ You can call other Ahoy phones without buying a phone line. [Compare other build
 
 1. Install [Raspberry Pi Imager](https://www.raspberrypi.com/software/).
 2. Download [ahoy-hat-card.zip](https://github.com/Fox-Hill-AI/ahoy/releases/latest/download/ahoy-hat-card.zip)
-   or [build the files from your checkout](#build-the-card-files-from-source). The v0.1.0 download predates backup numbers.
+   or [build the files from your checkout](#build-the-card-files-from-source).
 3. In Imager, choose your Pi. Under **Raspberry Pi OS (other)**, choose **Raspberry Pi OS Lite (64-bit)**.
    Select your spare card.
 4. Set the hostname to `ahoypi`. Ahoy uses `ahoy.local` for its own setup page. Choose a username and password.
@@ -73,23 +73,36 @@ Then [get your address and make the first call](parents.md#set-it-up-together).
 
 - Put Dad on key **1**. [Add a backup number](routing.md) if he should get a call on his cell when he misses the app.
 - Open **Settings → Manage home phone → Print a card** to make a speed dial card. **Include key labels** adds a flag and digit for each active key.
+- [Try a Keybow or a printed Grid](../hardware/README.md). You can test the layout in a browser before buying parts.
 - [Try a project together](projects.md). You can see what a microphone hears.
 
 ## When there’s a newer Ahoy
 
-On a supported box, a captain can open **Settings → New versions** or use the notice in the Helm.
+Use a captain’s phone paired with the family that runs the Pi. Your Pi needs an internet connection.
+It can check for signed releases when you open the Helm. You decide when to install one.
 
-1. [Save a copy](install.md#backups). Have another phone ready for emergencies.
-2. Tap **Update now**. Ahoy waits for a quiet moment. Calls, including emergency calls, won’t work
-   during the restart, which takes about a minute.
-3. Wait for the [trial](how-it-works.md#updates) to finish before changing settings.
+1. Open **Settings → Manage home phone**. Under **New versions**, tap **Look now**.
+   You’ll find the same controls in **Settings**. When a release is available, its name and notes appear here.
+2. [Save a copy](install.md#backups) and keep the password. Have another phone ready for emergencies.
+3. Tap **Update now**. You can close the page. The Pi waits until calls and recordings finish.
+   Calls, including emergency calls, won’t work during the restart, which takes about a minute.
+4. Reopen the Helm. Tap **Load it** if prompted. Wait for the [trial](how-it-works.md#updates) to finish before changing settings.
    If the new version fails, the box can go back to its earlier program and data. Changes during the trial can be lost.
-4. Check the version and call each other.
+5. Check the version under **Manage home phone**. Check who’s on each key and call each other.
+
+This updates Ahoy. Use the [Pi installer](../deploy/hat/README.md#update-an-installed-phone) to update
+the startup service, recovery program, or sound board files.
 
 ### If you don’t see the update button
 
+**Look now** without **Update now** means there’s no release to install yet. If the last check failed,
+check the Pi’s internet connection and try again. **Send a test build** is for developers.
+You can leave it off for regular releases.
 
-1. Check the version in **Settings** against the [release notes](https://github.com/Fox-Hill-AI/ahoy/releases).
+If **New versions** is missing altogether, check that you’re a captain in the home that runs the Pi.
+The v0.1.0 card needs a one-time manual upgrade to get the updater.
+
+1. Compare the version in **Settings** with the [release notes](https://github.com/Fox-Hill-AI/ahoy/releases/latest).
    A custom build can be ahead of the newest public download.
 2. [Save a copy](install.md#backups) and check that you have the downloaded file and its password.
    Save any volume changes in `hat.txt` separately.

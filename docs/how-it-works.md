@@ -109,7 +109,8 @@ That local audio connection is unencrypted. Its setup WiFi and adapter provision
 
 ## Updates
 
-The family that hosts an Ahoy box can update it from the Helm. A captain starts the update.
+The family that hosts an Ahoy box can [update it from the Helm](build.md#when-theres-a-newer-ahoy).
+A captain starts the update. **Look now** checks for a release without installing it.
 Standalone servers, Docker containers, and computers that run only the phone use [manual updates](install.md#updates).
 
 1. **Look.** With the Helm open, the box can check GitHub once a day for a release list.

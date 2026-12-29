@@ -32,20 +32,21 @@ To call a cell number or landline, connect [your own calling service](docs/lines
 |---|---|
 | A Raspberry Pi and a spare microSD card | [Pick the parts and write the card](docs/build.md). The Pi runs everything Ahoy needs at home. |
 | An Ahoy phone that already rings | Open [ahoy.local](http://ahoy.local) on your home WiFi. Use the secure link there for your family’s app. |
+| A Pi that’s ready for a keypad or a case | [Try the Keybow or print a Grid](hardware/README.md). You can try the controls in a browser before buying parts. |
 | An invitation from another family | Open their link on your phone. [Set up a tablet or old phone](docs/old-phones.md) for your kid. Their computer hosts your family’s data. |
 | An old laptop or spare PC | [Use Linux and a USB headset](docs/any-computer.md), or [run the server](docs/install.md) and use a browser as the phone. |
 
-These guides follow the source here. **Home phone management and backup numbers are new since
-[v0.1.0](https://github.com/Fox-Hill-AI/ahoy/releases/tag/v0.1.0).**
-Check the [release notes](https://github.com/Fox-Hill-AI/ahoy/releases) before you download a card.
-You can also [build a card from this checkout](docs/build.md#build-the-card-files-from-source).
+**Already running Ahoy?** Open **Settings → New versions → Look now** on a paired captain’s phone.
+If you’re on v0.1.0, [upgrade the card once](docs/build.md#if-you-dont-see-the-update-button).
+From v0.4.0 on, you can [install a signed release](docs/build.md#when-theres-a-newer-ahoy) from your phone.
+See the [latest downloads](https://github.com/Fox-Hill-AI/ahoy/releases/latest).
 
 ## Run the phone from your cell
 
 The **Helm** is the part of the app where parents manage the phone. A parent with these controls is a **captain**.
 The people a kid can call are their **crew**.
 
-- Open **Settings → Manage home phone** to see the Pi, change the speed dials, or print a card for the keypad.
+- Open **Settings → Manage home phone** to see the Pi, change the speed dials, print a card, or check for updates.
 - Tap Dad’s flag and choose **Add a backup number**. The Pi tries his app for up to 15 seconds. If there’s no connected app or notification address, it can try the number right away. [See exactly when it dials](docs/routing.md).
 - Open your kid’s page to set school hours, bedtime, and time with friends. For calls between families, both families have a say.
 - Use **Settings → Save a copy** before you change the card. [Keep the file and its password](docs/install.md#backups).
@@ -87,7 +88,8 @@ For a phone on another device, [give the server an HTTPS address](docs/install.m
 |---|---|---|
 | A Raspberry Pi 3 with a ReSpeaker 2-Mics Pi HAT V2.0 | Setup with Tailscale, calls, USB keyboard dialing, and phone calls through Callcentric | Long calls, loudspeaker echo, and a dedicated number pad |
 | Chromium, the Ahoy server, and a local Asterisk phone system | Calling Dad from a simulated home phone, answering in the app, falling back to the number, and calling back with permission | A real cell on WiFi and mobile data, carrier voicemail, and calls with a locked screen |
-| A Linux box under test | [Updating from the Helm](docs/how-it-works.md#updates), including rollback when the new program fails or stops responding | An update on a physical Pi during everyday use |
+| A Raspberry Pi and a Linux test box | Installing a test build from the Helm on the Pi, plus [automatic rollback](docs/how-it-works.md#updates) on Linux when the new program fails or stops responding | Recovery on a physical Pi after a failed update |
+| Grid and Keybow prototypes | Offline previews, keypad programs with simulated switches, and printed label dimensions | Physical fit, a real USB keypad, and the speaker in the printed case |
 | An emulated ARM computer | The button, keypad, audio, and echo control with simulated hardware | Different boards, speakers, and microphones |
 | Automated setup and recovery | A first call and a move to a replacement box with simulated hardware and Tailscale | Restoring a family to a second physical Pi |
 | Other setups | Chromium calls through a relay, Linux packages, and Docker startup | Other browsers, providers, home routers, and day-to-day use |

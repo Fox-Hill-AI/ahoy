@@ -16,7 +16,7 @@ on the way out the door, or when Dad’s away. The Pi decides which phone to rin
 - Make an [Ahoy call](parents.md#set-it-up-together) between the Pi and Dad’s web app. Leave the app open for this first call.
 - Connect [a phone line](lines.md) in **Settings**. You need a calling service that can dial Dad’s cell.
   Check the rates. The service can charge for a call that goes to voicemail.
-- Use a captain’s phone in the family that runs the Pi. **Manage home phone** and backup numbers are new since v0.1.0.
+- Use a captain’s phone in the family that runs the Pi. Use Ahoy v0.4.0 or later.
   [Check your build](build.md#when-theres-a-newer-ahoy) if the controls are missing.
 
 ## Set it up
@@ -40,12 +40,13 @@ The kid’s app shows Dad’s name and flag. The backup number stays in the Helm
 Otherwise, use **A grandparent or grown-up** to invite him. Choose **Settings → Add a grown-up** only if he should
 also manage the kids’ phones. You can add a backup number to a grown-up in your own home.
 
-**Dad and Dad cell both have a key?** Open the entry for Dad’s app. Tap **Add a backup number → Use a number in this crew**.
+**Dad appears twice?** Open the entry for Dad’s app. Tap **Add a backup number → Use a number in this crew**.
 Choose Dad cell, check the number, and tap **Save backup number**. Read the changes before you tap **Combine entries**.
 
-Dad keeps his app flag, hours, and permissions. The separate number entry goes away. Later keys move up one place.
-Check the order and print a new card. Calls from the number need fresh permission. Only grown-up numbers your kid can
-call through a saved line appear in the list.
+Dad keeps his app flag, hours, and permissions. He takes the earlier spot. If his cell was on key **9** and his app
+was eleventh, **9** now rings his app first. People after the later entry move up one place.
+Check the order and print a new card. Calls from the number need fresh permission. The list shows grown-up numbers
+your kid can call through a saved line.
 
 ## What happens when your kid calls
 
@@ -90,6 +91,9 @@ Dad stays in the crew. To change a number or a line, open the same screen and sa
 A backup number starts out for outgoing calls only. Dad can still call from Ahoy if your rules allow it.
 To take calls from his regular number too, turn on **Allow calls from this number**. Check that Dad can call your kid
 in the crew and that the same line rings your kid. Recheck this permission when you change the number or line.
+
+To let Dad reach the kids at bedtime too, turn on **Any time** on his flag in the crew.
+It applies to his app and to calls you’ve allowed from his number, even during quiet time.
 
 The phone company supplies the caller ID. [Someone can fake it](https://consumer.ftc.gov/consumer-alerts/2016/05/scammers-can-fake-caller-id-info).
 The app labels these calls **by phone**. Leave callbacks off if you only need your kid to reach Dad.

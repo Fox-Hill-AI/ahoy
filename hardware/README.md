@@ -19,5 +19,5 @@ For Grid, start with the [build guide](grid/Build.pdf), [parts list](grid/Parts.
 [two-key test print](grid/print/00_fit/try_a_key.3mf). Check the fit with your actual switches.
 The Keybow has different spacing and needs its own keycaps.
 
-Keep the wiring, keypad program and print files for each design together. Check [Grid’s speaker connection](grid/Engineering.md)
+Keep the wiring, keypad program, and print files for each design together. Check [Grid’s speaker connection](grid/Engineering.md)
 before changing a working audio setup. The printed case and speaker still need testing on a real build.

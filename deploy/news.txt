@@ -1,2 +1,2 @@
-You can bring a newer Ahoy to your box right here in the Helm now. The box starts it when nobody is on the phone, and goes back
-to the one from before if something doesn't work.
+Your kid presses one key for Dad. Ahoy tries his app for up to 15 seconds, then calls his cell if you’ve added a backup number.
+Open Settings → Manage home phone to choose who’s on each key, print a card, or check for updates.
