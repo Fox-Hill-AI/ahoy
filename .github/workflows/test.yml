@@ -108,3 +108,46 @@ jobs:
           docker compose down
       - name: The newer one has been well for a few minutes, and stays
         run: sudo sh test/update.sh end
+
+  upgrade:
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build a package newer than the first release
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=0.4.0" -o "$RUNNER_TEMP/newer" ./cmd/ahoy
+          sh deploy/server/deb.sh "$RUNNER_TEMP/newer" amd64 0.4.0 dist
+      - name: Set up a box with the published v0.1.0 package
+        run: |
+          curl -fsSL --retry 5 -o first.deb https://github.com/Fox-Hill-AI/ahoy/releases/download/v0.1.0/ahoyphone_amd64.deb
+          echo "59ecd7e5e9f9c6ff950b1df805d8b598effadd6626ce0b91fb78ba8dafc35de5  first.deb" | sha256sum -c
+          sudo apt-get install -yq ./first.deb
+          echo 'AHOY_VOLUME=5' | sudo tee -a /etc/ahoy/box.conf
+          sudo systemctl enable --now ahoy-box
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost/
+          sudo -u ahoy python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect("file:/var/lib/ahoy/ahoy.db?mode=rw", uri=True) as db:
+              db.execute("INSERT INTO settings VALUES (?, ?)", ("upgrade-test", b"kept"))
+          PY
+      - name: Press Enter at the prompt and check the running box
+        run: |
+          echo | sudo apt-get install -yq ./dist/ahoyphone_amd64.deb
+          sudo grep -qx 'AHOY_VOLUME=5' /etc/ahoy/box.conf
+          curl -fsSL --retry 10 --retry-connrefused --retry-delay 1 -o page.html http://localhost/
+          grep -qi ahoy page.html
+          systemctl is-active ahoy-box
+          sudo cmp "/proc/$(systemctl show ahoy-box -p MainPID --value)/exe" "$RUNNER_TEMP/newer"
+          sudo -u ahoy python3 - <<'PY'
+          import sqlite3
+          with sqlite3.connect("file:/var/lib/ahoy/ahoy.db?mode=ro", uri=True) as db:
+              assert db.execute("SELECT value FROM settings WHERE key='upgrade-test'").fetchone() == (b"kept",)
+              assert db.execute("PRAGMA quick_check").fetchone() == ("ok",)
+          PY

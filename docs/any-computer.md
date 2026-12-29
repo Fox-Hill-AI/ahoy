@@ -147,7 +147,10 @@ When nobody’s on a call, run `sudo systemctl restart ahoy-box`.
 
 If you host the home with `ahoy-box`, [check for an update in the Helm](build.md#when-theres-a-newer-ahoy).
 Set `AHOY_UPDATES=off` in `/etc/ahoy/box.conf` to disable automatic checks.
-For a phone that connects to another hub, install the new package.
+
+If you installed v0.1.0, [save a copy](install.md#backups) and [repeat step 3](#3-install-ahoy) once to get the updater.
+If the installer asks about `/etc/ahoy/box.conf`, press Enter to keep your settings.
+For a phone that connects to another hub, repeat step 3 for each update.
 
 ## Keep a laptop awake
 

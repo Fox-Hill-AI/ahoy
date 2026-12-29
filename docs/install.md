@@ -251,9 +251,13 @@ Save a copy before each update. A new version can migrate the database on startu
 An older program may refuse to open the migrated file. Keep the matching old version and a pre-update backup together.
 
 **Boxes.** From a captain’s phone in the hosting home, open **Settings → New versions → Look now**.
-On a Pi you can also check under **Manage home phone**. A v0.1.0 installation needs a manual upgrade first.
-[Read the Pi update steps](build.md#when-theres-a-newer-ahoy). If you install a package by hand,
-the box uses the newer of the package and the version installed through the Helm.
+On a Pi you can also check under **Manage home phone**. [Read the Pi update steps](build.md#when-theres-a-newer-ahoy).
+The box uses the newer of the installed package and the version installed through the Helm.
+
+**Coming from v0.1.0?** That release needs one manual upgrade before you can update from the Helm.
+For the Pi card, [follow the card instructions](build.md#if-you-dont-see-the-update-button).
+If you installed a Debian package, repeat the `wget` and `sudo apt install` commands
+[for a box](#the-short-way-an-ahoy-box). If asked about `/etc/ahoy/box.conf`, press Enter to keep your settings.
 
 **Servers and separate phones.** Install the new package and restart the service. With Docker, rebuild the image.
 

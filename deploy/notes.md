@@ -6,6 +6,8 @@ or check for updates. [Add a backup number](https://github.com/Fox-Hill-AI/ahoy/
 to a grown-up’s flag. If Dad appears twice, combine the entries. He keeps the earlier spot.
 You’ll need an outgoing line. Your provider can charge for these calls. Calls from the number need separate permission.
 
+The Helm also waits until you lift your finger before it refreshes the page, so it won’t miss your tap.
+
 ### If you already have a Pi
 
 [Save a copy before upgrading](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#backups).
@@ -13,8 +15,10 @@ This version changes the database. Keep the old version and its backup together.
 
 - **If you see New versions in Settings**, tap **Look now**, then **Update now**. The Pi waits for calls to finish.
   Keep another phone handy during the restart. Wait for the trial to finish before changing settings.
-- **If you have v0.1.0**, [upgrade the card once](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/build.md#if-you-dont-see-the-update-button).
-  After that, you can install signed releases from the Helm.
+- **If you have v0.1.0**, [upgrade the Pi card](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/build.md#if-you-dont-see-the-update-button)
+  or [install the new Debian package](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#updates).
+  If the installer asks about `box.conf`, press Enter to keep your settings. After this one manual upgrade,
+  you can install signed releases from the Helm on your box.
 
 ### Downloads
 
