@@ -216,7 +216,7 @@ func (d *desk) keep(key string) error {
 }
 
 func (d *desk) note() {
-	d.b.note(Telephone{ID: d.line.ID(), Sign: d.sign(), Here: !d.missing, Up: d.phase != down, Ours: d.link != nil})
+	d.b.note(Telephone{ID: d.line.ID(), Sign: d.sign(), Here: !d.missing, Up: d.phase != down, Keys: !d.bare(), Ours: d.link != nil})
 }
 
 func (d *desk) sign() Sign {

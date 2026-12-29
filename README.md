@@ -98,6 +98,7 @@ day yet. If you try something from the right side, please
 | A real Raspberry Pi 3 with a 2-Mics Pi HAT: the setup with the real Tailscale, the first calls, dialing on the number keys of a USB keyboard, and real phone calls over Callcentric. All other calls on an emulated one | Long calls and many calls on the real one, its echo with a loud speaker, and a number pad of its own |
 | Phones that people make: a page of Python, and the kit's program on an emulated chip, with bad Wi-Fi and power cuts | The kit's program on a real chip, with a real microphone and speaker |
 | A phone from any Linux computer, on two emulated ones: an ordinary PC with the package installed, and an ARM computer with a headset | A real USB headset, speakerphone, or number pad, a real button, and the keypad made of a Raspberry Pi Pico |
+| Updating a box from the Helm: a good version, a broken one, and one that never answers, on a computer with Linux | An update on a real Raspberry Pi, and one from a published release |
 | The Linux package and the Docker image: installed and started on GitHub's computers. The package also on an emulated PC | A family that runs Ahoy with Docker, and home routers |
 
 ## More

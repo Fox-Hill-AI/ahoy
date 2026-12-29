@@ -28,5 +28,8 @@ done
 build windows amd64 "$work/ahoy.exe"
 (cd "$work" && rm -f "$out/ahoy_windows_amd64.zip" && zip -q -X "$out/ahoy_windows_amd64.zip" ahoy.exe LICENSE THIRD_PARTY.md)
 sh deploy/hat/bundle.sh "$out" "$version"
+# The list that boxes look at in the Helm. It needs the key of whoever makes releases, in AHOY_SIGNING_KEY.
+rm -f "$out/update.json" "$out/update.json.sig"
+go run ./deploy/sign "$version" "$out" deploy/news.txt
 (cd "$out" && rm -f SHA256SUMS && sha256sum ./* > SHA256SUMS)
 ls -l "$out"

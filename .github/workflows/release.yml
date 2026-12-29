@@ -1,6 +1,9 @@
 # Builds every download and puts them into a draft. A person looks at it and publishes it, and that also makes the tag. Start it
 # on GitHub under Actions, Release, Run workflow, with the number of the new version. Before that, write into deploy/notes.md
-# what is new.
+# what is new, and into deploy/news.txt the same in a sentence or two, for parents: the Helm shows it next to "Update now".
+#
+# As soon as it is published, every box finds it. The key that signs the list for them is in the environment "release", which
+# only the branch main can use. internal/update/key.go has its public half.
 # In a private copy, where this would cost money, it is skipped. There, run deploy/release.sh VERSION OUT yourself.
 name: Release
 on:
@@ -16,6 +19,7 @@ jobs:
   release:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
+    environment: release
     timeout-minutes: 20
     env:
       VERSION: ${{ inputs.version }}
@@ -27,6 +31,9 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: deploy/release.sh "$VERSION" dist
+        env:
+          AHOY_SIGNING_KEY: ${{ secrets.AHOY_SIGNING_KEY }}
+      - run: test -s dist/update.json.sig # else no box would hear of this version
       - run: gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ahoy $VERSION" --notes-file deploy/notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}

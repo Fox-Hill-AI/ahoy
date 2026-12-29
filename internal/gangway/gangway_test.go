@@ -18,9 +18,18 @@ type fake struct {
 	did string
 	err error
 	ill bool
+
+	trial Trial
 }
 
-func (f *fake) Well() bool { return !f.ill }
+func (f *fake) Well() error {
+	if f.ill {
+		return errors.New("ill")
+	}
+	return nil
+}
+
+func (f *fake) Trial() Trial { return f.trial }
 
 func (f *fake) State(*http.Request) State { return State{Version: "test"} }
 func (f *fake) note(s string) error       { f.did = s; return f.err }
@@ -81,6 +90,12 @@ func TestPage(t *testing.T) {
 		f.ill = c.ill
 		if w := ask(h, "GET", "http://"+Name+"/healthz", ""); w.Code != c.code {
 			t.Errorf("ill %t: %d %s", c.ill, w.Code, w.Body)
+		}
+	}
+	for _, x := range []Trial{{}, {Phone: true}, {Wait: true, Lost: true}, {true, true, true}} {
+		f.trial = x
+		if w := ask(h, "GET", "http://"+Name+"/healthz", ""); ReadTrial(w.Header().Get(TrialHeader)) != x || len(w.Header().Values(TrialHeader)) > 0 != (x != Trial{}) {
+			t.Errorf("%+v arrives as %q", x, w.Header().Get(TrialHeader))
 		}
 	}
 	f.err = Sorry("Not now.")

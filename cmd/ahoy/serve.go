@@ -143,6 +143,7 @@ type terms struct {
 	emergency     string
 	box           string // the secret of a box that runs its telephones in this same program
 	copy          func(ctx context.Context, password string) (string, error)
+	update        server.Updater // nil where the box can't update itself
 	// near is our address in the home network. It is there when the address phones use leads through a tunnel that only
 	// lets https in, so that the relay's own port works at home only.
 	near func() netip.Addr
@@ -173,7 +174,7 @@ func found(t terms) (*company, error) {
 		return nil, err
 	}
 	inside := store.NewSecret()
-	c.s = server.New(server.Config{DB: t.db, Inside: inside, Web: web.App(), Version: version, Log: t.log, URL: t.at, Secure: t.secure, BehindProxy: t.proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Box: t.box, Copy: t.copy, Emergency: strings.FieldsFunc(t.emergency, func(r rune) bool { return r == ',' || r == ' ' })})
+	c.s = server.New(server.Config{DB: t.db, Inside: inside, Web: web.App(), Version: version, Log: t.log, URL: t.at, Secure: t.secure, BehindProxy: t.proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Box: t.box, Copy: t.copy, Update: t.update, Emergency: strings.FieldsFunc(t.emergency, func(r rune) bool { return r == ',' || r == ' ' })})
 	conf := media.Config{Loopback: strings.Contains(t.at, "//localhost")}
 	sound, err := media.NewEngine(conf)
 	if err != nil {

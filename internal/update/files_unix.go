@@ -26,10 +26,29 @@ func free(dir string) (int64, bool) {
 	return int64(s.Bavail) * int64(s.Bsize), true //nolint:unconvert // the types differ from system to system
 }
 
-// own gives a file to whoever had the first one.
-func own(path string, i os.FileInfo) error {
+// own gives a file to whoever had the first one. It takes an open file, because somebody else may already have put another
+// one under its name.
+func own(f *os.File, i os.FileInfo) error {
 	if s, ok := i.Sys().(*syscall.Stat_t); ok {
-		return os.Chown(path, int(s.Uid), int(s.Gid))
+		return f.Chown(int(s.Uid), int(s.Gid))
 	}
 	return nil
+}
+
+// lock waits until nobody else has the file. The lock also ends when its process does.
+func lock(path string) (unlock func(), err error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		if err = syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != syscall.EINTR { //nolint:errorlint // it is never wrapped
+			break
+		}
+	}
+	if err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return func() { _ = f.Close() }, nil
 }

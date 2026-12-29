@@ -53,6 +53,7 @@ type plugged struct {
 	web  *http.Client
 	log  *diary
 	stop func()
+	done chan struct{} // closed when it has ended
 }
 
 func plugIn(t *testing.T, w *harbor.Harbor, dir string, phones ...*simline.Phone) *plugged {
@@ -62,6 +63,11 @@ func plugIn(t *testing.T, w *harbor.Harbor, dir string, phones ...*simline.Phone
 
 func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir string, phones ...*simline.Phone) *plugged {
 	t.Helper()
+	return plugInWith(t, w, func(g *given) { g.dir, g.harbor = dir, networks }, phones...)
+}
+
+func plugInWith(t *testing.T, w *harbor.Harbor, change func(*given), phones ...*simline.Phone) *plugged {
+	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -69,8 +75,9 @@ func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir strin
 	at := ln.Addr().String()
 	ln.Close()
 	log := &diary{}
-	g := given{dir: dir, listen: at, harbor: networks, emergency: "911", loopback: true, quay: "0", more: []line.Provider{simline.Phones(phones)},
+	g := given{listen: at, emergency: "911", loopback: true, quay: "0", more: []line.Provider{simline.Phones(phones)},
 		tune: func(c *outside.Config) { c.Pretend = w.Pretend() }, log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
+	change(&g)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -80,7 +87,7 @@ func plugInAt(t *testing.T, w *harbor.Harbor, networks mooring.Harbor, dir strin
 		}
 	}()
 	jar, _ := cookiejar.New(nil)
-	p := &plugged{t: t, at: "http://" + at, web: &http.Client{Jar: jar, Timeout: 10 * time.Second}, log: log}
+	p := &plugged{t: t, at: "http://" + at, web: &http.Client{Jar: jar, Timeout: 10 * time.Second}, log: log, done: done}
 	p.stop = sync.OnceFunc(func() { cancel(); <-done })
 	t.Cleanup(func() {
 		p.stop()

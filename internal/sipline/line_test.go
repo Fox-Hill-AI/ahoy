@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -105,6 +106,9 @@ func TestALineWithoutRegistration(t *testing.T) {
 		if time.Now().After(end) {
 			t.Skipf("the line is %s: %s", s, why) // the usual port may be taken on this computer
 		}
+	}
+	if all, ready := tr.Now(); !slices.Equal(all, []string{"l"}) || !slices.Equal(ready, all) {
+		t.Errorf("lines %q, of which %q work", all, ready)
 	}
 	invite(t, stranger, "127.0.0.1:5060", "s")
 	invite(t, c, "127.0.0.1:5060", "p")

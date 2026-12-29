@@ -94,6 +94,7 @@ nobody can look it up for you. If the Raspberry Pi or its memory card ever break
 | See who called, and when | **Calls**. You see names and times. Ahoy has no button to listen in, and it doesn't record calls |
 | Share the job | **Settings**, then **Add a grown-up**. You both see who changed what |
 | Keep curious fingers out | **Settings**, then **Set four digits** |
+| Get the newest Ahoy | The Helm tells you when there's one. Press **Update now**. For about a minute no calls get through, not even to 911 |
 
 Nothing about the rules is secret. The app shows your kid the hours you set, and tells them when you change something. The phone you
 built has no screen, so tell them yourself.

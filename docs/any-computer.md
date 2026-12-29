@@ -138,6 +138,13 @@ All of these are lines in `/etc/ahoy/box.conf`. A line counts only without the `
 | `AHOY_MIC=Webcam` | Another one for the microphone, if your speaker has none |
 | `AHOY_EMERGENCY=999,112` | The emergency numbers where you live, if that isn't the US or Canada. The usual one comes first. If this phone joined another Ahoy, [set it there](install.md#outside-the-us-and-canada) |
 | `AHOY_BUTTON=17` | A real button on a Raspberry Pi. See [Things to try](projects.md#add-a-big-button) |
+| `AHOY_UPDATES=off` | Never ask GitHub for a newer Ahoy |
+
+## When there's a newer Ahoy
+
+The Helm tells you, on its first page. Press **Update now**. It works like on [the phone from the kit](build.md#when-theres-a-newer-ahoy). It's
+for a computer that runs `ahoy-box` for your own family. On a computer that is only a phone, or that belongs to another Ahoy, install the
+newer package instead.
 
 ## Keep a laptop awake
 

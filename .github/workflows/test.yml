@@ -58,7 +58,7 @@ jobs:
   install:
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -81,6 +81,10 @@ jobs:
           grep -qi ahoy page.html
           sudo systemctl stop ahoy-box
           sudo journalctl -u ahoy-box --no-pager | tail -20
+      - name: Bring a newer Ahoy to it, and a broken one
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=test" -o "$RUNNER_TEMP/newer" ./cmd/ahoy
+          sudo sh test/update.sh start "$RUNNER_TEMP/newer"
       - name: Build the image and start it as the guide says
         run: |
           sed -i 's/AHOY_DOMAIN: ahoy.example.com/AHOY_LISTEN: ":8080"/' compose.yaml
@@ -92,3 +96,5 @@ jobs:
           docker compose cp ahoy:/data/backup.db copy.db
           test -s copy.db
           docker compose down
+      - name: The newer one has been well for a few minutes, and stays
+        run: sudo sh test/update.sh end

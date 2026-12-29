@@ -12,6 +12,7 @@ put() { install -D -m "$1" "$2" "$tree$3"; }
 put 755 "$program" /usr/bin/ahoy
 put 644 "$here/ahoy.service" /usr/lib/systemd/system/ahoy.service
 put 644 "$here/ahoy-box.service" /usr/lib/systemd/system/ahoy-box.service
+put 644 "$here/ahoy-keeper.service" /usr/lib/systemd/system/ahoy-keeper.service
 put 644 "$here/ahoy-phone.service" /usr/lib/systemd/system/ahoy-phone.service
 put 644 "$here/ahoy.sysusers" /usr/lib/sysusers.d/ahoy-server.conf
 put 640 "$here/ahoy.conf" /etc/ahoy/ahoy.conf
@@ -66,7 +67,8 @@ cat > "$tree/DEBIAN/postrm" <<'END'
 #!/bin/sh
 set -e
 [ ! -d /run/systemd/system ] || systemctl daemon-reload
-# "purge" keeps /var/lib/ahoy: it is a family's data, and only a person should delete it.
+# "purge" keeps /var/lib/ahoy: it is a family's data, and only a person should delete it. The other folder has only programs.
+[ "$1" != purge ] || rm -rf /var/lib/ahoy-keeper
 END
 chmod 755 "$tree/DEBIAN/postinst" "$tree/DEBIAN/prerm" "$tree/DEBIAN/postrm"
 mkdir -p "$out"

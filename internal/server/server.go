@@ -5,8 +5,11 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -53,6 +56,8 @@ type Config struct {
 	// Copy packs everything this server and its box remember into one file that
 	// is locked with a password, and says where it is. May be nil.
 	Copy func(ctx context.Context, password string) (file string, err error)
+	// Update brings newer versions of Ahoy here. Nil where somebody else has to do that.
+	Update Updater
 }
 
 // Pusher sends a web push message to a browser that is not open.
@@ -91,6 +96,7 @@ type Server struct {
 	db        *store.DB
 	log       *slog.Logger
 	cfg       Config
+	build     string // of the web app
 	emergency map[string]bool
 	trunk     Trunk
 	limits    limiter
@@ -108,6 +114,7 @@ type Server struct {
 	free    func() (bytes int64, ok bool) // on the disk
 	copy    ready
 	copying bool
+	taking  int // copies on their way to a phone
 	closed  bool
 	wakes   sync.WaitGroup
 }
@@ -125,6 +132,9 @@ func New(cfg Config) *Server {
 	for _, n := range cfg.Emergency {
 		s.emergency[n] = true
 	}
+	if cfg.Web != nil {
+		s.build = buildOf(cfg.Web)
+	}
 	return s
 }
 
@@ -136,6 +146,25 @@ func (s *Server) Known(key string) bool {
 
 // Spend slows down whoever ties one string after the other. It is like gentle, but doesn't count against the app.
 func (s *Server) Spend(from string, n float64) bool { return s.limits.spend("line "+from, n) }
+
+// buildOf is short for all files of the web app. The version alone isn't enough: people who work on Ahoy have many builds
+// with the same one.
+func buildOf(web fs.FS) string {
+	all := sha256.New()
+	err := fs.WalkDir(web, ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b, err := fs.ReadFile(web, name)
+		fmt.Fprintf(all, "%s %d\n", name, len(b))
+		all.Write(b)
+		return err
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(all.Sum(nil))[:12]
+}
 
 // SetTrunk connects the server to its lines. Call it once, before Run.
 func (s *Server) SetTrunk(t Trunk) { s.trunk = t }
@@ -507,7 +536,7 @@ func (s *Server) files() http.Handler {
 	if s.cfg.Web == nil {
 		return http.NotFoundHandler()
 	}
-	tag := `"` + url.PathEscape(s.cfg.Version) + `"`
+	tag := `"` + url.PathEscape(s.cfg.Version) + "-" + s.build + `"`
 	files := http.FileServerFS(s.cfg.Web)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.cfg.Version != "" && s.cfg.Version != "dev" {
