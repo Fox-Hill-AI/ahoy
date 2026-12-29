@@ -29,6 +29,11 @@ for **Settings → Manage home phone**. [Set the order of the keys and add a bac
 
 ## Update an installed phone
 
+For a regular release, open **Settings → New versions** in the Helm.
+[Read the update steps](../../docs/build.md#when-theres-a-newer-ahoy) before starting.
+Use the manual steps below for an older card or to update the service, sound board files, and recovery program.
+
+
 [Save a copy](../../docs/install.md#backups) before updating. Keep the old card or a separate copy from before the upgrade.
 A newer program can change the database so an older version can’t read it.
 
@@ -43,6 +48,30 @@ sudo reboot
 These commands also run the installer if first boot didn’t. After the restart, check the version and hardware
 on [ahoy.local](http://ahoy.local). Confirm your key assignments in the Helm. Make an app call in both directions
 before trying an ordinary number. Never start two boxes with the same restored identity.
+
+To run the installer over SSH from the directory where you unpacked the bundle, use these commands.
+
+```sh
+scp -r ahoy NAME@ahoypi.local:
+ssh -t NAME@ahoypi.local "sudo sh ahoy/install.sh && sudo reboot"
+```
+
+Check `sudo journalctl -u ahoy-keeper -b` on the Pi for progress.
+`readlink /run/ahoy-keeper/ahoy` shows which program runs. The card supplies `/opt/ahoy/ahoy`.
+
+## Your own builds
+
+On an isolated development Pi, the installer accepts `--test-builds`. This enables
+**Settings → New versions → Send a test build**. It takes the program from `ahoy-hat-card.zip`.
+
+> [!WARNING]
+> Any captain in the hosting home can then run an unsigned program as `ahoy` with access to the home’s data.
+> Keep this off on the family phone.
+
+The build stays until another test build, a newer release, or a manual install replaces it.
+Remove `AHOY_TEST_BUILDS=true` from `/etc/ahoy/box.conf` to turn the feature off.
+On restart the box returns to the installed program. If that program predates a database change,
+install a compatible version first or restore a matching backup.
 
 ## The button and the lights
 

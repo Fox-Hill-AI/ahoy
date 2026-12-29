@@ -77,7 +77,8 @@ type Phone struct {
 // Box does what the page asks for.
 type Box interface {
 	State(r *http.Request) State
-	Well() bool                                        // everything that should run does
+	Well() error                                       // nil when everything that should run does
+	Trial() Trial                                      // of a new version, empty without one
 	Ring()                                             // all new telephones
 	Look(ctx context.Context) error                    // for adapters
 	Install(adapter, password string) error            // starts to set one up
@@ -88,6 +89,46 @@ type Box interface {
 	Welcome() error                                    // one more adapter may come
 	// Restore starts over with a copy of another box.
 	Restore(ctx context.Context, password string, copied io.Reader) error
+}
+
+// Trial is what the keeper wants to know about a new version besides whether the box is well.
+type Trial struct {
+	Phone bool // somebody is on the phone, or was about to be: this is no moment to end
+	Wait  bool // somebody has asked for the version from before, and it comes when nobody is on the phone
+	// Lost is true when the box isn't well only because something from before the update is missing. That may have
+	// another reason.
+	Lost bool
+}
+
+// TrialHeader comes with the answer to /healthz while a new version is on trial.
+const TrialHeader = "Ahoy-Trial"
+
+func (t Trial) String() string {
+	var all []string
+	for _, x := range []struct {
+		is   bool
+		word string
+	}{{t.Phone, "phone"}, {t.Wait, "wait"}, {t.Lost, "lost"}} {
+		if x.is {
+			all = append(all, x.word)
+		}
+	}
+	return strings.Join(all, " ")
+}
+
+// ReadTrial is the way back from String. It skips what it doesn't know.
+func ReadTrial(s string) (t Trial) {
+	for _, w := range strings.Fields(s) {
+		switch w {
+		case "phone":
+			t.Phone = true
+		case "wait":
+			t.Wait = true
+		case "lost":
+			t.Lost = true
+		}
+	}
+	return t
 }
 
 // A copy may take a while on its way from a phone to the box. But when nothing comes for a minute, nothing will.
@@ -129,8 +170,11 @@ func Handler(b Box, app fs.FS, ours func(host string) bool) http.Handler {
 	// Whoever looks after the box asks this, above all when a new version is on trial: see deploy/card/keeper.
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if !b.Well() {
-			http.Error(w, "not well", http.StatusServiceUnavailable)
+		if t := b.Trial(); t != (Trial{}) {
+			w.Header().Set(TrialHeader, t.String())
+		}
+		if err := b.Well(); err != nil {
+			http.Error(w, "not well: "+err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = io.WriteString(w, "ok\n")

@@ -28,7 +28,7 @@ flags="-s -w -X main.version=$version"
 if [ -n "${AHOY_UPDATES:-}${AHOY_UPDATE_KEY:-}" ]; then
 	[ "$(printf %s "${AHOY_UPDATE_KEY:-}" | base64 -d | wc -c)" = 32 ] || { echo "AHOY_UPDATE_KEY isn't a public key" >&2; exit 1; }
 	echo "${AHOY_UPDATES:-}" | grep -Eq '^https?://[A-Za-z0-9./_~%:-]+$' || { echo "AHOY_UPDATES isn't a web address" >&2; exit 1; }
-	flags="$flags -X main.updates=$AHOY_UPDATES -X main.updateKey=$AHOY_UPDATE_KEY"
+	flags="$flags -X main.updates=$AHOY_UPDATES -X main.updateKey=$AHOY_UPDATE_KEY -X github.com/Fox-Hill-AI/ahoy/internal/update.makers=$AHOY_UPDATE_KEY"
 fi
 sed -i "s|-s -w|$flags|" "$work/ahoy/config.json"
 [ "$(grep -c "main.version=$version" "$work/ahoy/config.json")" = 3 ] # Ahoy, the keeper and the mooring

@@ -30,7 +30,7 @@ type maker struct {
 	key   ed25519.PrivateKey
 	mu    sync.Mutex
 	files map[string][]byte
-	slow  chan struct{} // if set, a program stops coming after its first byte until this is closed
+	slow  chan struct{} // if set, a program stops coming after its first two bytes until this is closed
 }
 
 func newMaker(t *testing.T) *maker {
@@ -47,7 +47,7 @@ func newMaker(t *testing.T) *maker {
 		}
 		if slow != nil && strings.HasPrefix(r.URL.Path, "/get/ahoy-") {
 			w.Header().Set("Content-Length", "3")
-			_, _ = w.Write(b[:1])
+			_, _ = w.Write(b[:2])
 			w.(http.Flusher).Flush()
 			select {
 			case <-slow:
@@ -694,7 +694,7 @@ func TestKeeperTrustsNobody(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				t.Fatal("the keeper waits for ever")
 			}
-			h.want(h.kept(), "")
+			h.want(strings.TrimPrefix(h.kept(), "state.2.json state.json"), "")
 			if exists(filepath.Join(h.home, "update")) {
 				t.Fatal("it stays there")
 			}

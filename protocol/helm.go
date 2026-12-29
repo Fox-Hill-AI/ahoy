@@ -215,6 +215,35 @@ type ServerStatus struct {
 	Full bool `json:"full,omitempty"`
 	// Others are the other families on this server, for the owner only.
 	Others []Neighbor `json:"others,omitempty"`
+	// Update is about newer versions of Ahoy, for the owner only. It is missing where Ahoy can't update itself.
+	Update *Update `json:"update,omitempty"`
+}
+
+// Update is what a captain sees of a newer Ahoy.
+type Update struct {
+	// State is empty while nothing goes on, or "looking", "coming" (it is on its way, see Percent), "waiting" (until
+	// nobody is on the phone), "starting", "trying" while a new version still has to show that it runs well, or
+	// "returning" when the version from before starts as soon as nobody is on the phone.
+	State   string `json:"state,omitempty"`
+	Percent int    `json:"percent,omitempty"`
+	// Off is true when nobody has told this Ahoy where to look for newer versions.
+	Off bool `json:"off,omitempty"`
+	// New is a version that can be had, or the one that State is about, and Notes say what is new in it.
+	New   string `json:"new,omitempty"`
+	Notes string `json:"notes,omitempty"`
+	// Looked is when Ahoy last asked and got an answer.
+	Looked *time.Time `json:"looked,omitempty"`
+	// Files is true when a captain may send a program of their own: a test build. Test is true while one is running.
+	Files bool `json:"files,omitempty"`
+	Test  bool `json:"test,omitempty"`
+	// Problem says in plain words why the last try to look or to bring it here didn't work.
+	Problem string `json:"problem,omitempty"`
+	// Back is a version that didn't run well here, so that the one from before is back. It stays until a captain has
+	// seen it.
+	Back string `json:"back,omitempty"`
+	// Passed is a newer version that was given up here, also when a captain wanted to go back. The box doesn't get it
+	// again, only the next one.
+	Passed string `json:"passed,omitempty"`
 }
 
 // Neighbor is another family on the same server.

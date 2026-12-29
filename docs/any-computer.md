@@ -143,6 +143,12 @@ When nobody’s on a call, run `sudo systemctl restart ahoy-box`.
 | `AHOY_EMERGENCY=999,112` | Example only. [Configure local emergency numbers on the server](install.md#outside-the-us-and-canada). |
 | `AHOY_BUTTON=17` | [Add a button](projects.md#add-a-big-button) to a Pi with a free GPIO 17. |
 
+## When there’s a newer Ahoy
+
+If you host the home with `ahoy-box`, [check for an update in the Helm](build.md#when-theres-a-newer-ahoy).
+Set `AHOY_UPDATES=off` in `/etc/ahoy/box.conf` to disable automatic checks.
+For a phone that connects to another hub, install the new package.
+
 ## Keep a laptop awake
 
 Closing the lid can put the whole home phone system to sleep. On a dedicated laptop using systemd-logind,

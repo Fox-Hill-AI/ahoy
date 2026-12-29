@@ -249,7 +249,12 @@ docker compose cp ahoy:/data/backup.db .
 
 Save a copy before each update. A new version can migrate the database on startup.
 An older program may refuse to open the migrated file. Keep the matching old version and a pre-update backup together.
-Use the [Pi update steps](build.md#when-theres-a-newer-ahoy) for the card. For the package, install the newer package and restart the service you use.
+
+**Boxes.** From a captain’s phone in the hosting home, open **Settings → New versions**.
+[Read the Pi update steps](build.md#when-theres-a-newer-ahoy). If you install a package by hand,
+the box uses the newer of the package and the version installed through the Helm.
+
+**Servers and separate phones.** Install the new package and restart the service. With Docker, rebuild the image.
 
 ### If every captain loses access
 

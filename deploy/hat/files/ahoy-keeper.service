@@ -1,0 +1,36 @@
+[Unit]
+Description=Tries out a newer Ahoy, and goes back if it doesn't run well
+# ahoy-box starts this after each of its own starts. When there is nothing new to try, it ends at once.
+PartOf=ahoy-box.service
+# A new version that breaks right away starts a few times in a few seconds, and each start needs somebody to watch it.
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=-/etc/ahoy/box.conf
+Environment=AHOY_KEEPER=/var/lib/ahoy-keeper
+ExecStart=/opt/ahoy/ahoy keep watch
+Restart=on-failure
+RestartSec=5
+StateDirectory=ahoy-keeper
+# It asks the box how it is, and tells systemd to start it again. The copies of the family's data belong to Ahoy, and it
+# looks whether they are whole before it goes back to them.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+InaccessiblePaths=-/var/lib/ahoy
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+MemoryMax=100M

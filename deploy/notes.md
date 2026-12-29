@@ -18,6 +18,9 @@ This version changes the database. Keep the old version and its backup together.
 
 Compare your download’s SHA-256 checksum with its entry in **SHA256SUMS**.
 
+On supported boxes, open **Settings → New versions** for [updates from the Helm](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/how-it-works.md#updates).
+The box reads **update.json** and **update.json.sig**. Keep another phone handy during the restart.
+
 > [!WARNING]
 > Keep another phone for emergencies. Help rings the captains in Ahoy. It never calls backup numbers or emergency services.
 > [Check emergency calling separately](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/lines.md#911).

@@ -68,8 +68,13 @@ func run(ctx context.Context, args []string) error {
 		return link(args)
 	case "backup":
 		return backup(ctx, args)
+	case "keep":
+		return keep(ctx, args)
 	case "version", "--version", "-v":
 		fmt.Println("ahoy", version, revision())
+		if at, err := filepath.EvalSymlinks(chosen); err == nil && strings.HasPrefix(at, keeperDir) {
+			fmt.Println("The box runs a newer one:", filepath.Base(at))
+		}
 		return nil
 	case "", "help", "--help", "-h":
 		fmt.Print(usage)
@@ -172,7 +177,7 @@ func link(args []string) error {
 	}
 	db, err := open(*dir, false)
 	if err != nil {
-		return err
+		return newer(err, append([]string{"link"}, args...)...)
 	}
 	defer giveBack(*dir)
 	defer db.Close()
@@ -215,7 +220,7 @@ func backup(ctx context.Context, args []string) error {
 	}
 	db, err := open(*dir, false)
 	if err != nil {
-		return err
+		return newer(err, append([]string{"backup"}, args...)...)
 	}
 	defer giveBack(*dir)
 	defer db.Close()

@@ -87,6 +87,7 @@ For a phone on another device, [give the server an HTTPS address](docs/install.m
 |---|---|---|
 | A Raspberry Pi 3 with a ReSpeaker 2-Mics Pi HAT V2.0 | Setup with Tailscale, calls, USB keyboard dialing, and phone calls through Callcentric | Long calls, loudspeaker echo, and a dedicated number pad |
 | Chromium, the Ahoy server, and a local Asterisk phone system | Calling Dad from a simulated home phone, answering in the app, falling back to the number, and calling back with permission | A real cell on WiFi and mobile data, carrier voicemail, and calls with a locked screen |
+| A Linux box under test | [Updating from the Helm](docs/how-it-works.md#updates), including rollback when the new program fails or stops responding | An update on a physical Pi during everyday use |
 | An emulated ARM computer | The button, keypad, audio, and echo control with simulated hardware | Different boards, speakers, and microphones |
 | Automated setup and recovery | A first call and a move to a replacement box with simulated hardware and Tailscale | Restoring a family to a second physical Pi |
 | Other setups | Chromium calls through a relay, Linux packages, and Docker startup | Other browsers, providers, home routers, and day-to-day use |

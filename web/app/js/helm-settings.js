@@ -5,6 +5,7 @@ import * as calls from './call.js';
 import { captains, card, chooser, company, disc, frame, go, guests, isMe, kids, moved, numberOf, redraw, row, sure } from './helm-parts.js';
 import { address, homeOnly, invite } from './helm-links.js';
 import { warn911 } from './helm-cards.js';
+import { updates } from './helm-update.js';
 import { awake, notificationSetting, setAwake } from './wake.js';
 
 const KEEP = [[0, 'Keep nothing'], [7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'A year']];
@@ -35,6 +36,7 @@ export function settings() {
       s.server.owner && h('button.link', { onclick: () => lineForm() }, 'Connect a phone line')),
     s.server.others?.length > 0 && card('Other families on your Ahoy', h('p', 'They joined through a friend, and their phones use your box. You can’t see their kids or their settings.'), h('div.items', s.server.others.map(o => row(disc('users'), o.name, o.people === 1 ? '1 person' : `${o.people} people`, null, () => sendAway(o))))),
     s.server.box && copies(),
+    updates(),
     health(),
     warn911()));
 }

@@ -11,6 +11,9 @@
 // goes back to the one from before, with the family's database as it was at that moment. The program on the card stays
 // there for ever, as the last one to fall back on.
 //
+// Whoever builds Ahoy themselves can try out a program of their own the same way, without a number and without a
+// signature: a test build. The keeper only takes one where the person who looks after the computer has allowed it.
+//
 // Nothing here looks for updates by itself.
 package update
 
@@ -50,6 +53,8 @@ var (
 	ErrTooSoon  = errors.New("the last update is only a few minutes old")
 	ErrBusy     = errors.New("the update is already on its way")
 	ErrStalled  = errors.New("the update got stuck on its way")
+	ErrNoAhoy   = errors.New("there is no Ahoy in this file")
+	ErrOther    = errors.New("this Ahoy is for another kind of computer")
 )
 
 // Release is one version that can be had.
@@ -61,7 +66,7 @@ type Release struct {
 	list, sig []byte // as they came
 }
 
-// File is a program for one system.
+// File is a program for one system. Size and SHA256 are those of the program itself, also when it comes in a .tar.gz.
 type File struct {
 	URL    string `json:"url"` // from the list on
 	Size   int64  `json:"size"`
@@ -113,6 +118,9 @@ func parse(version string) []string {
 	return nil
 }
 
+// Reached says whether a program with version is as new as wanted, or newer.
+func Reached(version, wanted string) bool { return version == wanted || later(version, wanted) }
+
 // later says whether version a comes after b. Only plain numbers count: a build without one never gets updates.
 func later(a, b string) bool {
 	x, y := parse(a), parse(b)
@@ -139,14 +147,35 @@ type notes struct {
 	Before program  `json:"before,omitzero"`  // while Now is on trial: what to go back to; none for the card
 	Trial  bool     `json:"trial,omitempty"`  // Now hasn't shown yet that it runs
 	Tries  int      `json:"tries,omitempty"`  // its starts so far
+	Spared int      `json:"spared,omitempty"` // starts among them that couldn't show anything
 	Copies []copied `json:"copies,omitempty"` // of the family's data, from before the trial
 	Back   bool     `json:"back,omitempty"`   // the copies are being put back: nothing may run before that is done
 	Failed []string `json:"failed,omitempty"` // versions that didn't run here
+	Gone   string   `json:"gone,omitempty"`   // the version whose trial ended last, if it ended with going back
+	Taking int      `json:"taking,omitempty"` // how often we have begun to take what Ahoy has fetched, and were cut off
 }
 
 type program struct {
 	Version string `json:"version"`
 	SHA256  string `json:"sha256"`
+	// Only a test build has these.
+	Base string `json:"base,omitempty"` // the release it took the place of
+	Card string `json:"card,omitempty"` // SHA-256 of the program on the card at that time
+}
+
+// A test build has no number. It is called after what is in it.
+const unnumbered = "test-"
+
+var testName = regexp.MustCompile(`^` + unnumbered + `[0-9a-f]{12}$`)
+
+func (p program) test() bool { return testName.MatchString(p.Version) }
+
+// release is the number that a newer release has to be above.
+func (p program) release() string {
+	if p.test() {
+		return p.Base
+	}
+	return p.Version
 }
 
 type copied struct {
@@ -240,6 +269,11 @@ func hexed(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s
 
 // whole leaves either the old file or the whole new one, whatever happens to the power.
 func whole(to string, mode os.FileMode, fill func(io.Writer) error) error {
+	return wholeLike(to, mode, nil, fill)
+}
+
+// wholeLike also gives it to whoever has the file that i is about.
+func wholeLike(to string, mode os.FileMode, i os.FileInfo, fill func(io.Writer) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(to), "new-*")
 	if err != nil {
 		return room(err)
@@ -248,6 +282,11 @@ func whole(to string, mode os.FileMode, fill func(io.Writer) error) error {
 	defer tmp.Close()           //nolint:errcheck // closed already when all went well
 	if err := fill(tmp); err != nil {
 		return room(err)
+	}
+	if i != nil {
+		if err := own(tmp, i); err != nil {
+			return err
+		}
 	}
 	if err := errors.Join(tmp.Chmod(mode), tmp.Sync(), tmp.Close()); err != nil {
 		return room(err)

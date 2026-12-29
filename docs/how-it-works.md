@@ -107,6 +107,27 @@ That local audio connection is unencrypted. Its setup WiFi and adapter provision
   A password-protected [box backup](install.md#backups) moves that identity and the family data to a fresh box.
   Only run one copy of the box at a time.
 
+## Updates
+
+The family that hosts an Ahoy box can update it from the Helm. A captain starts the update.
+Standalone servers, Docker containers, and computers that run only the phone use [manual updates](install.md#updates).
+
+1. **Look.** With the Helm open, the box can check GitHub once a day for a release list.
+   GitHub sees your IP address. Set `AHOY_UPDATES=off` in `/etc/ahoy/box.conf` to stop automatic checks.
+2. **Check.** The box checks the signature on the list and matches the program’s size and SHA-256 checksum.
+   The installed supervisor, `ahoy keep`, copies and verifies the download before using it.
+3. **Wait.** Calls and message recordings must finish. The box also waits for internet access and for two hours
+   to pass after an emergency call.
+4. **Try.** The supervisor saves the family’s data. It looks for three consecutive healthy minutes
+   on the new version. It checks the server, phones, and services that worked before the restart.
+5. **Recover.** Three failed starts or a 10-minute trial without recovery can trigger rollback.
+   Offline time doesn’t count. Rollback waits for calls to end and restores the previous data.
+   New messages, friends, and changes made during the trial can be lost.
+
+After a failed or reversed update, the box normally waits for a newer release.
+If a previously working service was temporarily missing, it may offer the same update again.
+The [Pi notes](../deploy/hat/README.md#your-own-builds) explain the separate option for developer builds.
+
 ## The parts
 
 | Source | Responsibility |
@@ -119,5 +140,6 @@ That local audio connection is unencrypted. Its setup WiFi and adapter provision
 | [internal/relay](../internal/relay) | Finding a path between phones and relaying sound |
 | [internal/sipua](../internal/sipua) and [internal/sipline](../internal/sipline) | Accounts and calls through a phone system |
 | [internal/gangway](../internal/gangway), [internal/outside](../internal/outside), and [internal/chest](../internal/chest) | Local setup, the public address, and backups |
+| [internal/update](../internal/update) and [deploy/sign](../deploy/sign) | Box updates and the signed release list |
 | [web/app](../web/app) and [demo](../demo) | The web app, the Helm, and the simulated family |
 | [test](../test) | Browser calls, a local phone system, and an [emulated ARM phone](../test/hat/README.md) |

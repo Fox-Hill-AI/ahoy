@@ -204,7 +204,8 @@ type Peer struct {
 // Phone is everything a phone needs to know about itself.
 type Phone struct {
 	V      int    `json:"v"`
-	Server string `json:"server"` // version of the server
+	Server string `json:"server"`          // version of the server
+	Build  string `json:"build,omitempty"` // of the web app there; one that was loaded from another build is out of date
 	You    struct {
 		ID      string `json:"id"`
 		Name    string `json:"name"`

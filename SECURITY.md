@@ -37,6 +37,12 @@ For two hours after an emergency call, an unknown caller on that line can reach 
 - The Pi’s setup page is available to people on the local network. Set up a new box on a network you trust.
   Protect your Tailscale account. A fresh box belongs to whoever completes setup first.
 
+## Software updates
+
+A captain in the hosting home can request [a signed update](docs/how-it-works.md#updates).
+The box checks the release signature and the downloaded program. Keep unsigned test builds off on a family phone.
+Only an administrator on the Pi should change that setting. [Read the Pi notes](deploy/hat/README.md#your-own-builds).
+
 ## For people who run a server
 
 - Keep setup and recovery links private, including the log where a link first appears.

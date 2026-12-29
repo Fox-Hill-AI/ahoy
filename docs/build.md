@@ -77,6 +77,18 @@ Then [get your address and make the first call](parents.md#set-it-up-together).
 
 ## When there’s a newer Ahoy
 
+On a supported box, a captain can open **Settings → New versions** or use the notice in the Helm.
+
+1. [Save a copy](install.md#backups). Have another phone ready for emergencies.
+2. Tap **Update now**. Ahoy waits for a quiet moment. Calls, including emergency calls, won’t work
+   during the restart, which takes about a minute.
+3. Wait for the [trial](how-it-works.md#updates) to finish before changing settings.
+   If the new version fails, the box can go back to its earlier program and data. Changes during the trial can be lost.
+4. Check the version and call each other.
+
+### If you don’t see the update button
+
+
 1. Check the version in **Settings** against the [release notes](https://github.com/Fox-Hill-AI/ahoy/releases).
    A custom build can be ahead of the newest public download.
 2. [Save a copy](install.md#backups) and check that you have the downloaded file and its password.

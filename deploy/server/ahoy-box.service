@@ -10,7 +10,14 @@ Conflicts=ahoy.service
 StartLimitIntervalSec=0
 
 [Service]
-ExecStart=/usr/bin/ahoy box
+# A captain can bring a newer Ahoy to this box in the Helm. The installed one says before each start which of them runs, and
+# keeps the way back open until the newer one has shown that it works. "ahoy keep -h" has more.
+Environment=AHOY_KEEPER=/var/lib/ahoy-keeper SQLITE_TMPDIR=/var/lib/ahoy
+ExecStartPre=+/usr/bin/ahoy keep next
+ExecStart=/run/ahoy-keeper/ahoy box
+ExecStartPost=-+/usr/bin/systemctl --no-block restart ahoy-keeper.service
+# Before a new version starts, the family's data are copied, and a memory card is slow.
+TimeoutStartSec=10min
 # The settings, one a line: AHOY_PHONE=true
 EnvironmentFile=-/etc/ahoy/box.conf
 Restart=always

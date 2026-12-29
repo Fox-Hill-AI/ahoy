@@ -26,6 +26,7 @@ import (
 	"github.com/Fox-Hill-AI/ahoy/internal/outside"
 	"github.com/Fox-Hill-AI/ahoy/internal/relay"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
+	"github.com/Fox-Hill-AI/ahoy/internal/update"
 	"github.com/Fox-Hill-AI/ahoy/line"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 	"github.com/Fox-Hill-AI/ahoy/web"
@@ -45,6 +46,8 @@ func runBox(ctx context.Context, args []string) error {
 	card := f.String("card", "", "a `folder` with phone.txt, settings that a person can change with any computer")
 	f.StringVar(&b.emergency, "emergency", "911", "`numbers` that are emergency calls where you live, with commas")
 	f.IntVar(&b.relayPort, "relay-port", 3478, "UDP `port` that helps phones at home")
+	updates := f.String("updates", update.List, "the `address` of the list of newer versions, for the Helm. Say off, and this box never looks there")
+	tests := f.tests()
 	self := f.self()
 	debug := f.Bool("debug", false, "say more in the log")
 	if err := f.parse(args); err != nil {
@@ -60,6 +63,9 @@ func runBox(ctx context.Context, args []string) error {
 	b.log = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
 	var err error
 	b.dir, b.keeper = *dir, os.Getenv("AHOY_KEEPER")
+	if b.tests = *tests; *updates != "off" {
+		b.updates = *updates
+	}
 	if b.self, err = self(*card, b.log); err != nil {
 		return err
 	}
@@ -123,6 +129,7 @@ func (b *box) live(ctx context.Context) error {
 	if err := b.recall(); err != nil {
 		return errors.Join(errWrecked, err)
 	}
+	b.renewal = b.renew(b)
 	if copied {
 		b.log.Info("this box goes on with what is in the copy")
 		// The adapter still has the passwords of the other box, or of this one before the copy came. And it may be
@@ -131,6 +138,7 @@ func (b *box) live(ctx context.Context) error {
 			if k.Home != "" && !b.store.Empty() {
 				k.Wake = b.began.Unix()
 			}
+			k.Next, k.Worked, k.Back = "", "", "" // that was about the other box
 		}); err != nil {
 			return err
 		}
@@ -149,12 +157,15 @@ func (b *box) live(ctx context.Context) error {
 // something it depends on has changed.
 type box struct {
 	given
-	db     *store.DB
-	store  *ata.Store
-	secret string // between the telephones and the server
-	front  *front
-	began  time.Time
-	way    *outside.Way
+	db      *store.DB
+	store   *ata.Store
+	secret  string // between the telephones and the server
+	front   *front
+	began   time.Time
+	upSince time.Time // a handset is up without a call. See quiet
+	way     *outside.Way
+
+	renewal *renewal // nil where updates come some other way
 
 	mu       sync.Mutex
 	kept     kept
@@ -203,6 +214,8 @@ type given struct {
 	emergency string
 	relayPort int
 	keeper    string                // the folder of whoever starts us and tries out new versions, see package update
+	updates   string                // address of the list of new versions, or empty
+	tests     bool                  // a captain may send test builds
 	tune      func(*outside.Config) // for tests
 	more      []line.Provider       // telephones besides those on adapters
 	loopback  bool                  // tests have no other network
@@ -215,6 +228,10 @@ type kept struct {
 	Name   string `json:"name,omitempty"`   // our own address
 	Home   string `json:"home,omitempty"`   // where telephones last found us
 	Wake   int64  `json:"wake,omitempty"`   // when this box took over from another one, until a telephone is here: the adapter has to start again
+
+	Next   string `json:"next,omitempty"`   // a new version that is about to start or on trial
+	Worked string `json:"worked,omitempty"` // what worked before it came, see box.works
+	Back   string `json:"back,omitempty"`   // a new version that didn't go well, until a captain has seen that
 }
 
 const (
@@ -331,6 +348,7 @@ func (b *box) run(ctx context.Context) error {
 	all.Go(func() {
 		follow(ctx, b.log, "server", func() (string, bool) { k := b.memory(); return k.Name, k.Where == here && k.Name != "" }, b.serve)
 	})
+	all.Go(func() { b.afterUpdate(ctx) })
 	<-ctx.Done()
 	if err := context.Cause(ctx); errors.Is(err, errCopied) {
 		return err
@@ -475,7 +493,11 @@ func (b *box) serve(ctx context.Context, name string) error {
 	}
 	d := newDoor()
 	site, turns := relay.Split(d, nil)
-	c, err := found(terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, copy: b.pack, near: func() netip.Addr { return b.home().Addr() }})
+	t := terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, copy: b.pack, near: func() netip.Addr { return b.home().Addr() }}
+	if b.renewal != nil {
+		t.update = b.renewal
+	}
+	c, err := found(t)
 	if err != nil {
 		_ = site.Close()
 		_ = in.Close()

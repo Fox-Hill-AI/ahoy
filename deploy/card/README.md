@@ -102,8 +102,9 @@ Keep older readers compatible. The emulator has tested both a successful update 
 
 ## Not solved yet
 
-- **Distribution.** The prototype needs an update control, a signing and hosting plan, and checks that distinguish
-  existing faults from new ones. Updating the kernel, boot files, or keeper still takes a new card.
+- **Distribution.** The [standard Pi installer](../../docs/how-it-works.md#updates) supports signed updates from the Helm.
+  This experimental image still needs a configured release list and key, plus a test on a physical card.
+  Updating the kernel, boot files, or keeper still takes a new card.
 - **Licenses and source.** Before distribution, review the kernel, gokrazy patches, firmware, WiFi files,
   and dependencies in the supplicant build. Preserve the exact source, configuration, patches, and license texts.
   The WiFi notices are in `/usr/share/licenses`. Keep the supplicant source cache.

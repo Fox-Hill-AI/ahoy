@@ -125,6 +125,7 @@ On the Pi, talk through changes together. It has no screen to show them the new 
 
 | What happened | What to do |
 |---|---|
+| The Helm offers a new version | [Save a copy first](build.md#when-theres-a-newer-ahoy). Tap **Update now**. All calls, including emergency calls, pause during the restart. |
 | The Pi is quiet | Open [ahoy.local](http://ahoy.local) on your home WiFi. Check the sound board and keypad. [Try the sound check](build.md#if-something-doesnt-work). |
 | Dad’s app works but his cell number doesn’t ring | [Check the line, the number, and the crew](routing.md#if-the-number-stays-quiet). |
 | You changed routers | Connect the Pi to your router with an Ethernet cable. You can leave it connected. |
