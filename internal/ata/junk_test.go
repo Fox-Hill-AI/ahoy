@@ -201,6 +201,7 @@ func TestJunk(t *testing.T) {
 	r := impatient(t)
 	f, l := r.phone()
 	auth := f.passwords()
+	f.get(func() { f.junk = true })
 	stop, done := make(chan struct{}), make(chan struct{})
 	go func() { // somebody is always there to listen and to ring
 		defer close(done)
@@ -254,6 +255,7 @@ func TestJunk(t *testing.T) {
 	f.over()
 	r.stop()
 	r.start()
+	f.get(func() { f.junk = false })
 	f.register(60)
 	l = <-r.found
 	expect(t, l, "ready")
