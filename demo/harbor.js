@@ -515,7 +515,9 @@ const routes = [
         const other = p.crew.find(m => m !== y && (m.number === full || m.fallback?.number === full));
         if (other || replace) {
           if (!other || other.id !== replace || other.number !== full || other.line !== line) no('That number is in the crew already.');
-          p.crew = p.crew.filter(m => m !== other);
+          const slot = Math.min(p.crew.indexOf(y), p.crew.indexOf(other));
+          p.crew = p.crew.filter(m => m !== other && m !== y);
+          p.crew.splice(slot, 0, y);
         }
         x.fallback = { number: full, line, incoming };
       } else x.fallback = undefined;

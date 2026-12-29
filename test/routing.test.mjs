@@ -54,6 +54,7 @@ test('Dad keeps one flag and one speed dial when the app misses a call', { skip:
   await dialog.getByRole('button', { name: /^Dad cell/ }).click();
   assert.equal(await number.inputValue(), '+15055550142');
   await press(dad, 'Save backup number');
+  await dialog.getByText(/Dad will be on key 1/).waitFor();
   await press(dad, 'Never mind');
   assert.equal(await dad.locator('.crewcard kbd').count(), 2);
   await press(dad, 'Save backup number');
@@ -104,6 +105,7 @@ test('Dad keeps one flag and one speed dial when the app misses a call', { skip:
   await dad.goto(kidURL);
   await edit();
   await dialog.getByRole('switch').click();
+  await dialog.getByText(/at any hour/).waitFor();
   await press(dad, 'Save backup number');
   await dialog.waitFor({ state: 'detached' });
   pbx.from('aunt', '17775550123', '601');

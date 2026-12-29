@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -355,6 +356,41 @@ func TestBackupCanCombineAnExistingNumberOnlyByID(t *testing.T) {
 		for _, call := range recent {
 			if call.Peer.Contact != dad.ID || call.Peer.Name != "Dad" || call.Peer.Via != "number" {
 				t.Fatalf("redial no longer uses Dad's flag: %+v", call)
+			}
+		}
+	})
+}
+
+func TestBackupKeepsKeyNineWhenTheAppWasBelowTheNumber(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, _, path := withBackup(t, Config{})
+		const list = "/api/v1/people/Juniper/crew"
+		crew := func() []protocol.Contact { return person(t, f.helm(f.dad), "Juniper").Crew }
+		for i := range 8 {
+			f.steer(f.dad, "POST", list, answer{
+				"name": fmt.Sprintf("Line %d", i), "number": fmt.Sprintf("505555015%d", i), "line": "home",
+			}, 200)
+		}
+		full := crew()
+		dad, phone := full[0], full[9]
+		// Move the app to the end. The number is now on the last speed dial.
+		var ids []string
+		for _, c := range full[1:] {
+			ids = append(ids, c.ID)
+		}
+		ids = append(ids, dad.ID)
+		f.steer(f.dad, "PUT", list+"/order", ids, 200)
+		f.steer(f.dad, "PATCH", path, answer{"fallback": answer{
+			"number": phone.Number, "line": "home", "replace": phone.ID,
+		}}, 200)
+		got := crew()
+		if len(got) != 10 || got[8].ID != dad.ID || !got[8].Always || got[8].Fallback == nil ||
+			got[8].Fallback.Number != phone.Number || got[8].Fallback.Incoming {
+			t.Fatalf("Dad lost his key or permissions changed: %+v", got)
+		}
+		for i, c := range got {
+			if i != 8 && c.ID != ids[i] {
+				t.Fatalf("combining entries moved contact %d", i+1)
 			}
 		}
 	})

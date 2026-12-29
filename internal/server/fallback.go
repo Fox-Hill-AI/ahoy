@@ -69,6 +69,9 @@ func (s *Server) setFallback(tx *store.Tx, c *store.Contact, owner store.Person,
 		if err := tx.DeleteContact(other.ID); err != nil {
 			return err
 		}
+		// Keep the earlier slot. A new app entry can be outside the first
+		// nine even when this number already has a key on the home phone.
+		c.Pos = min(c.Pos, other.Pos)
 	case err == nil && other.ID != c.ID:
 		return numberTaken
 	}

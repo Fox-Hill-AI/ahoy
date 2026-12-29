@@ -42,7 +42,8 @@ export function routing(p, c, preferred) {
     app.textContent = reach(find(c.person));
     lineState.textContent = !line ? 'Needs a phone line' : line.state === 'ready' ? `${line.name} is connected` : `${line.name} is offline. Only Ahoy can ring.`;
     warning.textContent = incoming && !c.in ? `Allow ${c.name} to call ${p.name} in the crew first.`
-      : incoming && line && !line.rings.includes(p.id) ? `Turn on ringing for ${p.name} in the settings for ${line.name}, too.` : '';
+      : incoming && line && !line.rings.includes(p.id) ? `Turn on ringing for ${p.name} in the settings for ${line.name}, too.`
+      : incoming && c.always ? `Calls from this number can ring ${p.name} at any hour, even during quiet time.` : '';
   };
   const callbacks = toggle('Allow calls from this number', incoming, v => { incoming = v; update(); },
     'Caller ID can be faked. Leave this off for outgoing calls only.');
@@ -82,7 +83,14 @@ export function routing(p, c, preferred) {
       e.preventDefault();
       if (!selected) { problem.textContent = 'Choose the phone line for these calls.'; via.focus(); return; }
       const button = e.submitter, previous = replace;
-      if (previous && !await ask('Combine entries?', `${p.name} keeps ${c.name}’s flag, hours, and calling permissions. We’ll remove the separate entry for ${previous.name} (${telephone(previous.number)}). People after it move up one place. ${incoming ? 'The number can call back if the line and crew allow it.' : 'Calls from this number will be off.'}`, 'Combine entries')) return;
+      if (previous) {
+        const crew = find(p.id)?.crew || [];
+        const slot = Math.min(...[c, previous].map(who => crew.findIndex(m => m.id === who.id))) + 1;
+        if (!slot) { problem.textContent = 'The crew changed. Close this page and check the number again.'; return; }
+        const place = slot <= 9 ? `on key ${slot}` : `in place ${slot}`;
+        const calls = incoming ? 'The number can call back if the line and crew allow it.' : 'Calls from this number will be off.';
+        if (!await ask('Combine entries?', `${c.name} will be ${place} with the same flag, hours, and calling permissions as in Ahoy. We’ll remove ${previous.name} (${telephone(previous.number)}). People after the later entry move up one place. ${calls}`, 'Combine entries')) return;
+      }
       return busy(button, () => save({ number: tel.value, line: selected, incoming, replace: previous?.id }, 'Backup number saved'));
     };
     return [

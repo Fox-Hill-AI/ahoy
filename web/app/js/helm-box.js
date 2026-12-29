@@ -5,6 +5,7 @@ import { flag, h, icon, sheet, telephone, toggle } from './ui.js';
 import { card, company, disc, frame, go, row } from './helm-parts.js';
 import { homePhones, warn911 } from './helm-cards.js';
 import { copies, lineForm } from './helm-settings.js';
+import { updates } from './helm-update.js';
 import { addToCrew, contact, sortCrew } from './helm-kid.js';
 import { device } from './helm-links.js';
 import { canRoute, chooseBackup, routeName } from './helm-routing.js';
@@ -33,6 +34,7 @@ export function homePhone() {
       h('p', 'On your home WiFi, open the Pi’s local page to check the sound board, keypad, and internet connection.'),
       server.version !== 'demo' && h('a.btn.q.wide', { href: 'http://ahoy.local/', target: '_blank', rel: 'noreferrer' }, 'Open ahoy.local')),
     copies(),
+    updates(),
     warn911()), 'helm/home');
 }
 
