@@ -64,7 +64,15 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-      - run: deploy/release.sh 0.0.1 dist
+      - name: Test the keypad programs and package each hardware design
+        run: |
+          sh test/hardware.sh
+          sh deploy/kits.sh dist
+      - name: Build and check every download
+        run: |
+          deploy/release.sh 0.0.1 dist
+          cd dist
+          sha256sum -c SHA256SUMS
       - name: Install the package and start the service
         run: |
           sudo apt-get install -yq ./dist/ahoyphone_amd64.deb

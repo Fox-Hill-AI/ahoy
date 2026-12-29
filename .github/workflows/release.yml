@@ -10,30 +10,47 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: The number of the new version, such as 0.1.0
+        description: The number of the new version, such as 0.4.0
         required: true
 permissions:
   contents: write
+concurrency: release
 
 jobs:
   release:
-    if: ${{ !github.event.repository.private }}
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 20
     env:
       VERSION: ${{ inputs.version }}
     steps:
-      - run: echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
+      - name: Check the version
+        run: '[[ "$VERSION" =~ ^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$ ]]'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - run: deploy/release.sh "$VERSION" dist
+      - name: Build the programs, hardware kits and release signer
+        run: |
+          deploy/release.sh "$VERSION" dist
+          sh deploy/kits.sh dist
+          go build -o "$RUNNER_TEMP/ahoy-sign" ./deploy/sign
+      - name: Sign the list for the Helm
+        run: '"$RUNNER_TEMP/ahoy-sign" "$VERSION" dist deploy/news.txt'
         env:
           AHOY_SIGNING_KEY: ${{ secrets.AHOY_SIGNING_KEY }}
-      - run: test -s dist/update.json.sig # else no box would hear of this version
+      - name: Check the signed list against all three Linux programs
+        run: '"$RUNNER_TEMP/ahoy-sign" verify "$VERSION" dist deploy/news.txt'
+      - name: Check every download
+        working-directory: dist
+        run: |
+          rm -f SHA256SUMS
+          sha256sum ./* > SHA256SUMS
+          sha256sum -c SHA256SUMS
       - run: gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ahoy $VERSION" --notes-file deploy/notes.md dist/*
         env:
           GH_TOKEN: ${{ github.token }}
