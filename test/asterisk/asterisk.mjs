@@ -17,7 +17,7 @@ export async function connectLine(page, pbx) {
   await dialog.getByLabel('Password').fill('correct horse');
   await dialog.getByLabel('Phone number', { exact: true }).fill('6465550188');
   await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
-  await page.getByRole('button', { name: /Home number.*Works/ }).waitFor();
+  await page.getByRole('button', { name: /Home number.*Connected/ }).waitFor();
 }
 
 export function startPBX() {

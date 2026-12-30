@@ -50,8 +50,8 @@ type call struct {
 
 // What the call hears about besides protocol.Down.
 type (
-	ringing struct{}
-	dialed  struct {
+	progress struct{ code int }
+	dialed   struct {
 		call *sipua.Call
 		err  error
 	}
@@ -86,14 +86,14 @@ func (t *Trunk) Dial(set store.Line, number string, up func(protocol.Up)) func(p
 	t.calls.Go(func() {
 		ep, acct := l.connection()
 		if ep == nil {
-			c.up(protocol.Up{Type: protocol.HangUp, State: protocol.WhyNoLine})
+			c.up(protocol.Up{Type: protocol.HangUp, State: protocol.WhyNoLine, LineReply: protocol.LineReply{Problem: "offline"}})
 			c.end()
 			return
 		}
 		t.calls.Go(func() {
 			sc, err := ep.Dial(c.ctx, acct, number, sipua.DialOptions{CallerID: set.CallerID, OnMedia: c.hook, OnProgress: func(code int, _ bool) {
 				if code == 180 || code == 183 {
-					c.inbox.put(ringing{})
+					c.inbox.put(progress{code})
 				}
 			}})
 			if !c.inbox.put(dialed{sc, err}) && sc != nil {
@@ -226,12 +226,13 @@ func (c *call) on(m any) bool {
 			c.why = m.Why
 			return false
 		}
-	case ringing:
-		c.up(protocol.Up{Type: protocol.Media, State: "ringing"})
+	case progress:
+		c.up(protocol.Up{Type: protocol.Media, State: "ringing", LineReply: protocol.LineReply{Code: m.code}})
 	case dialed:
 		if m.err != nil {
-			c.log.Debug("the call didn't go through", "error", m.err)
-			c.up(protocol.Up{Type: protocol.HangUp, State: whyFrom(m.err)})
+			reply := lineReply(m.err)
+			c.log.Debug("the call didn't go through", "code", reply.Code, "problem", reply.Problem)
+			c.up(protocol.Up{Type: protocol.HangUp, State: whyFrom(m.err), LineReply: reply})
 			return false
 		}
 		c.sip, c.over, c.answered = m.call, m.call.Done(), true
@@ -307,6 +308,28 @@ func (c *call) end() {
 	}
 }
 
+// The provider can put a phone number or an account name in the reason.
+// Only relay its status number. Local errors get a fixed category instead.
+func lineReply(err error) protocol.LineReply {
+	var e *sipua.CallError
+	switch {
+	case errors.Is(err, sipua.ErrBadCredentials):
+		return protocol.LineReply{Problem: "auth"}
+	case errors.Is(err, context.DeadlineExceeded):
+		return protocol.LineReply{Problem: "timeout"}
+	case errors.As(err, &e):
+		switch {
+		case !e.Local && e.Code >= 300 && e.Code <= 699:
+			return protocol.LineReply{Code: e.Code}
+		case e.Local && e.Code == 408:
+			return protocol.LineReply{Problem: "timeout"}
+		case e.Local && e.Code == 488:
+			return protocol.LineReply{Problem: "audio"}
+		}
+	}
+	return protocol.LineReply{Problem: "connection"}
+}
+
 // whyFrom turns the answer of a phone system into one of our reasons.
 func whyFrom(err error) string {
 	var e *sipua.CallError
@@ -323,7 +346,7 @@ func whyFrom(err error) string {
 	case 404, 410, 484, 485, 604:
 		return protocol.WhyNumber
 	case 408:
-		if e.Reason != "no answer from server" {
+		if !e.Local {
 			return protocol.WhyNoAnswer
 		}
 	}

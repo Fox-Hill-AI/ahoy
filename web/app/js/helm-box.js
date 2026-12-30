@@ -3,7 +3,7 @@
 import { on, state } from './link.js';
 import { flag, h, icon, sheet, telephone, toggle } from './ui.js';
 import { card, company, disc, frame, go, row } from './helm-parts.js';
-import { homePhones, warn911 } from './helm-cards.js';
+import { homePhones, lineWarning, warn911 } from './helm-cards.js';
 import { copies, lineForm } from './helm-settings.js';
 import { updates } from './helm-update.js';
 import { addToCrew, contact, sortCrew } from './helm-kid.js';
@@ -27,7 +27,8 @@ export function homePhone() {
         null, () => company(l) ? go('helm/number/' + l.id) : lineForm(l))))
         : [h('p', 'You can call other Ahoy phones now. To call a cell or landline, connect a calling service first.'),
           h('button.btn.wide.q', { onclick: () => go('helm/number') }, icon('phone-call'), 'Get a phone number'),
-          h('button.link', { onclick: () => lineForm() }, 'Connect a phone line')]),
+          h('button.link', { onclick: () => lineForm() }, 'Connect a phone line')],
+      lineWarning()),
     card('Your Raspberry Pi',
       row(disc('check', state.online), `Ahoy ${server.version}`, state.online ? 'Connected to your home hub' : 'Waiting for the hub to reconnect'),
       server.full && h('p.warnbox', 'The card is full. Delete old messages to make room.'),

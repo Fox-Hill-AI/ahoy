@@ -53,19 +53,22 @@ type callee struct {
 }
 
 type call struct {
-	id      string
-	home    string // whose captains look after it: the caller's, or the callee's for a line
-	ref     string // the caller's own word for it
-	from    *phone
-	caller  string        // person id, empty when it came in over a line
-	as      protocol.Peer // the caller, for the log
-	limit   time.Duration // from the caller's own rules
-	counts  bool          // uses up the caller's friend minutes
-	callees []*callee
-	rings   map[*phone]*callee
-	help    bool
-	test    string  // the line on which this is the test call for 911
-	backup  *backup // one optional second way to reach the same person
+	id        string
+	home      string // whose captains look after it: the caller's, or the callee's for a line
+	ref       string // the caller's own word for it
+	from      *phone
+	caller    string        // person id, empty when it came in over a line
+	as        protocol.Peer // the caller, for the log
+	limit     time.Duration // from the caller's own rules
+	counts    bool          // uses up the caller's friend minutes
+	callees   []*callee
+	rings     map[*phone]*callee
+	help      bool
+	test      string                // the line on which this is the test call for 911
+	backup    *backup               // one optional second way to reach the same person
+	hadBackup bool                  // for the log, even after the option is withdrawn
+	dial      *protocol.DialAttempt // only after an ordinary call reaches the phone line
+	dialed    time.Time
 
 	to       *phone // the phone that answered
 	who      *callee
@@ -108,6 +111,9 @@ func (c *call) other(p *phone) *phone {
 }
 
 func (c *call) state() string {
+	if c.dial != nil && !c.ringing && c.answered.IsZero() {
+		return "trying"
+	}
 	if c.answered.IsZero() {
 		return "ringing"
 	}
@@ -249,6 +255,22 @@ func (s *Server) handle(p *phone, m protocol.Up) {
 }
 
 func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
+	if c.dial != nil && p.device.ID == "" && c.rings[p] != nil {
+		switch m.Type {
+		case protocol.Media:
+			// A 183 can also be an announcement. Only a 180 reports ringing.
+			if m.LineReply.Code == 180 || m.LineReply.Code == 183 && c.dial.Progress == 0 {
+				c.dial.Progress = m.LineReply.Code
+			}
+			if m.LineReply.Code == 183 {
+				return
+			}
+		case protocol.HangUp:
+			c.dial.LineReply = m.LineReply
+		case protocol.Answer:
+			c.dial.Wait = int(time.Since(c.dialed) / time.Second)
+		}
+	}
 	switch m.Type {
 	case protocol.Answer:
 		if to, ok := c.rings[p]; ok && c.to == nil {
@@ -281,6 +303,9 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 			if _, ok := c.rings[p]; ok && !c.ringing && c.from != nil {
 				c.ringing = true
 				c.from.send(protocol.Down{Type: protocol.Calling, Call: c.id, State: "ringing"})
+				if c.dial != nil {
+					s.refreshSoon()
+				}
 			}
 		case "connected":
 			if c.to != nil && (p == c.from || p == c.to) {
@@ -393,6 +418,7 @@ func (s *Server) dial(p *phone, m protocol.Up) {
 	them := w.People[contact.PersonID]
 	theirs, _ := w.Knows(them.ID, me.ID)
 	c.callees = []*callee{{person: them.ID, peer: w.Peer(theirs), seen: peer, limit: v.theirs, counts: counts(w, theirs)}}
+	c.hadBackup = contact.Fallback != ""
 	c.backup = s.backupFor(w, contact)
 	if them.AlsoRing {
 		s.ringAlong(c, them)
@@ -641,6 +667,10 @@ func (s *Server) ringAll(c *call) {
 // ringLine calls out over a line. The line answers like any other phone.
 func (s *Server) ringLine(c *call, number string) {
 	to := c.callees[0]
+	if !c.help && c.test == "" {
+		c.dialed = time.Now()
+		c.dial = &protocol.DialAttempt{Backup: to.route != nil, After: int(c.dialed.Sub(c.started) / time.Second)}
+	}
 	p := &phone{home: c.home, tab: "line"}
 	p.send = s.trunk.Dial(*to.line, number, func(m protocol.Up) { m.Call = c.id; s.handle(p, m) })
 	p.kick = func() {}
@@ -893,7 +923,13 @@ func counts(w *store.World, c store.Contact) bool {
 }
 
 func (s *Server) logCall(c *call, to *callee, why string) {
-	e := store.Call{ID: c.id, FromID: c.caller, From: c.as, Started: c.started, Why: why}
+	if c.dial != nil && c.to == nil {
+		c.dial.Wait = int(time.Since(c.dialed) / time.Second)
+	}
+	e := store.Call{ID: c.id, FromID: c.caller, From: c.as, Started: c.started, Why: why, Dial: c.dial}
+	if c.hadBackup && c.dial == nil && c.to == nil {
+		e.Dial = &protocol.DialAttempt{Backup: true, Skipped: true, After: int(time.Since(c.started) / time.Second)}
+	}
 	var spend []string // whose friend minutes it uses up
 	if c.counts && !c.help {
 		spend = append(spend, c.caller)

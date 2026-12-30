@@ -10,9 +10,32 @@ import (
 	"time"
 
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
+	"github.com/Fox-Hill-AI/ahoy/internal/sipua"
 	"github.com/Fox-Hill-AI/ahoy/internal/store"
 	"github.com/Fox-Hill-AI/ahoy/protocol"
 )
+
+func TestDialFailureOmitsProviderText(t *testing.T) {
+	for _, tc := range []struct {
+		err          error
+		code         int
+		problem, why string
+	}{
+		{&sipua.CallError{Code: 403, Reason: "sip:15055550142@example.test"}, 403, "", protocol.WhyNoLine},
+		{&sipua.CallError{Code: 503}, 503, "", protocol.WhyNoLine},
+		{&sipua.CallError{Code: 486}, 486, "", protocol.WhyBusy},
+		{&sipua.CallError{Code: 408, Reason: "no answer from server"}, 408, "", protocol.WhyNoAnswer},
+		{&sipua.CallError{Code: 408, Local: true}, 0, "timeout", protocol.WhyNoLine},
+		{&sipua.CallError{Code: 488, Local: true}, 0, "audio", protocol.WhyNoLine},
+		{&sipua.CallError{Code: 488}, 488, "", protocol.WhyNoLine},
+		{fmt.Errorf("account: %w", sipua.ErrBadCredentials), 0, "auth", protocol.WhyNoLine},
+		{errors.New("private destination"), 0, "connection", protocol.WhyNoLine},
+	} {
+		if r := lineReply(tc.err); r.Code != tc.code || r.Problem != tc.problem || whyFrom(tc.err) != tc.why {
+			t.Errorf("%v became %+v and %q", tc.err, r, whyFrom(tc.err))
+		}
+	}
+}
 
 type ahoy struct{ numbers chan string }
 

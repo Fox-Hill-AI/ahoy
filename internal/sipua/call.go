@@ -18,9 +18,18 @@ import (
 type CallError struct {
 	Code   int
 	Reason string
+	Local  bool // Ahoy assigned the code without receiving it from the other system
 }
 
 func (e *CallError) Error() string { return fmt.Sprintf("sip call: %d %s", e.Code, e.Reason) }
+
+func refusal(res *sip.Response) *CallError {
+	return &CallError{Code: res.StatusCode, Reason: res.Reason}
+}
+
+func localFailure(code int, reason string) *CallError {
+	return &CallError{Code: code, Reason: reason, Local: true}
+}
 
 // Call is one SIP call in either direction.
 type Call struct {
@@ -173,16 +182,16 @@ func (c *Call) invite(ctx context.Context, a *Account, o DialOptions) error {
 		case res.StatusCode == 422: // Session Interval Too Small
 			h := res.GetHeader("Min-SE")
 			if h == nil {
-				return &CallError{res.StatusCode, res.Reason}
+				return refusal(res)
 			}
 			n, _ := strconv.Atoi(strings.TrimSpace(strings.SplitN(h.Value(), ";", 2)[0]))
 			if d := time.Duration(n) * time.Second; d > se {
 				se = d
 				continue
 			}
-			return &CallError{res.StatusCode, res.Reason}
+			return refusal(res)
 		default:
-			return &CallError{res.StatusCode, res.Reason}
+			return refusal(res)
 		}
 	}
 }
@@ -235,7 +244,7 @@ func (c *Call) inviteTx(ctx context.Context, r *sip.Request, seq uint32, o DialO
 			if cancelled {
 				return nil, ctx.Err()
 			}
-			return nil, &CallError{408, "no answer from server"}
+			return nil, localFailure(408, "no answer from server")
 		case res := <-tx.Responses():
 			if !complete(res) {
 				continue
@@ -302,10 +311,10 @@ func (c *Call) established(res *sip.Response, seq uint32, tx sip.ClientTransacti
 			err = c.Media.ApplyAnswer(s)
 		}
 		if err != nil {
-			return fail(&CallError{488, err.Error()})
+			return fail(localFailure(488, err.Error()))
 		}
 	} else if c.Media.Remote() == "" {
-		return fail(&CallError{488, "no SDP in answer"})
+		return fail(localFailure(488, "no SDP in answer"))
 	}
 	d, who := parseSE(res)
 	c.startTimer(sessionTimer{interval: d, weDo: who != "uas"})
@@ -401,8 +410,8 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 		remoteSeq: r.CSeq().SeqNo, target: *r.Contact().Address.Clone(), routes: routeSet(r, false),
 		transport: r.Transport(), dest: r.Source()}
 	e.put(c)
-	if !tx.OnCancel(func(*sip.Request) { go c.finish(&CallError{487, "caller hung up"}) }) {
-		c.finish(&CallError{487, "caller hung up"})
+	if !tx.OnCancel(func(*sip.Request) { go c.finish(localFailure(487, "caller hung up")) }) {
+		c.finish(localFailure(487, "caller hung up"))
 		return
 	}
 	go e.cfg.OnCall(c)
@@ -410,7 +419,7 @@ func (e *Endpoint) onInvite(r *sip.Request, tx sip.ServerTransaction) {
 	select {
 	case <-c.final:
 	case <-tx.Done():
-		c.finish(&CallError{487, "caller hung up"})
+		c.finish(localFailure(487, "caller hung up"))
 	}
 }
 
@@ -446,7 +455,7 @@ func (c *Call) Reject(code int, reason string) {
 	c.mu.Unlock()
 	if open {
 		c.respond(code, reason, nil)
-		c.finish(&CallError{code, reason})
+		c.finish(localFailure(code, reason))
 	}
 }
 
@@ -470,7 +479,7 @@ func (c *Call) Answer() error {
 		ans, err := c.Media.Answer(*c.offer, "sendrecv")
 		if err != nil {
 			c.respond(488, "Not Acceptable Here", nil)
-			c.finish(&CallError{488, err.Error()})
+			c.finish(localFailure(488, err.Error()))
 			return err
 		}
 		body = ans.Marshal()
@@ -786,10 +795,10 @@ func (c *Call) reinvite(ctx context.Context, sdp func() SDP) error {
 				return ctx.Err()
 			}
 		case res.StatusCode == 481 || res.StatusCode == 408:
-			c.finish(&CallError{res.StatusCode, res.Reason})
+			c.finish(refusal(res))
 			return c.cause
 		default:
-			return &CallError{res.StatusCode, res.Reason}
+			return refusal(res)
 		}
 	}
 }
@@ -879,7 +888,7 @@ func (c *Call) startTimer(t sessionTimer) {
 	c.mu.Unlock()
 	lost := func(why string) {
 		c.bye("SIP ;cause=408 ;text=\"session timer expired\"")
-		c.finish(&CallError{408, why})
+		c.finish(localFailure(408, why))
 	}
 	go func() {
 		last := time.Now() // last proof that the other side is there

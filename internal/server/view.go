@@ -296,7 +296,7 @@ func logView(log []store.Call, inHome map[string]bool) []protocol.LogEntry {
 	list := []protocol.LogEntry{}
 	for _, c := range log {
 		if inHome[c.FromID] {
-			list = append(list, protocol.LogEntry{ID: c.ID, Person: c.FromID, Peer: c.To, Out: true, At: c.Started, Seconds: c.Seconds, Why: c.Why})
+			list = append(list, protocol.LogEntry{ID: c.ID, Person: c.FromID, Peer: c.To, Out: true, At: c.Started, Seconds: c.Seconds, Why: c.Why, Dial: c.Dial})
 		}
 		if inHome[c.ToID] {
 			list = append(list, protocol.LogEntry{ID: c.ID, Person: c.ToID, Peer: c.From, At: c.Started, Seconds: c.Seconds, Why: c.Why})

@@ -1,7 +1,7 @@
 // The cards that ask a parent for something, or say what is going on right now.
 import { act, api, sos, state } from './link.js';
 import { busy, clock, count, day, flag, h, icon, sheet, toast } from './ui.js';
-import { captains, closed, find, keyless, kids, sentence, talking } from './helm-parts.js';
+import { captains, closed, find, go, keyless, kids, sentence, talking } from './helm-parts.js';
 import { invite, shareLink, whose } from './helm-links.js';
 import { openFor } from './helm-kid.js';
 import { ringing, turnOnRinging } from './wake.js';
@@ -10,13 +10,24 @@ import * as calls from './call.js';
 const when = d => day(d) === 'Today' ? `at ${clock(d)}` : `${day(d) === 'Yesterday' ? 'yesterday' : `on ${day(d)}`} at ${clock(d)}`;
 const drop = a => act(api('DELETE', 'asks/' + a.id));
 
+// Signing in and placing a call are two different checks. Show the latest
+// failure until another ordinary call goes out, or the entry expires.
+export function lineWarning() {
+  const last = state.helm.log.find(e => e.out && e.peer.via === 'number' && !e.peer.help);
+  if (!state.helm.lines.length || last?.why !== 'no-line') return;
+  return [
+    h('p.warnbox', `The call to ${last.peer.name} ${when(last.at)} failed. A line can be connected even when the service can’t place a call.`),
+    h('button.link', { onclick: () => go('helm/log') }, 'See the call details'),
+  ];
+}
+
 /* ---------- a call ---------- */
 
 export function live(c) {
   const p = find(c.person), on = c.state === 'live', name = p?.name || '';
   return h('section.card.live',
     h('div.item', flag(c.peer.flag), h('span', h('b', on ? `${name} is talking with ${c.peer.name}` : c.out ? `${name} is calling ${c.peer.name}` : `${c.peer.name} is calling ${name}`),
-      h('small', c.peer.via === 'number' && 'Phone line · ', on ? [h('span', { 'data-since': +new Date(c.started) }, count((Date.now() - new Date(c.started)) / 1000)), c.ends && `, ends at ${clock(c.ends)}`] : 'Ringing now'))),
+      h('small', c.peer.via === 'number' && 'Phone line · ', on ? [h('span', { 'data-since': +new Date(c.started) }, count((Date.now() - new Date(c.started)) / 1000)), c.ends && `, ends at ${clock(c.ends)}`] : c.state === 'trying' ? 'Trying the phone number' : 'Ringing now'))),
     h('div.pair', on && c.ends && h('button.btn.q', { onclick: e => busy(e.currentTarget, async () => {
       const r = await act(api('POST', `calls/${c.id}/more`, { minutes: 10 }));
       if (r) toast(r.seconds > 570 ? '10 minutes more' : r.seconds >= 60 ? `${Math.round(r.seconds / 60)} more. The other family’s time ends then` : 'No longer: the other family’s time ends then');

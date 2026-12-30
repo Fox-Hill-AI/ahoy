@@ -113,7 +113,7 @@ test('the try-out page: every step it suggests', async t => {
   await dad.locator('.over.live').waitFor();
   await dad.getByRole('button', { name: 'Hang up' }).click();
   await dad.getByRole('button', { name: 'Yes, it did' }).click();
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await juniper.getByText('(646) 555-0123').waitFor();
 
   // Leave Dad’s app ringing and watch the same flag move to the demo line.

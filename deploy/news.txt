@@ -1,2 +1,2 @@
-Your kid presses one key for Dad. Ahoy tries his app for up to 15 seconds, then calls his cell if you’ve added a backup number.
-Open Settings → Manage home phone to choose who’s on each key, print a card, or check for updates.
+Dad’s cell didn’t ring? Open Calls to see whether Ahoy tried the backup number and what the calling service reported.
+Two short tones on the Pi mean it’s trying the number. The ring comes back when the service reports ringing.
