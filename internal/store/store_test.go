@@ -189,6 +189,36 @@ func TestTheSameMomentKeepsItsOrder(t *testing.T) {
 	}))
 }
 
+func TestDialDetailsKeepOldCallRecordsReadable(t *testing.T) {
+	db := open(t, ":memory:")
+	must(t, db.Do(fill))
+	c := Call{ID: "a", FromID: "p", To: protocol.Peer{Name: "Dad", Via: "number", Contact: "c"}, Started: time.Now(), Why: protocol.WhyNoLine}
+	must(t, db.Do(func(tx *Tx) error { return tx.AddCall(c) }))
+	var raw string
+	must(t, db.sql.QueryRow("SELECT to_peer FROM calls WHERE id='a'").Scan(&raw))
+	if raw != enc(c.To) {
+		t.Fatalf("old record changed: %s", raw)
+	}
+	c.ID, c.Started = "b", c.Started.Add(time.Second)
+	c.Dial = &protocol.DialAttempt{Backup: true, After: 15, Wait: 2, LineReply: protocol.LineReply{Code: 403}}
+	must(t, db.Do(func(tx *Tx) error { return tx.AddCall(c) }))
+	var oldReader protocol.Peer
+	must(t, db.sql.QueryRow("SELECT to_peer FROM calls WHERE id='b'").Scan(js{&oldReader}))
+	if oldReader != c.To {
+		t.Fatalf("old reader got %+v", oldReader)
+	}
+	must(t, db.Do(func(tx *Tx) error {
+		calls, err := tx.Calls("h", time.Time{}, 10)
+		if err != nil {
+			return err
+		}
+		if len(calls) != 2 || calls[0].To != c.To || calls[0].Dial == nil || *calls[0].Dial != *c.Dial || calls[1].To != c.To || calls[1].Dial != nil {
+			t.Errorf("new reader got %+v", calls)
+		}
+		return nil
+	}))
+}
+
 func TestTidy(t *testing.T) {
 	db := open(t, ":memory:")
 	must(t, db.Do(fill))

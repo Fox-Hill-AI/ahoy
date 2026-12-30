@@ -28,8 +28,8 @@ or **Show me one that fits** for the Callcentric walkthrough in the US and Canad
 | 5 | Follow [the emergency setup](#911) for your provider or choose **Do this later**. | Leave it off until you’ve checked service and the address. |
 | 6 | Choose whose phones ring for incoming calls. | Check the crew of each person you select. |
 
-You can return to the guide by opening the line in **Settings**. **Works** means Ahoy connected to the service.
-Make a call to a number you control to check dialing and sound both ways.
+Open the line in **Settings** to return to the guide. **Connected** means Ahoy reached the service.
+Call a number you control to check that the phone rings and you can hear each other.
 
 ### Callcentric
 
@@ -154,6 +154,12 @@ Outside the US and Canada, [set your local emergency numbers](install.md#outside
 and check the provider’s support before enabling the feature.
 
 ## Good to know
+
+If the line connects but a call fails, open **Calls** in the Helm. Look for the call time and a code such as **SIP 403**.
+That code means the service [refused the call](https://www.rfc-editor.org/rfc/rfc3261.html#section-21.4.4).
+Check which numbers your account can call. If you use Callcentric, compare the time with your
+[account reports](https://www.callcentric.com/faq/18/105). Give the code and time to your provider if you need help.
+Keep phone numbers and account details out of public bug reports.
 
 | What happens | What to check |
 |---|---|

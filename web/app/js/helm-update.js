@@ -31,10 +31,17 @@ async function back() {
   if (await ask('Go back?', 'The box starts again with the version from before. What you changed since the update is gone, and your box doesn’t offer you this version again.', 'Go back')) await act(api('DELETE', 'update/trial'));
 }
 
+// An open tab can show the new hub version with the old controls. Let the
+// captain finish any edits before reloading, even after an automatic rollback.
+export function reloadNotice() {
+  if (!state.phone.build || state.phone.build === state.build) return null;
+  return show({ title: 'Load this page again', text: 'Your hub and this page are running different versions of Ahoy. Save any edits, then reload to see the current controls.',
+    ask: true, more: h('button.btn.wide', { onclick: () => location.reload() }, icon('arrow-right'), 'Load it') });
+}
+
 // updateNews is for the first page: only what a captain should know or do now.
 export function updateNews() {
-  const old = state.phone.build && state.phone.build !== state.build;
-  return [old && show({ title: 'Load this page again', text: 'It’s from another version of Ahoy than the one on your box now.', ask: true, more: h('button.btn.wide', { onclick: () => location.reload() }, icon('arrow-right'), 'Load it') }), news(state.helm.server.update)];
+  return [reloadNotice(), news(state.helm.server.update)];
 }
 
 function news(u) {

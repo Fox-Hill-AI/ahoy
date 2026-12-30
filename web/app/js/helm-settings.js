@@ -4,8 +4,8 @@ import { ask, busy, field, flag, h, icon, names, sheet, telephone, toast, toggle
 import * as calls from './call.js';
 import { captains, card, chooser, company, disc, frame, go, guests, isMe, kids, moved, numberOf, redraw, row, sure } from './helm-parts.js';
 import { address, homeOnly, invite } from './helm-links.js';
-import { warn911 } from './helm-cards.js';
-import { updates } from './helm-update.js';
+import { lineWarning, warn911 } from './helm-cards.js';
+import { reloadNotice, updates } from './helm-update.js';
 import { awake, notificationSetting, setAwake } from './wake.js';
 
 const KEEP = [[0, 'Keep nothing'], [7, '7 days'], [30, '30 days'], [90, '90 days'], [365, 'A year']];
@@ -15,6 +15,7 @@ export function settings() {
   const s = state.helm, patch = (x, done) => act(api('PATCH', 'home', x), done), name = h('input', { type: 'text', maxlength: 30, value: s.home.name });
   const zones = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [s.home.tz];
   return frame('helm/home', 'Settings', h('div.grid',
+    reloadNotice(),
     s.server.box && s.server.owner && card('', row(disc('numpad', true), 'Manage home phone', 'Speed dial, backup numbers, and your Raspberry Pi', null, () => go('helm/box'))),
     card('Grown-ups at the Helm', h('p', 'Captains. Each of them can change everything for the kids. Nobody can remove a captain who was here before them.'),
       h('div.items', captains().map(p => row(flag(p.flag), p.name, isMe(p) ? 'You' : p.devices.some(d => d.push || d.online) ? 'Hears Help' : 'Can’t hear Help while Ahoy is closed', null, () => go('helm/p/' + p.id)))),
@@ -31,7 +32,8 @@ export function settings() {
       field('Keep messages', chooser(KEEP.slice(0, 4).map(([v, t]) => [v, v ? t : 'Take no messages']), s.home.keepMessages, v => patch({ keepMessages: v }, 'Saved'))),
       row(disc('clock-countdown'), 'What changed', 'Who changed what at the Helm', null, () => go('helm/changes'))),
     (s.server.owner || s.lines.length > 0) && card('A real phone number', h('p', 'Optional. A phone line lets your kids call cell phones and landlines. Add a backup number to a grown-up’s flag to try Ahoy first.'),
-      h('div.items', s.lines.map(l => row(disc('plugs-connected', l.state === 'ready'), l.name, [l.number && telephone(l.number), l.state === 'ready' ? `Works${sure(l) ? `, calls ${sos()}` : l.emergency ? `, but check the address for ${sos()}` : company(l) ? `, but not for ${sos()} yet` : ''}` : l.state === 'connecting' ? 'Connecting…' : l.problem || 'Doesn’t work right now', l.state === 'ready' && l.problem].filter(Boolean).join('. '), null, () => company(l) ? go('helm/number/' + l.id) : lineForm(l)))),
+      h('div.items', s.lines.map(l => row(disc('plugs-connected', l.state === 'ready'), l.name, [l.number && telephone(l.number), l.state === 'ready' ? `Connected${sure(l) ? `, ${sos()} set up` : l.emergency ? `, check the address for ${sos()}` : company(l) ? `, ${sos()} not set up` : ''}` : l.state === 'connecting' ? 'Connecting…' : l.problem || 'Doesn’t work right now', l.state === 'ready' && l.problem].filter(Boolean).join('. '), null, () => company(l) ? go('helm/number/' + l.id) : lineForm(l)))),
+      lineWarning(),
       s.server.owner && !s.lines.some(company) && h('button.btn.wide', { class: s.lines.length ? 'q' : '', onclick: () => go('helm/number') }, icon('phone-call'), 'Get a phone number'),
       s.server.owner && h('button.link', { onclick: () => lineForm() }, 'Connect a phone line')),
     s.server.others?.length > 0 && card('Other families on your Ahoy', h('p', 'They joined through a friend, and their phones use your box. You can’t see their kids or their settings.'), h('div.items', s.server.others.map(o => row(disc('users'), o.name, o.people === 1 ? '1 person' : `${o.people} people`, null, () => sendAway(o))))),

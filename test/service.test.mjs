@@ -128,7 +128,7 @@ test('calls both ways, with the + that this service wants', o, async () => {
   await box.getByLabel('Name').fill('Aunt Rose');
   await box.getByLabel('Number').fill('(505) 555-0142');
   await press(dad, 'Add to the crew');
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await dad.getByText('Some want a + in front').waitFor(); // when it can be tried, and not before
   await shot('6-try');
   await press(dad, 'Both work');
@@ -159,7 +159,7 @@ test('calls both ways, with the + that this service wants', o, async () => {
 
 test('911 can be switched off, and a line goes away', o, async () => {
   await dad.goto(v.url + '#helm/home');
-  await dad.getByRole('button', { name: /Home number.*\(646\) 555-0188\. Works, calls 911/ }).click();
+  await dad.getByRole('button', { name: /Home number.*\(646\) 555-0188\. Connected, 911 set up/ }).click();
   await step('911').click();
   await press(dad, 'Switch 911 off');
   await shot('7-off');
@@ -206,10 +206,10 @@ test('the form for people who know leads to the same steps, and a test line can 
   await shot('8-address');
   await press(dad, 'Never mind');
   await dad.locator('dialog').waitFor({ state: 'detached' });
-  assert.equal(await dad.getByText('It works, and it can call 911.').count(), 0, 'nobody has said that the address is right');
+  assert.equal(await dad.getByText('Connected. The address for 911 is confirmed.').count(), 0, 'nobody has said that the address is right');
   await press(dad, 'Yes, it did');
   await press(dad, 'Yes, I checked');
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await june.getByText('This phone can call 911.').waitFor();
   // From every phone of the home, 933 still reaches it.
   for (const k of '933') await june.locator('.twelve').getByRole('button', { name: new RegExp('^' + k) }).click();
@@ -241,7 +241,7 @@ test('a service without a test line has to confirm 911 itself', o, async () => {
   await press(dad, 'Yes, they have');
   await dad.getByText('Your phones can call 911 now').waitFor();
   await dad.goto(v.url + '#helm/home');
-  await dad.getByRole('button', { name: /The other one.*Works, calls 911/ }).click();
+  await dad.getByRole('button', { name: /The other one.*Connected, 911 set up/ }).click();
   await step('911').click();
   await dad.getByText('9 Orchard Road, Hudson NY 12534').waitFor();
   // A new number: 911 may know the address of the old one only.
@@ -332,7 +332,7 @@ test('in another country, the calling service confirms its own number for help',
     if (process.env.SHOTS) await mum.screenshot({ path: `${process.env.SHOTS}/own-999.png`, fullPage: true });
     await press(mum, 'They’ve confirmed it');
     await press(mum, 'Yes, they have');
-    await mum.getByText('It works, and it can call 999.').waitFor();
+    await mum.getByText('Connected. The address for 999 is confirmed.').waitFor();
     assert.equal(await mum.locator('main').getByText('911').count(), 0, 'talks about 911');
     await finn.goto(w.url + '#keypad');
     await finn.getByText('This phone can call 999.').waitFor();

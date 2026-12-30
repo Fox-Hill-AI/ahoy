@@ -640,17 +640,28 @@ type Call struct {
 	Started          time.Time
 	Seconds          int
 	Why              string
+	Dial             *protocol.DialAttempt
+}
+
+// The destination snapshot is already JSON. Older versions read its peer
+// fields and ignore the optional report. Never attach it to a phone's Peer.
+type calledPeer struct {
+	protocol.Peer
+	Dial *protocol.DialAttempt `json:"dial,omitempty"`
 }
 
 const callCols = "id, from_id, to_id, from_peer, to_peer, started, seconds, why"
 
 func scanCall(c *Call, scan func(...any) error) error {
-	return scan(&c.ID, null{&c.FromID}, null{&c.ToID}, js{&c.From}, js{&c.To}, unix{&c.Started}, &c.Seconds, &c.Why)
+	var to calledPeer
+	err := scan(&c.ID, null{&c.FromID}, null{&c.ToID}, js{&c.From}, js{&to}, unix{&c.Started}, &c.Seconds, &c.Why)
+	c.To, c.Dial = to.Peer, to.Dial
+	return err
 }
 
 // AddCall writes a finished call into the log.
 func (t *Tx) AddCall(c Call) error {
-	return t.exec("INSERT INTO calls("+callCols+") VALUES(?,?,?,?,?,?,?,?)", c.ID, orNull(c.FromID), orNull(c.ToID), enc(c.From), enc(c.To), c.Started.UnixMilli(), c.Seconds, c.Why)
+	return t.exec("INSERT INTO calls("+callCols+") VALUES(?,?,?,?,?,?,?,?)", c.ID, orNull(c.FromID), orNull(c.ToID), enc(c.From), enc(calledPeer{c.To, c.Dial}), c.Started.UnixMilli(), c.Seconds, c.Why)
 }
 
 // Calls lists the newest calls of everybody in a home, or the newest before a

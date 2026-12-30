@@ -47,7 +47,7 @@ export function number(id, at) {
     intro,
     h('div.grid.narrow',
       l?.state === 'ready' && l.problem && h('p.warnbox', l.problem),
-      l?.number && card('Your number', h('p.quote', telephone(l.number)), h('p', l.state !== 'ready' ? l.problem || 'Connecting…' : sure(l) ? `It works, and it can call ${sos()}.` : l.emergency ? `It works. Check the address for ${sos()} in step 5.` : `It works. ${sos()} isn’t set up yet.`)),
+      l?.number && card('Your number', h('p.quote', telephone(l.number)), h('p', l.state !== 'ready' ? l.problem || 'Connecting…' : sure(l) ? `Connected. The address for ${sos()} is confirmed.` : l.emergency ? `Connected. Check the address for ${sos()} in step 5.` : `Connected. ${sos()} isn’t set up yet.`)),
       !l && !seen.get(cc ? 'account' : 'own account') && facts(cc),
       h('section.card.together.guide', h('ol', list.map((s, i) => h('li',
         h('button.item', { class: s.done ? 'done' : '', 'aria-label': `Step ${i + 1}: ${s.title}${s.done ? ', done' : ''}`, 'aria-expanded': String(i === now), disabled: i > 2 && !l, onclick: () => open(i === now ? -1 : i) },
@@ -139,7 +139,7 @@ const secret = l => typed('password', '', { type: 'password', autocomplete: 'new
 const refused = l => l?.state === 'error' && /password|user name/.test(l.problem);
 
 function connect(l) {
-  if (l?.state === 'ready') return [h('p', 'Ahoy is signed in at Callcentric. There’s nothing to do here.')];
+  if (l?.state === 'ready') return [h('p', 'Ahoy is signed in at Callcentric. If a call fails, open Calls in the Helm to see how far it got.')];
   const user = typed('user', l?.user, { inputmode: 'numeric', required: true, placeholder: '1777…' }), password = secret(l), no = refused(l);
   return h('form', { onsubmit: e => {
     e.preventDefault();

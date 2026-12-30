@@ -44,6 +44,16 @@ const card = title => dad.locator('section.card').filter({ has: dad.getByRole('h
 const first = async () => { await dad.goto(v.url + '#helm'); await dad.getByRole('heading', { name: 'At the helm' }).waitFor(); };
 const settings = async () => { await dad.goto(v.url + '#helm/home'); await dad.getByRole('heading', { name: 'Settings', level: 1 }).waitFor(); };
 
+// A click can finish before the request reaches the route above. Wait for
+// its reply before checking the exact method, path, body and request count.
+async function request(button, path, scope = dad) {
+  const [reply] = await Promise.all([
+    dad.waitForResponse(r => new URL(r.url()).pathname === '/api/v1/' + path, { timeout: 5000 }),
+    press(scope, button),
+  ]);
+  assert.equal(reply.status(), 200);
+}
+
 test('a server that can’t update itself says nothing about it', async () => {
   await settings();
   await dad.getByRole('heading', { name: 'New versions' }).waitFor({ state: 'detached' });
@@ -56,12 +66,12 @@ test('a captain can check for a signed release from Manage home phone', async ()
   await dad.getByRole('heading', { name: 'Home phone', exact: true }).waitFor();
   await card('New versions').getByText(/newer signed release/).waitFor();
   assert.equal(await dad.getByRole('button', { name: 'Send a test build' }).count(), 0);
-  await press(dad, 'Look now');
+  await request('Look now', 'update/look');
   assert.deepEqual(asked.splice(0), ['POST update/look', '{}']);
   await show({ new: '0.4.0', notes: 'Use one key for Dad.' });
   await card('Ahoy 0.4.0 is here').getByText('Use one key for Dad.').waitFor();
   await fits('the home phone update');
-  await press(dad, 'Update now');
+  await request('Update now', 'update');
   assert.deepEqual(asked.splice(0), ['POST update', '{"version":"0.4.0"}']);
   await show({ state: 'trying', new: '0.4.0' });
   await card('Your box is trying out Ahoy 0.4.0').waitFor();
@@ -79,7 +89,7 @@ test('looking for a newer version, and installing it', async () => {
   await card('New versions').getByText(/You have the newest one, Ahoy/).waitFor();
   await card('New versions').getByText(/^Last looked on/).waitFor();
   await picture('settings-newest');
-  await press(dad, 'Look now');
+  await request('Look now', 'update/look');
   assert.deepEqual(asked.splice(0), ['POST update/look', '{}']);
   await show({ state: 'looking', looked: now });
   await dad.getByRole('button', { name: 'Looking…' }).waitFor();
@@ -96,7 +106,7 @@ test('looking for a newer version, and installing it', async () => {
   await card('Ahoy 0.5.0 is here').getByText(/The bell is louder/).waitFor();
   await fits('the first page');
   await picture('first-newer');
-  await press(dad, 'Update now');
+  await request('Update now', 'update');
   assert.deepEqual(asked.splice(0), ['POST update', '{"version":"0.5.0"}']);
   for (const [state, title, more] of [['coming', 'Ahoy 0.5.0 is on its way', { percent: 40 }], ['waiting', 'Ahoy 0.5.0 is on your box'], ['starting', 'Your box is starting again'], ['trying', 'Your box is trying out Ahoy 0.5.0']]) {
     await show({ ...newer, state, ...more });
@@ -105,7 +115,7 @@ test('looking for a newer version, and installing it', async () => {
     await picture('first-' + state);
   }
   await press(dad, 'Go back to the version from before');
-  await dad.getByRole('dialog').getByRole('button', { name: 'Go back', exact: true }).click();
+  await request('Go back', 'update/trial', dad.getByRole('dialog'));
   await dad.locator('dialog').waitFor({ state: 'detached' });
   assert.deepEqual(asked.splice(0), ['DELETE update/trial', null]);
   await show({ looked: now, state: 'returning' });
@@ -135,7 +145,7 @@ test('a version that didn’t run well', async () => {
   await show({ back: '0.6.0' });
   await card('Ahoy 0.6.0 didn’t run well').getByText(/went back to the version from before/).waitFor();
   await picture('first-back');
-  await press(dad, 'I’ve seen it');
+  await request('I’ve seen it', 'update/back');
   assert.deepEqual(asked.splice(0), ['DELETE update/back', null]);
 });
 
@@ -159,6 +169,7 @@ test('after an update, the page asks to be loaded again', async () => {
   await show(undefined);
   await first();
   assert.equal(await card('Load this page again').count(), 0);
+  box.home = true;
   box.build = 'two';
   box.update = { state: 'trying', new: '0.6.0' };
   await dad.evaluate(() => dispatchEvent(new Event('offline')));
@@ -166,8 +177,19 @@ test('after an update, the page asks to be loaded again', async () => {
   await card('Load this page again').waitFor({ timeout: 15000 });
   await card('Your box is trying out Ahoy 0.6.0').waitFor();
   await picture('first-new');
+  await settings();
+  await card('Load this page again').getByText(/current controls/).waitFor();
+  await dad.getByRole('button', { name: /^Manage home phone/ }).click();
+  await card('Load this page again').waitFor();
+  await card('Your box is trying out Ahoy 0.6.0').waitFor();
+  await fits('the new version notice on the home phone');
+  await picture('home-new');
   await Promise.all([dad.waitForEvent('load'), press(dad, 'Load it')]);
   await press(dad, 'Switch on');
-  await dad.getByRole('heading', { name: 'At the helm' }).waitFor();
+  await dad.getByRole('heading', { name: 'Home phone', exact: true }).waitFor();
+  assert.equal(await card('Load this page again').count(), 0);
+  await settings();
+  assert.equal(await card('Load this page again').count(), 0);
+  await first();
   assert.equal(await card('Load this page again').count(), 0);
 });

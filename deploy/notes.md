@@ -1,17 +1,22 @@
-Your kid presses **1** to call Dad. Ahoy rings his app first. If he misses it, the Pi can try his cell number.
-Dad keeps one flag and one key.
+**Dad’s cell didn’t ring?** Open **Calls** in the Helm. Find the call by time. You can see whether
+Ahoy tried the [backup number](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/routing.md#if-the-number-stays-quiet),
+how long it tried the app first, and what the calling service reported.
 
-On a paired captain’s phone, open **Settings → Manage home phone** to change the keys, print a card,
-or check for updates. [Add a backup number](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/routing.md)
-to a grown-up’s flag. If Dad appears twice, combine the entries. He keeps the earlier spot.
-You’ll need an outgoing line. Your provider can charge for these calls. Calls from the number need separate permission.
+On the Pi, two short tones mean Ahoy is trying the number. They repeat while it waits.
+The ring comes back when the service reports ringing. The old version could keep playing the app’s ring during the switch.
 
-The Helm also waits until you lift your finger before it refreshes the page, so it won’t miss your tap.
+**Connected** in Settings means Ahoy reached your service. A provider can still refuse an outgoing call.
+If that happens, look for a [short explanation or a code](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/lines.md#good-to-know).
+Only captains see these details. They appear on new calls if you keep call history.
+Your keys, calling rules, and permissions stay the same.
+
+After this patch, **Settings** and **Manage home phone** will tell you when to reload an old tab.
+If you don’t see **New versions** on an earlier version, save any edits, reload the page, and tap **Switch on** if asked.
 
 ### If you already have a Pi
 
 [Save a copy before upgrading](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#backups).
-This version changes the database. Keep the old version and its backup together.
+Keep the old version and its backup together. This patch uses the same database format as v0.4.0.
 
 - **If you see New versions in Settings**, tap **Look now**, then **Update now**. The Pi waits for calls to finish.
   Keep another phone handy during the restart. Wait for the trial to finish before changing settings.

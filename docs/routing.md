@@ -60,8 +60,10 @@ your kid can call through a saved line.
 | The phone line is down | Keep the app available. The Pi won’t pick a different line. |
 | The rules block the call | Neither route gets around them. |
 
-The 15 seconds count toward the usual 45 seconds of ringing. **Ringing by phone** means the app’s turn is over.
-If Dad’s carrier answers with voicemail, Ahoy treats that as an answer. The phone company controls what happens next.
+The 15 seconds count toward the 45 seconds Ahoy gives the whole call. In v0.4.1 and later, two short tones
+on the Pi mean it’s trying the phone number. They repeat while it waits. The usual ring comes back
+if the service reports ringing. On the screen, **Trying the phone number** changes to **Ringing by phone**.
+Dad’s carrier can send the call straight to voicemail. That counts as an answer.
 
 Ahoy checks the app connection and whether it has somewhere to send a notification. WiFi and mobile data can both work.
 The Pi can’t tell whether Dad heard his phone. A closed web app may get a notification instead of a ringtone.
@@ -77,10 +79,11 @@ Check Focus settings if the notification stays quiet.
 
 Use your own number or ask the person who will answer. Try these calls in separate rooms.
 
-1. Leave Dad’s app open. Press **1** on the Pi. Answer in Ahoy and check that you both hear each other.
+1. Leave Dad’s app open. Press Dad’s key once. If he’s on **9**, give the keypad 3 seconds to finish dialing.
+   Answer in Ahoy and check that you both hear each other.
 2. Call again. Tap **Not now**. Dad’s cell number should stay quiet.
-3. Call once more. Let the app ring. Dad’s regular phone should ring next. Answer and check the sound both ways.
-   In **Calls**, look for **by phone** if you keep call history.
+3. Call once more. Leave the app alone and keep the call open for up to 45 seconds.
+   Answer on Dad’s regular phone when it rings. Check the sound both ways.
 4. Repeat with the screen locked. Try again away from home WiFi. Check how long the notification takes on the phone Dad carries.
 
 To stop trying the number, tap Dad’s flag, then **Ahoy, then phone → Remove backup number**.
@@ -106,7 +109,18 @@ The app labels these calls **by phone**. Leave callbacks off if you only need yo
 
 ## If the number stays quiet
 
-Check the flag first. **Paused**, **On a break**, or a rule about hours can stop the call.
+Open **Calls** in the Helm and find the call by time. **By phone** means Ahoy tried the line.
+Only Dad can tell you whether he heard the phone ring. If you keep call history, calls made on v0.4.1
+or later show what the service reported. Older calls keep their original details.
+
+| What you see | What to try |
+|---|---|
+| **Not now** in the app | Leave the app ringing on the next call. Declining stops both attempts. |
+| **Hung up before the answer** | Check how long the call stayed on the line. Give the next call the full 45 seconds. |
+| **Phone call failed** | Read the line below it. If several numbers fail, [check the calling service](lines.md#good-to-know) before editing Dad’s entry. |
+| **The service reported ringing** | Check Dad’s missed calls, voicemail, and settings for silencing callers. |
+
+If Ahoy skipped the number, check Dad’s flag. **Paused**, **On a break**, or a rule about hours can stop the call.
 **Check backup number** means the Pi can’t use that number right now. Open it and check the line and the full number.
 After removing a line, choose a new one explicitly. A working app call alone doesn’t tell you whether your provider can reach a cell.
 

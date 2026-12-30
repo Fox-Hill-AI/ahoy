@@ -341,6 +341,7 @@ pre { background: var(--panel-2); border-radius: 12px; padding: 12px 14px; margi
 .item > span:not(.disc, .dir), .pickme > span { flex: 1 }
 .item b { font-weight: 700; display: block; line-height: 1.25; overflow-wrap: anywhere }
 .item small { color: var(--ink-2); font-size: 14px; line-height: 1.3; display: block }
+.item .dial-detail { margin-top: 4px; line-height: 1.45 }
 .item > svg.i { width: 20px; height: 20px }
 .item .round { background: none }
 .item audio { width: 130px; height: 40px }

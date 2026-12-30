@@ -48,6 +48,7 @@ The people a kid can call are their **crew**.
 
 - Open **Settings → Manage home phone** to see the Pi, change the speed dials, print a card, or check for updates.
 - Tap Dad’s flag and choose **Add a backup number**. The Pi tries his app for up to 15 seconds. If there’s no connected app or notification address, it can try the number right away. [See exactly when it dials](docs/routing.md).
+- If Dad’s cell stays quiet, open **Calls**. Starting with v0.4.1, you can [check whether Ahoy tried the number](docs/routing.md#if-the-number-stays-quiet) and see what the calling service reported.
 - Open your kid’s page to set school hours, bedtime, and time with friends. For calls between families, both families have a say.
 - Use **Settings → Save a copy** before you change the card. [Keep the file and its password](docs/install.md#backups).
 
@@ -87,7 +88,7 @@ For a phone on another device, [give the server an HTTPS address](docs/install.m
 | Where | What worked | Still worth testing |
 |---|---|---|
 | A Raspberry Pi 3 with a ReSpeaker 2-Mics Pi HAT V2.0 | Setup with Tailscale, calls, USB keyboard dialing, and phone calls through Callcentric | Long calls, loudspeaker echo, and a dedicated number pad |
-| Chromium, the Ahoy server, and a local Asterisk phone system | Calling Dad from a simulated home phone, answering in the app, falling back to the number, and calling back with permission | A real cell on WiFi and mobile data, carrier voicemail, and calls with a locked screen |
+| Chromium, the Ahoy server, and a local Asterisk phone system | Answering in the app, trying the backup number, calling back with permission, and checking a refused call from key 9 | A real cell on WiFi and mobile data, carrier voicemail, and calls with a locked screen |
 | A Raspberry Pi and a Linux test box | Installing a test build from the Helm on the Pi, plus [automatic rollback](docs/how-it-works.md#updates) on Linux when the new program fails or stops responding | Recovery on a physical Pi after a failed update |
 | Grid and Keybow prototypes | Offline previews, keypad programs with simulated switches, and printed label dimensions | Physical fit, a real USB keypad, and the speaker in the printed case |
 | An emulated ARM computer | The button, keypad, audio, and echo control with simulated hardware | Different boards, speakers, and microphones |

@@ -27,12 +27,15 @@ func words(names ...string) []byte {
 // The sounds of an American telephone. An old phone should sound like one.
 var (
 	dialTone = media.Tone(1000, .1, 350, 440)
-	ringback = append(media.Tone(2000, .08, 440, 480), media.Hush(4000)...)
-	offHook  = append(media.Tone(500, .08, 480, 620), media.Hush(500)...)
-	beep     = media.Tone(400, .2, 1000)
-	knock    = append(append(media.Tone(200, .12, 440), media.Hush(200)...), media.Tone(200, .12, 440)...)
-	bye      = slices.Concat(media.Tone(160, .1, 480), media.Hush(120), media.Tone(160, .1, 480), media.Hush(120), media.Tone(160, .1, 480), media.Hush(500))
-	chime    = slices.Concat(media.Tone(140, .1, 784), media.Tone(140, .1, 988), media.Tone(300, .1, 1175))
+	// Two soft ticks while the calling service tries a number. Only the
+	// service's ringing response should start the familiar ringback.
+	tryingLine = slices.Concat(media.Tone(90, .06, 660), media.Hush(110), media.Tone(90, .06, 660), media.Hush(3710))
+	ringback   = append(media.Tone(2000, .08, 440, 480), media.Hush(4000)...)
+	offHook    = append(media.Tone(500, .08, 480, 620), media.Hush(500)...)
+	beep       = media.Tone(400, .2, 1000)
+	knock      = append(append(media.Tone(200, .12, 440), media.Hush(200)...), media.Tone(200, .12, 440)...)
+	bye        = slices.Concat(media.Tone(160, .1, 480), media.Hush(120), media.Tone(160, .1, 480), media.Hush(120), media.Tone(160, .1, 480), media.Hush(500))
+	chime      = slices.Concat(media.Tone(140, .1, 784), media.Tone(140, .1, 988), media.Tone(300, .1, 1175))
 )
 
 // codeWords reads six numbers out, slowly enough to type along.

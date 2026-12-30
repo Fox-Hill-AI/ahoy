@@ -49,6 +49,14 @@ Before dialing, it [checks the rules, destination, and line again](../internal/s
 It stops the app ring before dialing. A late answer can’t take over the call from the line.
 The call keeps its ID, crew entry, and time limit. The history shows which route it used.
 
+For ordinary outgoing calls, the captain’s log can show how long Ahoy tried the app and what the line reported.
+The Pi plays two short tones while dialing. It waits for [SIP 180](https://www.rfc-editor.org/rfc/rfc3261.html#section-21.1.2)
+before playing the ring again. [SIP 183](https://www.rfc-editor.org/rfc/rfc3261.html#section-21.1.5) reports progress
+and can accompany an announcement. Neither response tells you what the person heard.
+
+The call record stores timing, a numeric response, or a short error category. It leaves out the service’s
+response text, which can contain account details. The report follows the same retention settings as the call.
+
 Calling a backup doesn’t add a number to the dial pad’s list of allowed destinations.
 Help and emergency calls have their own paths. [See the parent guide to backup numbers](routing.md).
 

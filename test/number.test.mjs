@@ -105,12 +105,12 @@ test('a number in the crew, both ways, and 911', o, async () => {
   await box.getByLabel('Name').fill('Aunt Rose');
   await box.getByLabel('Number').fill('(505) 555-0142');
   await press(dad, 'Add to the crew');
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await dad.getByRole('button', { name: 'Step 6: Who rings, and who can call, done' }).waitFor();
   assert.equal(await dad.locator('[aria-label^="Step"][aria-label$=", done"]').count(), 6);
   await shot('7-done');
   await dad.goto(v.url + '#helm/home');
-  await dad.getByRole('button', { name: /Home number.*\(646\) 555-0123\. Works, calls 911/ }).waitFor();
+  await dad.getByRole('button', { name: /Home number.*\(646\) 555-0123\. Connected, 911 set up/ }).waitFor();
   await shot('8-settings');
 
   await june.goto(v.url + '#');
@@ -172,7 +172,7 @@ test('a family that moves tests the new address', o, async () => {
   await live(dad);
   await hangUp(dad);
   await press(dad, 'Yes, it did');
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await step('911').click();
   await dad.getByText('7 Mill Lane, Hudson NY 12534').waitFor();
   await pbx.idle();
@@ -206,7 +206,7 @@ test('a home phone makes the test call, too', o, async () => {
     await kitchen.tone(440, 'the test line');
     kitchen.type('hang');
     await press(dad, 'Yes, it did');
-    await dad.getByText('It works, and it can call 911.').waitFor();
+    await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
     await pbx.idle();
   } finally { kitchen.stop(); }
 });

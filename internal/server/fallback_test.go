@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -116,6 +117,80 @@ func TestBackupStopsEveryAppBeforeCallingOnce(t *testing.T) {
 	})
 }
 
+func TestBackupReportsWhatTheLineActuallyDid(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, line, _ := withBackup(t, Config{})
+		j, d := f.phone(f.juniper, "j"), f.phone(f.dad, "d")
+		j.dial(f.dad)
+		d.last(protocol.Ring)
+		d.media("ringing")
+		j.last(protocol.Calling)
+		advance(appFirst)
+		d.last(protocol.Stop)
+		call := j.last(protocol.Calling)
+		if call.State != "trying" || call.Peer.Via != "number" {
+			t.Fatalf("didn't switch to the line: %+v", call)
+		}
+		line.up(protocol.Up{Type: protocol.Media, State: "ringing", LineReply: protocol.LineReply{Code: 183}})
+		j.quiet() // session progress, possibly a recorded announcement
+		if live := f.helm(f.dad).Live; len(live) == 0 || live[0].State != "trying" {
+			t.Fatalf("claimed a ringing phone: %+v", live)
+		}
+		advance(3 * time.Second)
+		line.up(protocol.Up{Type: protocol.HangUp, State: protocol.WhyNoLine, LineReply: protocol.LineReply{Code: 403}})
+		if stop := j.last(protocol.Stop); stop.Why != protocol.WhyNoLine || strings.Contains(toJSON(stop), `"code":403`) || strings.Contains(stop.Say, "403") {
+			t.Fatalf("an adult's line detail reached the kid: %+v", stop)
+		}
+		log := f.log()
+		want := protocol.DialAttempt{Backup: true, After: 15, Wait: 3, Progress: 183, LineReply: protocol.LineReply{Code: 403}}
+		if len(log) != 1 || log[0].Dial == nil || *log[0].Dial != want || log[0].ID != call.Call || line.calls.Load() != 1 {
+			t.Fatalf("wanted one failed attempt, got %+v", log)
+		}
+		helm := f.helm(f.dad)
+		if len(helm.Log) != 2 || !helm.Log[0].Out || helm.Log[0].Dial == nil || *helm.Log[0].Dial != want || helm.Log[1].Dial != nil || strings.Contains(toJSON(helm.Log), cell) {
+			t.Fatalf("wrong captain report: %+v", helm.Log)
+		}
+		for _, who := range []store.Person{f.juniper, f.dad} {
+			history := toJSON(f.s.callsFor(who))
+			if strings.Contains(history, `"dial"`) || strings.Contains(history, cell) {
+				t.Fatal("phone history leaked line details")
+			}
+		}
+	})
+}
+
+func TestBackupTracksRingingAndAnEarlyHangup(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, line, _ := withBackup(t, Config{})
+		j := f.phone(f.juniper, "j")
+		j.dial(f.dad)
+		j.last(protocol.Calling)
+		for _, code := range []int{183, 180, 183} {
+			line.up(protocol.Up{Type: protocol.Media, State: "ringing", LineReply: protocol.LineReply{Code: code}})
+			if code == 180 {
+				if got := j.last(protocol.Calling); got.State != "ringing" {
+					t.Fatalf("no ringing: %+v", got)
+				}
+			} else {
+				j.quiet()
+			}
+		}
+		advance(6 * time.Second)
+		j.say(protocol.HangUp)
+		log := f.log()
+		if len(log) != 1 || log[0].Dial == nil || !log[0].Dial.Backup || log[0].Dial.After != 0 || log[0].Dial.Progress != 180 || log[0].Dial.Wait != 6 || log[0].Why != protocol.WhyHungUp {
+			t.Fatalf("bad report for caller hangup: %+v", log)
+		}
+	})
+}
+
+func TestBrowserCannotSupplyLineResults(t *testing.T) {
+	var m protocol.Up
+	if err := json.Unmarshal([]byte(`{"type":"hang-up","LineReply":{"code":403,"problem":"fabricated"}}`), &m); err != nil || m.LineReply != (protocol.LineReply{}) {
+		t.Fatalf("browser supplied a line status: %+v, %v", m, err)
+	}
+}
+
 func TestBackupStopsWhenTheCallOrPermissionChanges(t *testing.T) {
 	for name, change := range map[string]func(*family, *countedTrunk, string, *tester, *tester){
 		"answer":          func(f *family, l *countedTrunk, path string, j, d *tester) { d.say(protocol.Answer) },
@@ -157,6 +232,16 @@ func TestBackupStopsWhenTheCallOrPermissionChanges(t *testing.T) {
 				advance(ringFor + connectIn)
 				if line.calls.Load() != 0 {
 					t.Fatalf("dialed %q after %s", line.number, name)
+				}
+				switch name {
+				case "decline", "caller hung up", "line down":
+					log := f.log()
+					if len(log) != 1 || log[0].To.Via != "ahoy" || log[0].Dial == nil || !log[0].Dial.Skipped || !log[0].Dial.Backup {
+						t.Fatalf("no record of the skipped backup: %+v", log)
+					}
+					if name != "line down" && log[0].Dial.After != 14 {
+						t.Fatalf("wrong time in Ahoy: %+v", log[0].Dial)
+					}
 				}
 			})
 		})
