@@ -169,6 +169,7 @@ test('after an update, the page asks to be loaded again', async () => {
   await show(undefined);
   await first();
   assert.equal(await card('Load this page again').count(), 0);
+  box.home = true;
   box.build = 'two';
   box.update = { state: 'trying', new: '0.6.0' };
   await dad.evaluate(() => dispatchEvent(new Event('offline')));
@@ -176,8 +177,19 @@ test('after an update, the page asks to be loaded again', async () => {
   await card('Load this page again').waitFor({ timeout: 15000 });
   await card('Your box is trying out Ahoy 0.6.0').waitFor();
   await picture('first-new');
+  await settings();
+  await card('Load this page again').getByText(/current controls/).waitFor();
+  await dad.getByRole('button', { name: /^Manage home phone/ }).click();
+  await card('Load this page again').waitFor();
+  await card('Your box is trying out Ahoy 0.6.0').waitFor();
+  await fits('the new version notice on the home phone');
+  await picture('home-new');
   await Promise.all([dad.waitForEvent('load'), press(dad, 'Load it')]);
   await press(dad, 'Switch on');
-  await dad.getByRole('heading', { name: 'At the helm' }).waitFor();
+  await dad.getByRole('heading', { name: 'Home phone', exact: true }).waitFor();
+  assert.equal(await card('Load this page again').count(), 0);
+  await settings();
+  assert.equal(await card('Load this page again').count(), 0);
+  await first();
   assert.equal(await card('Load this page again').count(), 0);
 });

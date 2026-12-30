@@ -99,7 +99,9 @@ the startup service, recovery program, or sound board files.
 check the Pi’s internet connection and try again. **Send a test build** is for developers.
 You can leave it off for regular releases.
 
-If **New versions** is missing altogether, check that you’re a captain in the home that runs the Pi.
+If **New versions** is missing, save any edits and reload the page. Tap **Switch on** if asked.
+A tab you left open can show the new version number with the old controls.
+If you still don’t see **New versions**, check that you’re a captain in the home that runs the Pi.
 The v0.1.0 card needs a one-time manual upgrade to get the updater.
 
 1. Compare the version in **Settings** with the [release notes](https://github.com/Fox-Hill-AI/ahoy/releases/latest).

@@ -5,7 +5,7 @@ import { flag, h, icon, sheet, telephone, toggle } from './ui.js';
 import { card, company, disc, frame, go, row } from './helm-parts.js';
 import { homePhones, lineWarning, warn911 } from './helm-cards.js';
 import { copies, lineForm } from './helm-settings.js';
-import { updates } from './helm-update.js';
+import { reloadNotice, updates } from './helm-update.js';
 import { addToCrew, contact, sortCrew } from './helm-kid.js';
 import { device } from './helm-links.js';
 import { canRoute, chooseBackup, routeName } from './helm-routing.js';
@@ -16,6 +16,7 @@ export function homePhone() {
   const { people, server, lines, waiting } = state.helm;
   const owners = people.filter(p => phones(p).length);
   return frame('helm/home', 'Home phone', h('div.grid',
+    reloadNotice(),
     homePhones(),
     !owners.length && !waiting?.length && card('Set up your home phone',
       h('p', 'Turn on the phone and give it a minute to connect. If it reads out six digits, open your kid’s page and choose “Set up a phone.”'),

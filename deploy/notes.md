@@ -10,6 +10,9 @@ If that happens, look for a [short explanation or a code](https://github.com/Fox
 Only captains see these details. They appear on new calls if you keep call history.
 Your keys, calling rules, and permissions stay the same.
 
+After this patch, **Settings** and **Manage home phone** will tell you when to reload an old tab.
+If you don’t see **New versions** on an earlier version, save any edits, reload the page, and tap **Switch on** if asked.
+
 ### If you already have a Pi
 
 [Save a copy before upgrading](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#backups).
