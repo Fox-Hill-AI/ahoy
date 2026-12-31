@@ -143,5 +143,7 @@ live call. A captain can play a kid’s saved messages if the settings allow it.
 
 Friends’ parents can see calls involving their own kids. The person who runs the server can access its files.
 Phone companies handle calls to regular numbers, and [caller ID can be faked](https://consumer.ftc.gov/consumer-alerts/2016/05/scammers-can-fake-caller-id-info).
+If somebody made their own phone, the computer that runs Ahoy opens its sound and locks it again.
+[See who can hear a call like that](make-a-phone.md#who-can-hear-a-call).
 
 Read [how calls work](how-it-works.md), [what a phone line changes](lines.md), and [what has been tested](../README.md#what-has-been-tested).
