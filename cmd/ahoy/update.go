@@ -294,15 +294,11 @@ func (b *box) company() *company { b.mu.Lock(); defer b.mu.Unlock(); return b.no
 // quiet says whether nobody at home would notice if the box ended now.
 func (b *box) quiet() bool {
 	b.mu.Lock()
-	c, br, busy := b.now, b.bridge, b.busy || b.filling
+	c, busy := b.now, b.busy || b.filling
 	b.mu.Unlock()
 	busy = busy || c != nil && !c.s.Quiet()
-	up := false
-	if br != nil {
-		for _, t := range br.Telephones() {
-			up = up || t.Up || t.Sign == bridge.Ringing
-		}
-	}
+	made, _ := b.homemade()
+	up := slices.ContainsFunc(slices.Concat(b.phones(), made), func(t bridge.Telephone) bool { return t.Up || t.Sign == bridge.Ringing })
 	return b.still(busy, up)
 }
 
@@ -320,7 +316,7 @@ func (b *box) still(busy, up bool) bool {
 	return time.Since(b.upSince) >= enough
 }
 
-const wayIn, theBoard, aPhone, aLine, theKeys = "way-in", "board", "phone", "line:", "keys:" // of which line, and of which telephone
+const wayIn, theBoard, aPhone, aMade, aLine, theKeys = "way-in", "board", "phone", "homemade", "line:", "keys:" // of which line, and of which telephone
 
 // works lists what works now and might not with another version. The rest is what Well always looks at.
 func (b *box) works() string {
@@ -333,6 +329,10 @@ func (b *box) works() string {
 	}
 	if _, online := calls(b.phones()); online {
 		all = append(all, aPhone)
+	}
+	made, _ := b.homemade()
+	if _, online := calls(made); online {
+		all = append(all, aMade)
 	}
 	_, ready := b.lines()
 	for _, id := range ready {
@@ -364,6 +364,10 @@ func (b *box) missing() string {
 		case aPhone: // somebody may have unplugged it, or its adapter only looks for us once in a while
 			here, online := calls(b.phones())
 			ok = online || !here
+		case aMade: // the only one may be a laptop that somebody has closed
+			made, runs := b.homemade()
+			here, online := calls(made)
+			ok = runs && (online || !here)
 		}
 		if !ok {
 			return w
@@ -392,6 +396,14 @@ func (b *box) phones() []bridge.Telephone {
 		return nil
 	}
 	return br.Telephones()
+}
+
+// homemade lists the phones that people made themselves, and says whether there is an operator for them.
+func (b *box) homemade() (all []bridge.Telephone, runs bool) {
+	if c := b.company(); c != nil && c.made != nil {
+		return c.made.phones()
+	}
+	return nil, false
 }
 
 // calls says whether a telephone is plugged in here, and whether one can call.

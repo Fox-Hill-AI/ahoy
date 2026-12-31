@@ -49,7 +49,7 @@ go test -race ./internal/server ./internal/store ./rules
 ```
 
 For the full Linux suite, use a development machine with Node 24, npm, Chromium through Playwright,
-`certutil` from `libnss3-tools`, OpenSSL, Asterisk, Python 3, Git, `dpkg-deb`, `zip`, and `unzip`.
+`certutil` from `libnss3-tools`, OpenSSL, Asterisk, Python 3 with `websockets`, a C compiler, Git, `dpkg-deb`, `zip`, and `unzip`.
 The phone tests start a private Asterisk on loopback. You don’t need a provider account.
 Use a separate development environment if you already run a phone system.
 
@@ -76,6 +76,7 @@ go build -o ahoy ./cmd/ahoy
 | Remote updates or packaging | Run `go test ./internal/update ./deploy/sign ./cmd/ahoy`. [Check the release downloads](docs/releasing.md) before publishing. |
 | Setup or backups | [First call and restore](test/firstcall.test.mjs) and the [parent guide](docs/parents.md) |
 | App and number routing | [Server policy](internal/server/fallback_test.go), [local line calls](test/routing.test.mjs), and the [one-key guide](docs/routing.md) |
+| Phones that people make | [The string](internal/twine), [a page of Python](test/python.test.mjs), and [the kit’s program](test/kit.test.mjs). With `KIT=esp32`, the last one runs on [an emulated chip](kit/esp32/README.md). |
 | The web app or the Helm | [Demo walkthrough](test/demo.test.mjs), a narrow screen, keyboard controls, and both color modes |
 
 ## Send a change

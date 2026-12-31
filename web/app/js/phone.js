@@ -270,7 +270,7 @@ export function you() {
     !locked && lookForm(me.look, l => { saveMine(l); redraw(); }),
     device(me),
     h('section.card.how', h('h3', 'How it works'), h('ul.facts',
-      h('li', icon('phone-call'), 'Ahoy scrambles your voice between two Ahoy phones. When the screen says “by phone,” a phone company carries part of the call.'),
+      h('li', icon('phone-call'), 'Ahoy scrambles your voice between two Ahoy phones. When the screen says “by phone,” a phone company carries part of the call. When your friend has a phone that somebody made, your voice goes through the computer Ahoy runs on.'),
       !me.you.grown && h('li', icon('eye'), `The grown-ups at the Helm can see who you call, when, and for how long. They can’t listen in from the Helm.${me.you.private ? ' Only you can play your messages.' : ' They can play messages people leave you, and you see when they did.'}`),
       h('li', icon('house'), 'Ahoy isn’t at some big company. It’s one small program on a computer in a family’s home, and anybody can read how it’s made.'),
       h('li', icon('info'), `Ahoy ${me.server}`))));

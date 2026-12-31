@@ -80,7 +80,7 @@ function health() {
       homeOnly() ? no('Works on your own Wi-Fi only', `Friends and grandparents need an address on the internet. ${how}`) : yes('Works away from home too', address().replace(/^https?:\/\//, '')),
       s.full && no('No room for new messages', 'The card in the box is full. Delete old messages, or keep them for fewer days.'),
       s.relay ? yes('Finds a way when two phones can’t reach each other directly') : no('Some calls away from home won’t connect', how),
-      yes('Calls between Ahoy phones are encrypted from phone to phone'), h('li', icon('info'), h('span', `Ahoy ${s.version}`))));
+      yes('Calls between two apps are encrypted from phone to phone', 'A phone that somebody made talks through the computer Ahoy runs on.'), h('li', icon('info'), h('span', `Ahoy ${s.version}`))));
 }
 
 const sendAway = async o => await ask(`Remove ${o.name}?`, 'Their phones stop working at once, and your kids lose their friends there. This can’t be undone.', 'Remove this family', { danger: true }) && act(api('DELETE', 'homes/' + o.id), 'Removed');

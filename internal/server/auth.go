@@ -61,7 +61,7 @@ var errSignedOut = errors.New("signed out")
 // who finds the phone behind a request.
 func (s *Server) who(r *http.Request) (store.Device, store.Person, error) {
 	key := s.keyOf(r)
-	if key == "" {
+	if _, inside := s.inside(r); key == "" || strings.HasPrefix(key, protocol.LineSecret) && !inside {
 		return store.Device{}, store.Person{}, errSignedOut
 	}
 	var d store.Device
@@ -80,7 +80,23 @@ func (s *Server) who(r *http.Request) (store.Device, store.Person, error) {
 	return d, p, err
 }
 
+// ForHeader names the phone that a request from inside this program is for: Config.Inside, a space and the
+// address that phone comes from. So what a stranger asks for counts for the stranger.
+const ForHeader = "Ahoy-For"
+
+// IP is who a request counts for.
+func (s *Server) IP(r *http.Request) string { return s.ip(r) }
+
+// inside says whether a request comes from inside this program, and whom it is for.
+func (s *Server) inside(r *http.Request) (who string, ok bool) {
+	secret, who, ok := strings.Cut(r.Header.Get(ForHeader), " ")
+	return who, ok && s.cfg.Inside != "" && subtle.ConstantTimeCompare([]byte(secret), []byte(s.cfg.Inside)) == 1
+}
+
 func (s *Server) ip(r *http.Request) string {
+	if who, ok := s.inside(r); ok {
+		return who // it went through here once already
+	}
 	if s.cfg.BehindProxy {
 		// The proxy adds the address it saw at the end; anything before it may be made up.
 		hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
@@ -350,6 +366,7 @@ type pairing struct {
 	expires                   time.Time
 	done                      chan struct{} // closed when a captain has said yes or no
 	key                       string        // the new phone's key, picked up once
+	own                       string        // the key that it wants to have, because it has made one itself
 	box                       bool          // it hangs on the box this server runs on
 }
 
@@ -359,12 +376,23 @@ const boxHeader = "Ahoy-Box"
 const waitFor = 24 * time.Hour // a telephone at the box has time
 
 func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
-	var in struct{ Name, Kind, App string }
+	var in struct{ Name, Kind, App, Key string }
 	if !read(w, r, &in) || !s.gentle(w, r, 5) {
 		return
 	}
 	if in.Kind != "bridge" {
 		in.Kind = "app"
+	}
+	if in.Key != "" {
+		secret, ok := strings.CutPrefix(in.Key, protocol.LineSecret)
+		if _, inside := s.inside(r); !ok || !inside || in.Kind != "bridge" || !GoodKey(secret) {
+			fail(w, http.StatusBadRequest, "key", "This phone can’t use that key.")
+			return
+		}
+		if s.Known(in.Key) { // a captain has said yes while nobody here was listening
+			reply(w, map[string]any{"key": in.Key})
+			return
+		}
 	}
 	secret := store.NewSecret()
 	s.mu.Lock()
@@ -374,8 +402,13 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 			delete(s.pairs, id)
 		}
 	}
-	ip, same := s.ip(r), 0
-	for _, p := range s.pairs {
+	ip, same, code := s.ip(r), 0, ""
+	for id, p := range s.pairs {
+		if in.Key != "" && p.own == in.Key && !p.decided() { // it asks again. Somebody may have written down the first numbers
+			code = p.code
+			delete(s.pairs, id)
+			continue
+		}
 		if p.ip == ip {
 			same++
 		}
@@ -384,7 +417,7 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "busy", "Too many phones are waiting. Try again in a few minutes.")
 		return
 	}
-	p := &pairing{id: store.NewID(), ip: ip, kind: in.Kind, name: deviceName(cleanName(in.Name), r), app: clip(in.App, 40), secret: store.Hash(secret), expires: time.Now().Add(pairFor), done: make(chan struct{})}
+	p := &pairing{id: store.NewID(), ip: ip, kind: in.Kind, name: deviceName(cleanName(in.Name), r), app: clip(in.App, 40), secret: store.Hash(secret), own: in.Key, code: code, expires: time.Now().Add(pairFor), done: make(chan struct{})}
 	if h := r.Header.Get(boxHeader); h != "" && s.cfg.Box != "" && subtle.ConstantTimeCompare([]byte(h), []byte(s.cfg.Box)) == 1 {
 		p.box, p.expires = true, time.Now().Add(waitFor)
 	}
@@ -401,6 +434,19 @@ func (s *Server) pairStart(w http.ResponseWriter, r *http.Request) {
 		s.refreshSoon()
 	}
 	reply(w, map[string]any{"id": p.id, "code": p.code, "secret": secret, "expires": p.expires})
+}
+
+// GoodKey says whether a phone may use a secret that it has made itself. Nobody can measure chance, but what a hurried
+// person types is easy to tell from 32 random letters and digits.
+func GoodKey(key string) bool {
+	seen := map[rune]bool{}
+	for _, c := range key {
+		if c <= ' ' || c > '~' {
+			return false
+		}
+		seen[c] = true
+	}
+	return len(key) >= 22 && len(key) <= 128 && len(seen) >= 8
 }
 
 func (p *pairing) decided() bool {
@@ -517,7 +563,7 @@ func (s *Server) pairDecide(w http.ResponseWriter, r *http.Request, _ store.Devi
 		s.oops(w, errAbove)
 		return
 	}
-	key := store.NewSecret()
+	key := cmp.Or(p.own, store.NewSecret())
 	name := p.name
 	if n := cleanName(in.Name); n != "" {
 		name = n

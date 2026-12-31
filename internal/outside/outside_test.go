@@ -31,7 +31,7 @@ func newBox(t *testing.T, w *harbor.Harbor, dir string) *box {
 	b.way = outside.New(outside.Config{
 		Dir: dir, Host: "ahoy", Pretend: w.Pretend(),
 		Changed: func(s outside.State) { b.mu.Lock(); b.seen = append(b.seen, s); b.mu.Unlock() },
-		Open: func(name string, on net.Listener) {
+		Open: func(name string, on net.Listener, _ outside.Certificate) {
 			b.mu.Lock()
 			b.opens = append(b.opens, name)
 			b.mu.Unlock()

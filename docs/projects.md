@@ -127,8 +127,8 @@ The second command in that guide runs a simulated handset in a terminal.
 Type `lift`. Enter the six digits in the Helm to pair the handset. Type `1` to call the first person,
 `talk 600` to hum at 600 Hz, and `hang` to hang up.
 
-To make a phone of your own, read [the Go interface](../line/line.go) and
-[the simulated phone](../line/simline/simline.go). In another language, start with
-[the messages between a phone and the server](../protocol/protocol.go).
+To make a phone of your own, start with [one page of Python](make-a-phone.md). The same guide explains the few messages
+a phone sends, so you can use any language or chip. In Go, you can also read [the interface](../line/line.go) and
+[the simulated phone](../line/simline/simline.go).
 
 [Show us what you made](../CONTRIBUTING.md). Leave out names, addresses, and phone numbers.

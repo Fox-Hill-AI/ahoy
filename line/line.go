@@ -34,6 +34,7 @@ const (
 	Ringing    Kind = "ringing"     // the bell really is ringing now
 	RingFailed Kind = "ring-failed" // it could not ring; Why says why
 	Lost       Kind = "lost"        // the adapter or the telephone is gone
+	Away       Kind = "away"        // nobody hears it right now, but it may be back in a few seconds; Ready follows if it is
 	Ready      Kind = "ready"       // it is there, or there again
 	Keys       Kind = "keys"        // it has got keys or lost them, see Keyless
 )
@@ -89,6 +90,18 @@ type Line interface {
 type Handsfree interface {
 	Line
 	Handsfree()
+}
+
+// Keyed is a Line with a key of its own, so that the server knows it like any other phone.
+// Nobody on this side has to keep a key for it.
+type Keyed interface {
+	Line
+	// Key is that key. known says whether the server knew it when the line was found.
+	Key() (key string, known bool)
+	// Name is what the telephone wants to be called in the Helm. It may be empty.
+	Name() string
+	// From is the address it comes from, because the server counts what each address asks for.
+	From() string
 }
 
 // Keyless is a Line that can't always dial a number. While it is keyless it only calls

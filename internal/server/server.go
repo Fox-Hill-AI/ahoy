@@ -50,6 +50,9 @@ type Config struct {
 	// telephones in one program. A telephone that comes with it waits in the Helm
 	// of the home that owns the server, and nobody has to type its numbers.
 	Box string
+	// Inside is the secret of a program part that speaks for phones elsewhere, see
+	// ForHeader. May be empty.
+	Inside string
 	// Copy packs everything this server and its box remember into one file that
 	// is locked with a password, and says where it is. May be nil.
 	Copy func(ctx context.Context, password string) (file string, err error)
@@ -134,6 +137,15 @@ func New(cfg Config) *Server {
 	}
 	return s
 }
+
+// Known says whether a phone with this key is part of a home here.
+func (s *Server) Known(key string) bool {
+	err := s.db.Do(func(tx *store.Tx) error { _, err := tx.DeviceByKey(key); return err })
+	return err == nil
+}
+
+// Spend slows down whoever ties one string after the other. It is like gentle, but doesn't count against the app.
+func (s *Server) Spend(from string, n float64) bool { return s.limits.spend("line "+from, n) }
 
 // buildOf is short for all files of the web app. The version alone isn't enough: people who work on Ahoy have many builds
 // with the same one.

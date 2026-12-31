@@ -15,6 +15,7 @@ A Raspberry Pi can do both jobs. If another family hosts your account, you only 
 | Use equipment you own | [A Linux computer, USB headset, and number pad](any-computer.md) | A phone and server in one, or another phone on an existing Ahoy. |
 | Let your kid see who’s calling | [An old phone, tablet, or laptop](old-phones.md) | The web app shows flags, hours, and requests. It needs an Ahoy server. |
 | Build a keypad together | [A small electronics project](projects.md) | A chance to wire your own keys and see how they work. |
+| Make a phone out of something else | [A laptop, a small ESP32 board, or anything with WiFi, a microphone, and a speaker](make-a-phone.md) | A phone that is your own design, in any programming language. It needs an Ahoy server. |
 
 Try a USB keyboard before buying a separate keypad. If you use the board button alone, press once for the first person,
 twice for the second, and so on. You can print the names and flags from **Settings → Manage home phone**.
@@ -22,6 +23,9 @@ twice for the second, and so on. You can print the names and flags from **Settin
 Want a key for each name? [Try the hardware previews](../hardware/README.md) on your computer.
 The Keybow plugs into USB. Grid R4 combines the speaker, keypad, and Pi in a printable case.
 Both are prototypes. Start with the audio setup you know works.
+
+[Our program for a small ESP32-S3 board](../kit/esp32/README.md) turns it into a phone with a speaker and twelve keys.
+So far it has made its calls on an emulated chip. A real board comes next.
 
 You can mix these. A kid’s Pi and tablet can ring for the same call.
 Dad can use [one flag for his app and cell number](routing.md) on both.

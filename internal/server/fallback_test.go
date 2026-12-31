@@ -193,11 +193,12 @@ func TestBrowserCannotSupplyLineResults(t *testing.T) {
 
 func TestBackupStopsWhenTheCallOrPermissionChanges(t *testing.T) {
 	for name, change := range map[string]func(*family, *countedTrunk, string, *tester, *tester){
-		"answer":          func(f *family, l *countedTrunk, path string, j, d *tester) { d.say(protocol.Answer) },
-		"decline":         func(f *family, l *countedTrunk, path string, j, d *tester) { d.say(protocol.HangUp) },
-		"busy":            func(f *family, l *countedTrunk, path string, j, d *tester) { d.media("busy") },
-		"caller hung up":  func(f *family, l *countedTrunk, path string, j, d *tester) { j.say(protocol.HangUp) },
-		"caller vanished": func(f *family, l *countedTrunk, path string, j, d *tester) { f.s.detach(j.p) },
+		"answer":                func(f *family, l *countedTrunk, path string, j, d *tester) { d.say(protocol.Answer) },
+		"decline":               func(f *family, l *countedTrunk, path string, j, d *tester) { d.say(protocol.HangUp) },
+		"busy":                  func(f *family, l *countedTrunk, path string, j, d *tester) { d.media("busy") },
+		"caller hung up":        func(f *family, l *countedTrunk, path string, j, d *tester) { j.say(protocol.HangUp) },
+		"caller vanished":       func(f *family, l *countedTrunk, path string, j, d *tester) { f.s.detach(j.p) },
+		"caller's string broke": func(f *family, l *countedTrunk, path string, j, d *tester) { j.media("away") },
 		"line down": func(f *family, l *countedTrunk, path string, j, d *tester) {
 			f.s.mu.Lock()
 			l.down = map[string]bool{"home": true}
@@ -246,6 +247,36 @@ func TestBackupStopsWhenTheCallOrPermissionChanges(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The operator of a homemade phone stays connected when the phone itself has gone.
+func TestBackupStopsRingingForACallerWhoIsAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f, line, _ := withBackup(t, Config{})
+		j, d := f.phone(f.juniper, "j"), f.phone(f.dad, "d")
+		j.dial(f.dad)
+		d.last(protocol.Ring)
+		d.media("away") // only the caller's counts
+		advance(appFirst + time.Second)
+		if line.calls.Load() != 1 {
+			t.Fatal("no call to the backup number")
+		}
+		j.last(protocol.Calling)
+		j.media("away")
+		if stop := j.last(protocol.Stop); stop.Why != protocol.WhyLost || len(line.got) != 1 || line.got[0].Type != protocol.Stop {
+			t.Fatalf("the backup number still rings: %+v, line %+v", stop, line.got)
+		}
+
+		// A call that somebody has answered goes on.
+		j.dial(f.dad)
+		advance(appFirst + time.Second)
+		line.up(protocol.Up{Type: protocol.Answer})
+		j.last(protocol.Join)
+		j.media("away")
+		line.up(protocol.Up{Type: protocol.Media, State: "connected"})
+		j.media("connected")
+		j.last(protocol.Live)
+	})
 }
 
 func TestBackupWaitsForAClosedApp(t *testing.T) {

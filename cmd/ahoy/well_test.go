@@ -121,6 +121,19 @@ func TestALineThatWorkedBefore(t *testing.T) {
 	}
 }
 
+// TestHomemadePhonesWorkedBefore: a new version without an operator for them goes back. That nobody has switched one on is fine.
+func TestHomemadePhonesWorkedBefore(t *testing.T) {
+	c := &company{made: &made{}}
+	b := &box{kept: kept{Worked: aMade}, now: c}
+	if w := b.missing(); w != aMade {
+		t.Errorf("without an operator %q is missing", w)
+	}
+	c.made.runs.Store(&bridge.Bridge{})
+	if w := b.missing(); w != "" {
+		t.Errorf("without a phone %q is missing", w)
+	}
+}
+
 // TestNoCopyDuringATrial: a family that comes from a copy now would be gone when the new version fails.
 func TestNoCopyDuringATrial(t *testing.T) {
 	dir := t.TempDir()

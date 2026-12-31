@@ -75,7 +75,7 @@ func plugInWith(t *testing.T, w *harbor.Harbor, change func(*given), phones ...*
 	at := ln.Addr().String()
 	ln.Close()
 	log := &diary{}
-	g := given{listen: at, emergency: "911", loopback: true, more: []line.Provider{simline.Phones(phones)},
+	g := given{listen: at, emergency: "911", loopback: true, quay: "0", more: []line.Provider{simline.Phones(phones)},
 		tune: func(c *outside.Config) { c.Pretend = w.Pretend() }, log: slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	change(&g)
 	ctx, cancel := context.WithCancel(context.Background())

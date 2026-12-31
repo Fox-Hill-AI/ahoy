@@ -35,6 +35,7 @@ To call a cell number or landline, connect [your own calling service](docs/lines
 | A Pi that’s ready for a keypad or a case | [Try the Keybow or print a Grid](hardware/README.md). You can try the controls in a browser before buying parts. |
 | An invitation from another family | Open their link on your phone. [Set up a tablet or old phone](docs/old-phones.md) for your kid. Their computer hosts your family’s data. |
 | An old laptop or spare PC | [Use Linux and a USB headset](docs/any-computer.md), or [run the server](docs/install.md) and use a browser as the phone. |
+| Anything with WiFi, a microphone, and a speaker | [Make your own phone](docs/make-a-phone.md). Start with one page of Python, or put [our program](kit/esp32/README.md) on a small ESP32 board. |
 
 **Already running Ahoy?** Open **Settings → New versions → Look now** on a paired captain’s phone.
 If you’re on v0.1.0, [upgrade the card once](docs/build.md#if-you-dont-see-the-update-button).
@@ -92,6 +93,7 @@ For a phone on another device, [give the server an HTTPS address](docs/install.m
 | A Raspberry Pi and a Linux test box | Installing a test build from the Helm on the Pi, plus [automatic rollback](docs/how-it-works.md#updates) on Linux when the new program fails or stops responding | Recovery on a physical Pi after a failed update |
 | Grid and Keybow prototypes | Offline previews, keypad programs with simulated switches, and printed label dimensions | Physical fit, a real USB keypad, and the speaker in the printed case |
 | An emulated ARM computer | The button, keypad, audio, and echo control with simulated hardware | Different boards, speakers, and microphones |
+| Phones that people make | A page of Python, and our program on an emulated ESP32 chip, with bad WiFi and power cuts | A real chip with a real microphone and speaker, and 911 from one of these phones |
 | Automated setup and recovery | A first call and a move to a replacement box with simulated hardware and Tailscale | Restoring a family to a second physical Pi |
 | Other setups | Chromium calls through a relay, Linux packages, and Docker startup | Other browsers, providers, home routers, and day-to-day use |
 
@@ -100,7 +102,7 @@ The real Callcentric calls and the automated backup-number tests are separate.
 
 ## More guides
 
-- [Compare hardware](docs/hardware.md) and [try a project with your kid](docs/projects.md).
+- [Compare hardware](docs/hardware.md), [try a project with your kid](docs/projects.md), or [make your own phone](docs/make-a-phone.md).
 - [Run your own server](docs/install.md), [connect a phone line](docs/lines.md), or [read the Pi installation notes](deploy/hat/README.md).
 - [Look inside Ahoy](docs/how-it-works.md) or read about the [older phone adapter experiment](docs/home-phone.md).
 

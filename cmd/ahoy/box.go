@@ -174,7 +174,9 @@ type box struct {
 	now      *company
 	inside   string       // where the server listens for our own telephones
 	visitors net.Listener // connections from outside
-	door     *door        // of now
+	cert     outside.Certificate
+	nearby   string // where phones at home reach the server without the internet, or empty
+	door     *door  // of now
 	bridge   *bridge.Bridge
 	settings *ata.Settings
 	without  time.Time // since when no telephone is here
@@ -219,6 +221,7 @@ type given struct {
 	tune      func(*outside.Config) // for tests
 	more      []line.Provider       // telephones besides those on adapters
 	loopback  bool                  // tests have no other network
+	quay      string                // the port for phones at home, nearPort if it's empty
 }
 
 // kept is what a box remembers about itself, next to the family's data.
@@ -306,7 +309,7 @@ func (b *box) run(ctx context.Context) error {
 	}
 	b.way = outside.New(c)
 
-	page := b.byAddress(gangway.HomeOnly(b.adaptersFirst(gangway.Handler(b, web.App(), b.isUs))))
+	page := b.byAddress(gangway.HomeOnly(b.madeHere(b.adaptersFirst(gangway.Handler(b, web.App(), b.isUs)))))
 	ln, err := net.Listen(b.dialect(), b.listen)
 	if err != nil {
 		return fmt.Errorf("the page that sets the box up can't use its port. Another program may have it: choose another with --listen (%w)", err)
@@ -348,6 +351,7 @@ func (b *box) run(ctx context.Context) error {
 	all.Go(func() {
 		follow(ctx, b.log, "server", func() (string, bool) { k := b.memory(); return k.Name, k.Where == here && k.Name != "" }, b.serve)
 	})
+	all.Go(func() { follow(ctx, b.log, "way for phones at home", b.shore, b.near) })
 	all.Go(func() { b.afterUpdate(ctx) })
 	<-ctx.Done()
 	if err := context.Cause(ctx); errors.Is(err, errCopied) {
@@ -493,7 +497,7 @@ func (b *box) serve(ctx context.Context, name string) error {
 	}
 	d := newDoor()
 	site, turns := relay.Split(d, nil)
-	t := terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, copy: b.pack, near: func() netip.Addr { return b.home().Addr() }}
+	t := terms{db: b.db, log: b.log, at: at, secure: true, relayPort: b.relayPort, turns: turns, emergency: b.emergency, box: b.secret, copy: b.pack, near: func() netip.Addr { return b.home().Addr() }, nearby: b.isNearby}
 	if b.renewal != nil {
 		t.update = b.renewal
 	}
@@ -519,9 +523,9 @@ func (b *box) serve(ctx context.Context, name string) error {
 }
 
 // opened is told when connections from outside can come in.
-func (b *box) opened(name string, on net.Listener) {
+func (b *box) opened(name string, on net.Listener, cert outside.Certificate) {
 	b.mu.Lock()
-	b.visitors = on
+	b.visitors, b.cert = on, cert
 	if b.door != nil && b.kept.Name == name {
 		b.door.open(on)
 	}

@@ -19,6 +19,7 @@ flowchart LR
   Phone <-->|Encrypted app audio| Parent
   Hub <-->|Optional SIP line| Provider["Calling service"]
   Provider <-->|Phone call| Cell["Dad’s cell number"]
+  Made["A phone you made"] <-->|Everything, over one string| Hub
 ```
 
 ## A call
@@ -28,7 +29,8 @@ flowchart LR
    It checks breaks, quiet time, and remaining minutes.
 3. The server rings the person’s connected phones. It can also send a notification to a paired browser that’s closed.
 4. The first phone to answer gets the call. The two phones use WebRTC to connect. They can talk directly or use
-   an encrypted relay when a direct connection fails.
+   an encrypted relay when a direct connection fails. For [a phone that somebody made](#phones-that-people-make),
+   the server is one end of that connection.
 5. The server tracks the time and ends the call at the limit.
 
 The [rules](../rules/rules.go) take the time and prior use as inputs. A kid can change their browser’s clock
@@ -67,7 +69,7 @@ Help and emergency calls have their own paths. [See the parent guide to backup n
 | Names and flags | Stores them | See the friends they share | Can see caller ID on its line |
 | Who called and when | Stores the history you choose to keep | See their side of shared calls | Sees calls through its line |
 | Hours and limits | Checks them for each call | Can see availability for friends | Doesn’t get the schedule |
-| Call audio | Normally relays encrypted packets for app calls if needed. A Pi that’s a phone or connects a line handles audio at that endpoint. | People on the call hear it | Handles audio for line calls |
+| Call audio | Normally relays encrypted packets for app calls if needed. A Pi that’s a phone or connects a line handles audio at that endpoint. So does the server for [a phone that somebody made](#phones-that-people-make). | People on the call hear it | Handles audio for line calls |
 | Voice messages | Stores them until deleted or expired | Can access their own messages | May offer separate voicemail |
 | Internet addresses | Sees connections to the server | Direct calls can reveal the other phone’s address | Sees the server’s connection |
 
@@ -105,6 +107,26 @@ To add a phone to an existing hub, use `ahoy bridge`.
 The [older adapter build](home-phone.md) connects a telephone to the hub over a cable or local network.
 That local audio connection is unencrypted. Its setup WiFi and adapter provisioning are separate from the ReSpeaker build.
 
+## Phones that people make
+
+[Any phone you make yourself](make-a-phone.md), and [our program for a small chip](../kit/esp32/README.md), can’t do what a browser does.
+So the server does it for them. The phone keeps one WebSocket open, the string. It says “lifted,” “key 1,” and “put down.”
+It sends plain sound and plays what it gets. Inside the server, the same program that speaks for the keypad on a Pi speaks for this phone.
+It plays the dial tone and the voices, and it makes the call.
+
+That has a price. **The server opens the sound of such a phone and locks it again for the other side.** On the way to the server
+it’s encrypted with https, except at `http://ahoy.local` in your own home. Nothing is recorded.
+But whoever runs the server could change it and listen. In your own family that’s you.
+On somebody else’s Ahoy you trust them with it, and so does the friend you call.
+
+- **The secret.** Every phone makes its own, and the server stores its fingerprint. It’s good for the string and nothing else.
+  Whoever steals it can be that phone, but can’t open the Helm. When a captain removes the phone, its string is cut right away.
+- **At home.** The box also answers on the home network with the certificate of its public name.
+  So the phone can check that it’s the right Ahoy, and its sound doesn’t go out to the internet and back.
+- **Bad WiFi.** Both ends throw old sound away instead of playing it late. A phone that is gone for less than ten seconds keeps its call.
+- **Strangers.** The server is on the internet, so anybody can knock. Phones that belong to nobody are few for each address
+  and few altogether, and nobody can send more than a phone has to say.
+
 ## The box
 
 - The [local setup page](http://ahoy.local) is open on your home network. It reports hardware and connection status.
@@ -125,10 +147,11 @@ Standalone servers, Docker containers, and computers that run only the phone use
    GitHub sees your IP address. Set `AHOY_UPDATES=off` in `/etc/ahoy/box.conf` to stop automatic checks.
 2. **Check.** The box checks the signature on the list and matches the program’s size and SHA-256 checksum.
    The installed supervisor, `ahoy keep`, copies and verifies the download before using it.
-3. **Wait.** Calls and message recordings must finish. The box also waits for internet access and for two hours
-   to pass after an emergency call.
+3. **Wait.** Calls and message recordings must finish, and nobody may be about to dial. The box also waits for internet access
+   and for two hours to pass after an emergency call.
 4. **Try.** The supervisor saves the family’s data. It looks for three consecutive healthy minutes
    on the new version. It checks the server, phones, and services that worked before the restart.
+   A phone you made may be switched off meanwhile. If it’s there, it has to work.
 5. **Recover.** Three failed starts or a 10-minute trial without recovery can trigger rollback.
    Offline time doesn’t count. Rollback waits for calls to end and restores the previous data.
    New messages, friends, and changes made during the trial can be lost.
@@ -146,6 +169,7 @@ The [Pi notes](../deploy/hat/README.md#your-own-builds) explain the separate opt
 | [internal/server](../internal/server) and [internal/store](../internal/store) | Homes, pairing, crews, routing, history, and the database |
 | [internal/hat](../internal/hat) and [deploy/hat](../deploy/hat) | Audio, buttons, keypad, and Pi installation |
 | [internal/bridge](../internal/bridge), [internal/media](../internal/media), and [line](../line) | Screenless phones and audio |
+| [internal/twine](../internal/twine) and [kit](../kit) | Both ends of the string to phones that people make: the server’s, and the phone’s in C and Python |
 | [internal/relay](../internal/relay) | Finding a path between phones and relaying sound |
 | [internal/sipua](../internal/sipua) and [internal/sipline](../internal/sipline) | Accounts and calls through a phone system |
 | [internal/gangway](../internal/gangway), [internal/outside](../internal/outside), and [internal/chest](../internal/chest) | Local setup, the public address, and backups |

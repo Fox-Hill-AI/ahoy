@@ -20,7 +20,7 @@ import (
 // Config of a bridge.
 type Config struct {
 	Server string // the address of the Ahoy server
-	Dir    string // where the keys of the telephones are kept
+	Dir    string // where the keys of the telephones are kept, except for a line.Keyed. Empty if there are no others
 	Name   string // what a new telephone is called in the Helm
 	// Label tells telephones apart when there are several: something a person finds
 	// on the telephone or its adapter. May be nil.
@@ -31,12 +31,16 @@ type Config struct {
 	// Show is told how things are whenever that changes, for a light on the box.
 	// May be nil.
 	Show func(Sign)
+	// Tell gets every change at a telephone. It must not wait. May be nil.
+	Tell func(Telephone)
 
 	// The rest is for a box that runs the server in the same program.
 
 	// Secret is what the server knows this box by. New telephones then wait in the
 	// Helm by themselves, and nobody has to type numbers.
 	Secret string
+	// Inside is the server's Config.Inside, to speak for telephones that come from elsewhere.
+	Inside string
 	// Dial connects to the server, whatever its address says.
 	Dial func(context.Context) (net.Conn, error)
 	// ICE gives the ways to other phones, instead of what the server says, because
@@ -135,7 +139,7 @@ func (b *Bridge) Run(ctx context.Context, p line.Provider) error {
 	var desks sync.WaitGroup
 	ctx, cancel := context.WithCancel(ctx)
 	err := p.Run(ctx, func(l line.Line) {
-		d := &desk{b: b, line: l, log: b.cfg.Log.With("line", l.ID()), news: make(chan any, 256), played: map[string]bool{}}
+		d := &desk{b: b, api: b.api.as(l), line: l, log: b.cfg.Log.With("line", l.ID()), news: make(chan any, 256), played: map[string]bool{}}
 		b.mu.Lock()
 		b.desks[l.ID()] = d
 		b.mu.Unlock()
@@ -159,6 +163,9 @@ func (b *Bridge) note(t Telephone) {
 	if b.phones[t.ID] != t {
 		b.phones[t.ID] = t
 		b.show()
+		if b.cfg.Tell != nil {
+			b.cfg.Tell(t)
+		}
 	}
 }
 

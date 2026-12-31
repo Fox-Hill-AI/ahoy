@@ -61,6 +61,7 @@ const (
 // so what a hand does and what the server says are handled one at a time.
 type desk struct {
 	b    *Bridge
+	api  *api // speaks for this telephone
 	line line.Line
 	log  *slog.Logger
 	news chan any
@@ -69,6 +70,7 @@ type desk struct {
 	stop    context.CancelFunc // ends the link
 	online  bool
 	missing bool            // the adapter or the telephone is gone
+	away    bool            // the telephone may be back in a moment
 	phone   *protocol.Phone // what the server last said about this phone
 
 	phase  phase
@@ -154,10 +156,10 @@ type (
 
 func (d *desk) run(ctx context.Context) {
 	defer d.close()
-	if key := d.b.keys.get(d.line.ID(), d.b.api.base); key != "" {
+	if key := d.key(); key != "" {
 		d.connect(ctx, key)
 	} else {
-		d.log.Info("a new telephone: lift the handset and it says what to do")
+		d.isNew(ctx, slog.LevelInfo, "a new telephone: lift the handset and it says what to do")
 		d.waitInHelm(ctx)
 		d.greetWith(d.welcome())
 	}
@@ -194,6 +196,26 @@ func (d *desk) run(ctx context.Context) {
 	}
 }
 
+// key is what the server knows this telephone by, or nothing when it is new.
+func (d *desk) key() string {
+	if own, ok := d.line.(line.Keyed); ok {
+		key, known := own.Key()
+		if !known {
+			return ""
+		}
+		return key
+	}
+	return d.b.keys.get(d.line.ID(), d.b.api.base)
+}
+
+// keep remembers that key, or forgets it when it is empty.
+func (d *desk) keep(key string) error {
+	if _, ok := d.line.(line.Keyed); ok {
+		return nil // it does so itself
+	}
+	return d.b.keys.set(d.line.ID(), d.b.api.base, key)
+}
+
 func (d *desk) note() {
 	d.b.note(Telephone{ID: d.line.ID(), Sign: d.sign(), Here: !d.missing, Up: d.phase != down, Keys: !d.bare(), Ours: d.link != nil})
 }
@@ -211,6 +233,7 @@ func (d *desk) sign() Sign {
 }
 
 func (d *desk) close() {
+	d.finishMessage() // nobody can put the handset down any more, and what they said shouldn't be lost
 	d.line.StopRing()
 	if d.pair != nil {
 		d.pair()
@@ -229,7 +252,7 @@ func (d *desk) connect(ctx context.Context, key string) {
 		d.stop()
 	}
 	ctx, d.stop = context.WithCancel(context.WithoutCancel(ctx)) // close ends it, after a last hang-up
-	d.link = &link{api: d.b.api, key: key, bare: d.bare, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
+	d.link = &link{api: d.api, key: key, bare: d.bare, tab: strconv.FormatUint(rand.Uint64(), 36), app: d.b.cfg.App, log: d.log, news: d.news}
 	go d.link.run(ctx)
 }
 
@@ -375,8 +398,11 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 		if d.link != nil {
 			d.link.send(d.link.hello())
 		}
+	case line.Away:
+		d.away = true
+		d.alone()
 	case line.Ready:
-		d.missing = false
+		d.missing, d.away = false, false
 		if d.link != nil && d.stop == nil {
 			d.connect(ctx, d.link.key)
 		}
@@ -445,6 +471,14 @@ func (d *desk) hang() {
 	if d.owed && d.belled == "" {
 		d.owed = false
 		d.hello()
+	}
+}
+
+// alone tells the server that nobody may be waiting for this call any more. It goes on in the app for a moment, but the
+// server doesn't start to call a backup number, or stops if that is still ringing.
+func (d *desk) alone() {
+	if d.away && d.phase == trying && d.call != "" {
+		d.send(protocol.Up{Type: protocol.Media, Call: d.call, State: "away"})
 	}
 }
 
@@ -693,7 +727,7 @@ func (d *desk) connected() {
 
 func (d *desk) gone(ctx context.Context) {
 	d.log.Warn("a captain took this telephone out of the home")
-	if err := d.b.keys.set(d.line.ID(), d.b.api.base, ""); err != nil {
+	if err := d.keep(""); err != nil {
 		d.log.Error("cannot save", "error", err)
 	}
 	if d.stop != nil {
@@ -758,6 +792,7 @@ func (d *desk) server(m protocol.Down) {
 			d.loop = ringback
 			d.sound()
 		}
+		d.alone()
 	case protocol.Refused:
 		if m.Ref == d.ref && d.phase == trying {
 			d.sorry(m)
@@ -1060,7 +1095,7 @@ func (d *desk) finishMessage() {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
-		if err := d.b.api.call(ctx, "POST", "messages", key, file, nil); err != nil {
+		if err := d.api.call(ctx, "POST", "messages", key, file, nil); err != nil {
 			d.log.Warn("could not leave the message", "error", err)
 		}
 	}()
@@ -1088,7 +1123,7 @@ func (d *desk) messages(all bool) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
 			var b []byte
-			if err := d.b.api.call(ctx, "GET", "messages/"+id+"/sound", key, nil, &b); err != nil {
+			if err := d.api.call(ctx, "GET", "messages/"+id+"/sound", key, nil, &b); err != nil {
 				d.log.Warn("could not get a message", "error", err)
 			}
 			select {
@@ -1120,7 +1155,7 @@ func (d *desk) playMessage(x fetched) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			if err := d.b.api.call(ctx, "POST", "messages/"+x.id+"/heard", key, struct{}{}, nil); err != nil {
+			if err := d.api.call(ctx, "POST", "messages/"+x.id+"/heard", key, struct{}{}, nil); err != nil {
 				d.log.Warn("could not mark a message", "error", err)
 			}
 		}()
@@ -1294,15 +1329,24 @@ func (d *desk) askCode(ctx context.Context) {
 			case <-ctx.Done():
 			}
 		}
-		var p struct{ ID, Code, Secret string }
-		if err := d.b.api.call(ctx, "POST", "pair", "", map[string]string{"name": d.b.name(d.line.ID()), "kind": "bridge", "app": d.b.cfg.App}, &p); err != nil {
+		var p struct{ ID, Code, Secret, Key string }
+		about := map[string]string{"name": d.b.name(d.line.ID()), "kind": "bridge", "app": d.b.cfg.App}
+		if own, ok := d.line.(line.Keyed); ok {
+			about["key"], _ = own.Key()
+			about["name"] = cmp.Or(own.Name(), about["name"])
+		}
+		if err := d.api.call(ctx, "POST", "pair", "", about, &p); err != nil {
 			tell(paired{err: err})
+			return
+		}
+		if p.Key != "" { // a captain has added it already
+			tell(paired{key: p.Key})
 			return
 		}
 		tell(paired{code: p.Code})
 		for fails := 0; ; {
 			var got struct{ State, Key string }
-			err := d.b.api.call(ctx, "POST", "pair/"+p.ID+"/wait", "", map[string]string{"secret": p.Secret}, &got)
+			err := d.api.call(ctx, "POST", "pair/"+p.ID+"/wait", "", map[string]string{"secret": p.Secret}, &got)
 			switch {
 			case errors.Is(err, errDeclined) || errors.Is(err, errExpired):
 				tell(paired{err: err})
@@ -1327,6 +1371,15 @@ func (d *desk) askCode(ctx context.Context) {
 	}()
 }
 
+// isNew writes about a new telephone into the log. A line.Keyed may come from the internet, and nobody there should be
+// able to fill the log, so those are only for a closer look.
+func (d *desk) isNew(ctx context.Context, level slog.Level, what string, more ...any) {
+	if _, anybody := d.line.(line.Keyed); anybody {
+		level = slog.LevelDebug
+	}
+	d.log.Log(ctx, level, what, more...)
+}
+
 func (d *desk) readCode() {
 	if d.b.cfg.Secret != "" { // it is in the Helm already
 		again := step{sound: append(media.Hush(4000), words("whose")...)}
@@ -1342,7 +1395,7 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 	if p.code != "" {
 		d.code = p.code
 		if d.b.cfg.Secret == "" {
-			d.log.Info("to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
+			d.isNew(ctx, slog.LevelInfo, "to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
 		}
 		if d.phase == pairing {
 			d.readCode()
@@ -1356,7 +1409,7 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 	d.code = ""
 	switch {
 	case p.key != "":
-		if err := d.b.keys.set(d.line.ID(), d.b.api.base, p.key); err != nil {
+		if err := d.keep(p.key); err != nil {
 			d.log.Error("cannot save the key of this telephone; it will be new again after a restart", "error", err)
 		}
 		d.connect(ctx, p.key)
@@ -1389,7 +1442,7 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 	case errors.Is(p.err, errExpired):
 		d.introduce(ctx)
 	default:
-		d.log.Warn("cannot reach the server", "error", p.err)
+		d.isNew(ctx, slog.LevelWarn, "cannot reach the server", "error", p.err)
 		d.say(offHook, step{sound: words("no-server")})
 	}
 }

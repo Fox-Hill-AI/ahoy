@@ -112,7 +112,9 @@ AHOY_RELAY_HOST=home.example.com
 ```
 
 If you can’t forward UDP, configure another TURN relay with `AHOY_TURN`, `AHOY_TURN_USER`, and `AHOY_TURN_PASSWORD`.
-Choose a tunnel provider you trust to handle the app’s traffic.
+Choose a tunnel provider you trust to handle the app’s traffic. It opens the https on the way, so it could read names, who calls whom,
+and voice messages. It could also hear [a phone that somebody made](make-a-phone.md#who-can-hear-a-call).
+Calls between two apps have their own encryption. But the app itself comes through the tunnel, too.
 
 ### E. A web server you already have
 

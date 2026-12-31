@@ -1,7 +1,7 @@
 // A small neighborhood for tests: a server, and families who use it from real
 // browsers with a pretend microphone.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -18,12 +18,13 @@ const ahead = 15 - new Date().getUTCHours(), zone = ahead > 14 ? 'Etc/GMT+9' : `
 export const phone = { viewport: { width: 393, height: 852 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, timezoneId: zone, permissions: ['microphone'] };
 
 // certificate makes a certificate for ahoy.test and a home folder for a browser
-// that trusts it.
-function certificate(dir) {
+// that trusts it. authority is a folder with one that something else trusts already.
+function certificate(dir, authority) {
   const run = (c, ...a) => execFileSync(c, a, { cwd: dir, stdio: 'pipe' }), db = join(dir, 'home/.pki/nssdb');
   mkdirSync(db, { recursive: true });
   writeFileSync(join(dir, 'san'), 'subjectAltName=DNS:ahoy.test');
-  run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-subj', '/CN=Test', '-days', '2');
+  if (authority) for (const f of ['ca.key', 'ca.pem']) copyFileSync(join(authority, f), join(dir, f));
+  else run('openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', 'ca.key', '-out', 'ca.pem', '-subj', '/CN=Test', '-days', '2');
   run('openssl', 'req', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256', '-nodes', '-keyout', 'key.pem', '-out', 'req.pem', '-subj', '/CN=ahoy.test');
   run('openssl', 'x509', '-req', '-in', 'req.pem', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-out', 'cert.pem', '-days', '2', '-extfile', 'san');
   run('certutil', '-d', 'sql:' + db, '-N', '--empty-password');
@@ -31,10 +32,10 @@ function certificate(dir) {
   return ['--cert', join(dir, 'cert.pem'), '--key', join(dir, 'key.pem')];
 }
 
-export async function start({ tls = false, args = [], bin = process.env.AHOY || './ahoy' } = {}) {
+export async function start({ tls = false, authority, args = [], bin = process.env.AHOY || './ahoy' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ahoy-test-'));
   const at = 20000 + Math.floor(Math.random() * 20000), url = tls ? `https://ahoy.test:${at}/` : `http://localhost:${at}/`;
-  if (tls) args = [...args, ...certificate(dir)];
+  if (tls) args = [...args, ...certificate(dir, authority)];
   const p = spawn(bin, ['serve', '--data', dir, '--listen', `127.0.0.1:${at}`, '--url', url, '--relay-port', at, ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   let out = '';
   const link = await new Promise((ok, no) => {

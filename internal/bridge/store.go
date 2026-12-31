@@ -45,6 +45,9 @@ func readKeys(dir string) (*keys, error) {
 // a captain has to give to somebody again. Otherwise they would stay silent for ever. A file that can't be read right now
 // stays an error, because that may pass.
 func openKeys(dir string, log *slog.Logger) (*keys, error) {
+	if dir == "" {
+		return &keys{m: map[string]account{}}, nil
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -93,6 +96,9 @@ func (k *keys) set(id, server, key string) error {
 		delete(k.m, id)
 	} else {
 		k.m[id] = account{server, key}
+	}
+	if k.path == "" {
+		return nil // only as long as the program runs
 	}
 	b, err := json.MarshalIndent(k.m, "", "  ")
 	if err != nil {

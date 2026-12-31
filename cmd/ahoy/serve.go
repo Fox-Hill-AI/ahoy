@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -146,6 +147,8 @@ type terms struct {
 	// near is our address in the home network. It is there when the address phones use leads through a tunnel that only
 	// lets https in, so that the relay's own port works at home only.
 	near func() netip.Addr
+	// nearby is where phones at home reach the server directly, under the same name. May be nil.
+	nearby func() string
 }
 
 // company is one running server with everything it needs.
@@ -154,6 +157,7 @@ type company struct {
 	s       *server.Server
 	way     *ways
 	lines   *sipline.Trunk
+	made    *made
 	handler http.Handler
 }
 
@@ -169,15 +173,18 @@ func found(t terms) (*company, error) {
 		c.close()
 		return nil, err
 	}
-	c.s = server.New(server.Config{DB: t.db, Web: web.App(), Version: version, Log: t.log, URL: t.at, Secure: t.secure, BehindProxy: t.proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Box: t.box, Copy: t.copy, Update: t.update, Emergency: strings.FieldsFunc(t.emergency, func(r rune) bool { return r == ',' || r == ' ' })})
-	sound, err := media.NewEngine(media.Config{Loopback: strings.Contains(t.at, "//localhost")})
+	inside := store.NewSecret()
+	c.s = server.New(server.Config{DB: t.db, Inside: inside, Web: web.App(), Version: version, Log: t.log, URL: t.at, Secure: t.secure, BehindProxy: t.proxy, ICE: way.servers, Relay: way.relays(), Push: wake, Box: t.box, Copy: t.copy, Update: t.update, Emergency: strings.FieldsFunc(t.emergency, func(r rune) bool { return r == ',' || r == ' ' })})
+	conf := media.Config{Loopback: strings.Contains(t.at, "//localhost")}
+	sound, err := media.NewEngine(conf)
 	if err != nil {
 		c.close()
 		return nil, err
 	}
 	c.lines = sipline.New(sipline.Config{Server: c.s, Media: sound, ICE: way.local, Version: version, Log: t.log})
 	c.s.SetTrunk(c.lines)
-	c.handler = c.s.Handler()
+	c.made = newMade(t, inside, c.s, way, conf)
+	c.handler = c.made.before(c.s.Handler())
 	return c, nil
 }
 
@@ -195,9 +202,18 @@ func (c *company) run(ctx context.Context, on ...net.Listener) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	done := make(chan struct{})
-	go func() { c.s.Run(ctx); close(done) }()
-	failed := make(chan error, len(on))
-	for _, l := range on {
+	going, end := context.WithCancel(context.WithoutCancel(ctx))
+	go func() { c.s.Run(going); close(done) }()
+	inner := newDoor()
+	go func() {
+		defer end() // the server goes last, so that it hears about the calls that end here
+		if err := c.made.run(ctx, inner); ctx.Err() == nil {
+			c.log.Error("homemade phones don't work until Ahoy starts again", "error", err)
+			<-ctx.Done()
+		}
+	}()
+	failed := make(chan error, len(on)+1)
+	for _, l := range append(slices.Clip(on), inner) {
 		go func() { failed <- h.Serve(l) }()
 	}
 	var err error
