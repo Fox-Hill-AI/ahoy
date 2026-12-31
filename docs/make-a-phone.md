@@ -1,6 +1,6 @@
 # Make your own phone
 
-Anything that has a microphone, a speaker and Wi-Fi can be an Ahoy phone: a five-dollar chip in an old telephone, a laptop with a
+Anything that has a microphone, a speaker and WiFi can be an Ahoy phone: a five-dollar chip in an old telephone, a laptop with a
 headset, a robot. You make it, and Ahoy does the hard part. The dial tone, the voices, the keys for the crew, the hours, the calls: all
 of that happens on the server. Your phone says "somebody picked me up," and plays what it gets.
 
@@ -88,7 +88,7 @@ This is a hello:
 | `kind` | `handset` if it hangs up when you put it down. `speaker` if it talks into the room. Then nobody has to hang up: Ahoy does it when a call is over |
 | `keys` | `true` if it has all twelve keys. Without them, the Helm tells the grown-ups that this phone can't call 911 or Help. A phone with only a button can send a `key`, too: two presses could be key 2 |
 | `sound` | `ulaw` (what you get if you say nothing) or `pcm` |
-| `up` | `true` if somebody is holding it right now. That's how a call survives a second of bad Wi-Fi |
+| `up` | `true` if somebody is holding it right now. That's how a call survives a second of bad WiFi |
 | `app` | your program and its version, for the log |
 
 ### What Ahoy says
@@ -131,7 +131,7 @@ size, all the time while the phone is up. There are two ways to write a sample:
 4. **Never play old sound.** If more than ten messages are waiting, throw the oldest away. Otherwise you hear everything late, and it never gets
    better. Do the same with what you send. Throw all of it away when you hang up.
 5. **Close the ear when nobody holds the phone.** Send sound only between `lift` and `hang`.
-6. **Use `https` anywhere but at home.** Without it, everybody on the same Wi-Fi can read the secret and hear the call.
+6. **Use `https` anywhere but at home.** Without it, everybody on the same WiFi can read the secret and hear the call.
    With the secret, somebody can be your phone. They can't open the Helm.
 
 ## Who can hear a call
@@ -153,7 +153,7 @@ You don't have to start from nothing. Everything here is free to use and to chan
 | [`kit/python`](../kit/python/phone.py) | Understanding it, and trying ideas | one page |
 | [`kit/core`](../kit/core/ahoy.h) | Any chip or computer that speaks C | You bring a clock, a connection and 20 ms of sound at a time. It does the string, the bell, the keys, and the habits above |
 | [`kit/linux`](../kit/linux/phone.c) | Seeing how to use the core | `cd kit/linux && make && ./phone` |
-| [`kit/esp32`](../kit/esp32/README.md) | Chips with Wi-Fi that cost a few dollars | The program for the Ahoy phone kit, with its own Wi-Fi setup page. For another board you write one file |
+| [`kit/esp32`](../kit/esp32/README.md) | Chips with WiFi that cost a few dollars | The program for the Ahoy phone kit, with its own WiFi setup page. For another board you write one file |
 
 There is also a phone in JavaScript: our tests [use one](../test/made.mjs).
 
@@ -177,6 +177,6 @@ Would rather build with a Raspberry Pi? It can run all of Ahoy, and the [build g
 
 | Tried | Not tried |
 |---|---|
-| Real calls between the Python page, the C program, the emulated chip and browsers, on one computer. Bad Wi-Fi, a power cut and a server that restarts, all pretend | Real microphones and speakers, a real chip, Windows and Mac |
+| Real calls between the Python page, the C program, the emulated chip and browsers, on one computer. Bad WiFi, a power cut and a server that restarts, all pretend | Real microphones and speakers, a real chip, Windows and Mac |
 
 Made one? [Tell us about it](../CONTRIBUTING.md). We'd love to see a picture.

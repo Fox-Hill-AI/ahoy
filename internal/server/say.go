@@ -202,6 +202,12 @@ func personWords(was, now store.Person) (say []string) {
 }
 
 func contactWords(owner, name string, was, now store.Contact) (say []string) {
+	if was.Fallback != now.Fallback || was.LineID != now.LineID || was.FallbackIn != now.FallbackIn {
+		say = append(say, onOff(now.Fallback != "", "set a backup number for "+owner+" to reach "+name, "removed the backup number for "+owner+" to reach "+name))
+		if was.FallbackIn != now.FallbackIn {
+			say = append(say, onOff(now.FallbackIn, "allowed calls to "+owner+" from "+name+"’s number", "stopped calls to "+owner+" from "+name+"’s number"))
+		}
+	}
 	if was.In != now.In {
 		say = append(say, onOff(now.In, "let "+name+" call "+owner, "stopped "+name+" from calling "+owner))
 	}

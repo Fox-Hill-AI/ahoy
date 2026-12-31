@@ -413,7 +413,9 @@ func (r Rules) Decide(c Contact, dir Direction, t time.Time, used time.Duration)
 	// Until from, the phone is open for the whole crew. After it, the plan counts again.
 	from, now := t, r.OpenUntil.After(t)
 	if now {
-		from = r.OpenUntil
+		// A saved override can carry the server's UTC offset. Read the
+		// schedule that resumes then in the family's time zone.
+		from = r.OpenUntil.In(t.Location())
 	} else if r.Hushed(t, c.friend()) {
 		return no(Hushed, r.HushUntil)
 	}

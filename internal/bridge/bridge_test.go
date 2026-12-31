@@ -261,6 +261,26 @@ var (
 	low  = media.Tone(1000, .3, 600)
 )
 
+func TestBackupStopsAppRingbackWhileDialing(t *testing.T) {
+	p := simline.New("kitchen")
+	defer p.Close()
+	p.Lift()
+	d := desk{line: p, call: "one", phase: trying}
+	ring := protocol.Down{Type: protocol.Calling, Call: "one", State: "ringing"}
+	d.server(ring)
+	if !bytes.Equal(d.loop, ringback) || p.Queued() == 0 {
+		t.Fatal("no app ringback")
+	}
+	d.server(protocol.Down{Type: protocol.Calling, Call: "one", State: "trying", Peer: &protocol.Peer{Contact: "dad", Via: "number"}})
+	if !bytes.Equal(d.loop, tryingLine) || p.Queued() > 4*time.Second || p.Queued() == 0 {
+		t.Fatal("app ringback was still playing during the handoff")
+	}
+	d.server(ring)
+	if !bytes.Equal(d.loop, ringback) || p.Queued() > 6*time.Second || p.Queued() == 0 {
+		t.Fatal("the line's ringback was queued behind the handoff")
+	}
+}
+
 func TestAnOldPhoneCallsAnother(t *testing.T) {
 	t.Parallel()
 	h := newHome(t)

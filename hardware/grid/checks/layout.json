@@ -1,0 +1,792 @@
+{
+ "shell": {
+  "layer": "shell",
+  "solids": 1,
+  "kind": "printed"
+ },
+ "back": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "printed"
+ },
+ "Pi": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "port0": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "port1": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "port2": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "power": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "HDMI": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "AV": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "SD": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "cooler": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "header": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "HAT": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "J5": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "J2": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "Grove0": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "Grove1": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "J1": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "K1": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "mic0": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "mic1": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "LED0": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "LED1": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "LED2": {
+  "layer": "hat",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lens": {
+  "layer": "shell",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "spacer81.5": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "spacer23.5": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "foot0": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "foot1": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "foot2": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "foot3": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "isolator109.25_35.35": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "isolator109.25_98.65": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "isolator133.25_35.35": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "isolator133.25_98.65": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "FIT0502": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "speaker_foam": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "Pico": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "Pico_USB": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "RP2040": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "switch_key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_1": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_1": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_2": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_2": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_3": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_3": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_4": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_4": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_5": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_5": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_6": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_6": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_7": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_7": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_8": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_8": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_9": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_9": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_star": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_star": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_0": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_0": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_hash": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_hash": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_call": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_call": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "switch_key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_0key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "lead_1key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "pin_key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "envelope"
+ },
+ "key_end": {
+  "layer": "keys",
+  "solids": 1,
+  "kind": "keycap"
+ },
+ "slider_key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "guard_key_end": {
+  "layer": "switch",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pi_front_head0": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pi_front_head1": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pi_rear_head0": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pi_rear_head1": {
+  "layer": "pi",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "speaker_head0": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "speaker_head1": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "speaker_head2": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "speaker_head3": {
+  "layer": "speaker",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "back_head0": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "back_head1": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "back_head2": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "back_head3": {
+  "layer": "base",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pico_head0": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pico_head1": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pico_head2": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "pico_head3": {
+  "layer": "pico",
+  "solids": 1,
+  "kind": "detail"
+ },
+ "Power_boot": {
+  "layer": "plugs",
+  "solids": 1,
+  "kind": "gauge"
+ },
+ "Data_A": {
+  "layer": "plugs",
+  "solids": 1,
+  "kind": "gauge"
+ },
+ "Data_B": {
+  "layer": "plugs",
+  "solids": 1,
+  "kind": "gauge"
+ },
+ "Audio_J2": {
+  "layer": "plugs",
+  "solids": 1,
+  "kind": "gauge"
+ }
+}

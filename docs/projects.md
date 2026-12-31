@@ -1,136 +1,134 @@
 # Things to try
 
-A phone turns your voice into numbers, sends them to somebody, and turns them back into sound. These five projects show you how. Each one
-stands by itself, so start with the one you like.
+Can a phone find Dad if he leaves the app closed? Can you make a keypad from seven wires?
+Pick one experiment. You can do the first one in a browser.
 
-You need a [phone you built](hardware.md#pick-a-phone), or any Linux computer with a headset. For the last one, a computer without a headset
-will do. You type the commands on the phone itself, and [this is how](any-computer.md#2-type-the-first-command).
-
-| Project | Time | Extra parts |
+| Project | Allow | What you need |
 |---|---|---|
-| [See your voice as numbers](#see-your-voice-as-numbers) | 10 minutes | None |
-| [Add a big button](#add-a-big-button) | 30 minutes | A button and two wires |
-| [Build your own keypad](#build-your-own-keypad) | An afternoon | A Raspberry Pi Pico, a keypad, and nine wires |
-| [Watch a call happen](#watch-a-call-happen) | 15 minutes | None |
-| [Write your own phone](#write-your-own-phone) | As long as you like | None |
+| [Call Dad two ways](#call-dad-two-ways) | Five minutes | The demo |
+| [See your voice as numbers](#see-your-voice-as-numbers) | 10 minutes | A Linux phone with a microphone |
+| [Add a big button](#add-a-big-button) | 30 minutes | A Pi with a free GPIO pin, a button, and two wires |
+| [Build your own keypad](#build-your-own-keypad) | An afternoon | A Pico, a keypad, and seven wires |
+| [Watch a call happen](#watch-a-call-happen) | 15 minutes | A test phone you can restart |
+| [Write your own phone](#write-your-own-phone) | As long as you like | Ahoy on a computer |
+
+## Call Dad two ways
+
+[Run the demo](../README.md#try-it-on-your-computer). All the people and calls are pretend.
+
+1. On Juniper’s phone, tap **Dad**, then **Call Dad**. Answer on Dad’s phone. Hang up.
+2. Call Dad again. This time let it ring. After 15 seconds, look at Juniper’s screen.
+   It should say **Ringing by phone**. Is it still Dad’s flag?
+3. Hang up. On Dad’s phone, open **Settings → Manage home phone**. Find Dad in Juniper’s speed dials.
+   Look at the two ways she can reach him.
+
+Try one more call. Hang up before 15 seconds. What happens to the second call?
+[See how a real Pi chooses where to ring](routing.md).
 
 ## See your voice as numbers
 
-A microphone measures how the air moves, thousands of times a second. Each measurement is one number. That's all a computer knows about
-your voice.
+A microphone measures how the air moves. Ahoy uses 8,000 measurements for each second of a call.
+[Open a terminal on your phone](any-computer.md#2-type-the-first-command). Start at a low volume.
 
-1. Put on the headset and type this. Speak after the beep.
+1. Speak after the beep. You’ll hear what you said and see a few of the numbers.
 
    ```sh
    sudo ahoy sound --try
    ```
 
-   You hear yourself, and you see ten of your numbers. A phone takes 8,000 of them every second.
-2. Now take only 2,000 numbers a second. Say "sixty-six fish."
+2. Try 2,000 samples a second. Say “sixty-six fish.”
 
    ```sh
    sudo ahoy sound --try --samples 2000
    ```
 
-   What happened to the S? An S is a fast movement of the air. To catch it, you have to measure more than twice as fast as it moves.
-   Measured too slowly, it comes back as a different, lower noise. Engineers call that aliasing.
-3. Go back to 8,000 numbers, but make each one less exact. With 16 bits a number has 65,536 steps. With four bits it has only 16.
+   Listen to the S. When you sample too slowly, a high sound can come back as a lower one. That’s called aliasing.
+3. Go back to 8,000 samples a second. Change the precision of each one. With 16 bits, a sample has 65,536 possible values.
+   With four bits, it has 16.
 
    ```sh
    sudo ahoy sound --try --bits 4
    ```
 
-   The hiss you hear is the difference between your voice and the closest step.
-4. Try `--bits 1`. Now every number only says up or down. Can somebody else still understand what you said?
+4. Try `--bits 1`. Now each sample has two possible values. Can somebody else still understand you?
 
-**A question for a science fair:** how few numbers does a voice need? Record ten words at each setting, and count how many of them your
-family gets right.
+For a science fair, make a list of 10 words. Say them in a different order at each setting.
+Ask a listener to write down what they hear. Compare the scores.
 
 ## Add a big button
 
-A phone doesn't need a screen, and it can do a lot without keys. On a Raspberry Pi you can wire up one button to call, answer, and hang up.
+This project is for a [Pi with USB sound](any-computer.md). The [ReSpeaker build](build.md)
+already has a button on GPIO 17. Leave that pin alone if a board uses it.
 
-1. Turn the Raspberry Pi off and unplug it.
-2. Get a push button, such as a big one from an arcade game, and two wires. Look at the row of pins that is closer to the middle of the
-   Raspberry Pi, and count from the end without the USB sockets. The sixth pin is GPIO 17. Connect one side of the button to it, and the
-   other side to the fifth pin, which is ground. [This map](https://pinout.xyz) shows all the pins.
-3. Turn it on again. Open the settings with `sudo nano /etc/ahoy/box.conf`, and take away the `#` in front of `AHOY_BUTTON=17`. Then run
-   `sudo systemctl restart ahoy-box`.
+1. Shut down the Pi and unplug its power. Ask a grown-up to check the wiring.
+2. Find **physical pin 11** (GPIO 17) and **physical pin 9** (ground) on the
+   [40-pin header](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio).
+   Connect a normally open, momentary button between them. Use only the switch contacts.
+   Keep it away from the power pins.
+3. Turn the Pi back on. Open `sudo nano /etc/ahoy/box.conf`. Remove the `#` before `AHOY_BUTTON=17`.
+   Save the file and run `sudo systemctl restart ahoy-box`.
 
-Press it once to call the first person in the crew, and twice for the second. When it rings, press it to answer. Press it again to hang up.
+Press once for the first person or twice for the second. Pause to call.
+Press once to answer a ringing phone or to hang up during a call.
 
-Keep the number pad plugged in, too. With only a button, the phone has no Help, and it can't call 911, not even over a
-[phone line](lines.md#911) that can.
+The pin normally reads high. Pressing the button connects it to ground.
+The contacts can bounce for a few milliseconds. Ahoy waits for them to settle before counting a press.
 
-**What's going on?** The Raspberry Pi holds the pin at 3.3 volts. When you press, the button connects it to ground, and the voltage drops to
-zero. A button bounces for a few thousandths of a second, like a ball, so Ahoy waits until it's still before it counts a press.
-
-This is for a phone you made from a Raspberry Pi with [the guide for any Linux computer](any-computer.md). The sound board in the
-[build guide](build.md) already has a button on this pin.
+Keep the keypad. The button alone can’t dial Help or [an emergency number](lines.md#911).
 
 ## Build your own keypad
 
-Number pads for computers have 7, 8, and 9 at the top. Phones have 1, 2, and 3 there. With a Raspberry Pi Pico you can build a keypad that is
-right for a phone. The Pico tells the computer that it's a USB number pad, so Ahoy doesn't need to know anything about it.
+Computer number pads put 7, 8, and 9 on top. A phone puts 1, 2, and 3 there.
+A Raspberry Pi Pico can read a telephone keypad and send the right USB keys to Ahoy.
 
-You need a Raspberry Pi Pico with its pins already soldered on (the shops call it "Pico H"), a keypad with twelve keys and seven pins, seven
-wires, and a USB cable. Two more wires and a small switch make a hook.
+Use a **Pico H** with headers, a passive 12-key matrix keypad with seven pins, seven jumper wires,
+and a USB data cable. A hook switch takes two more wires.
 
-1. Hold down the BOOTSEL button of the Pico while you plug it into your computer. A drive shows up. Copy
-   [CircuitPython](https://circuitpython.org/board/raspberry_pi_pico/) onto it. The Pico starts again, and the drive is now called
-   `CIRCUITPY`.
-2. Download the [library bundle](https://circuitpython.org/libraries), and copy its folder `adafruit_hid` into the folder `lib` on that drive.
-3. Copy [`code.py`](../examples/pico-keypad/code.py) onto the drive.
-4. Connect the keypad: its four rows to GP2, GP3, GP4, and GP5, and its three columns to GP6, GP7, and GP8. The page of the shop shows which
-   pin is which.
-5. Plug the Pico into your phone. `sudo ahoy sound` now shows it under "Keypads." Hold `#` for a second to hang up.
+1. Hold **BOOTSEL** while you plug the Pico into your computer.
+   Copy the [CircuitPython file for the Pico](https://circuitpython.org/board/raspberry_pi_pico/) onto its drive.
+   It restarts with a drive called `CIRCUITPY`.
+2. Download the [library bundle](https://circuitpython.org/libraries) for that version.
+   Copy `adafruit_hid` into `CIRCUITPY/lib`. Copy [code.py](../examples/pico-keypad/code.py) to the top level of `CIRCUITPY`.
+3. Eject and unplug the Pico. Check your keypad’s diagram and the [Pico pinout](https://datasheets.raspberrypi.com/pico/Pico-R3-A4-Pinout.pdf).
+   Connect the rows to GP2, GP3, GP4, and GP5 from top to bottom. Connect the columns to GP6, GP7, and GP8.
+4. Plug the Pico into the Linux phone. Run `sudo ahoy sound` and look under **Keypads**.
+   Check the keys in a text editor on a separate computer before using them to call anyone.
+   Hold `#` for a second to hang up.
 
-Is a number wrong? Then two wires are swapped. Which two? The mix-up tells you.
+Twelve keys need only seven wires because each key connects one row to one column.
+If a whole row or column is out of place, unplug the Pico and check those wires.
 
-**Add a hook.** A real phone knows when you pick it up. Connect a small switch to GP9 and ground, so that it closes when the handset is
-lifted. The Pico then presses Enter when you pick up, and Backspace when you put the handset down.
-
-**What's going on?** Twelve keys would need twelve wires and one more for ground. In a grid, each key sits where a row and a column cross,
-and seven wires are enough. The Pico tries one row after the other and looks which column answers, about 50 times a second.
+**Add a hook.** With the Pico unplugged, connect a switch between GP9 and ground.
+It should close when you lift the handset. The Pico sends Enter when you pick up and Backspace when you hang up.
 
 ## Watch a call happen
 
-1. Ask Ahoy to write down more, and start it again:
+Use a test home with made-up names, no real phone line, and nobody on a call.
+Debug logs can include dialed digits. Keep them private.
+
+1. Open `sudo nano /etc/ahoy/box.conf`. Note the old value of `AHOY_DEBUG` if present.
+   Set `AHOY_DEBUG=true` and save the file.
+2. Restart the phone and watch its log.
 
    ```sh
-   echo AHOY_DEBUG=true | sudo tee -a /etc/ahoy/box.conf
    sudo systemctl restart ahoy-box
-   ```
-
-2. Open the log, and leave it open:
-
-   ```sh
    sudo journalctl -fu ahoy-box
    ```
 
-3. Call the phone from another room, or let somebody else do it.
-
-Look for the word `did`. `did=ringing` is the bell, `did=digit` is a key, and `did=hang` is the end of the call. "The sound is on" shows
-how many numbers a second your headset takes. "A hole in the sound" means that the computer was late with a few of them. What you say is
-never in there. The [page about how it works](how-it-works.md#a-call) explains what else happens on the way.
-
-When you're done, open the file with `sudo nano /etc/ahoy/box.conf` and take the line out, because the log also keeps the numbers you dial.
-Then restart `ahoy-box` once more.
+3. Call from the web app. Answer on the Pi, then hang up. Look for `did=ringing`, `did=digit`,
+   and `did=hang`. Compare the order with [what happens during a call](how-it-works.md#a-call).
+4. Press Ctrl+C. Put the old setting back or remove the line you added. Restart `ahoy-box` again.
 
 ## Write your own phone
 
-This one is a phone made of nothing but text. It's good for finding out how Ahoy talks to a phone, and you need no parts at all:
+Start with a [local development server](../CONTRIBUTING.md#run-a-development-server).
+The second command in that guide runs a simulated handset in a terminal.
 
-```sh
-ahoy bridge --pretend --data /tmp/pretend --server https://your-ahoy.example.com
-```
+Type `lift`. Enter the six digits in the Helm to pair the handset. Type `1` to call the first person,
+`talk 600` to hum at 600 Hz, and `hang` to hang up.
 
-Type `lift` to pick it up, and look for the six numbers in the text. Type them in the Helm, and it's a phone in your home. Then type `3` to
-call the third person in the crew, `talk 600` to hum into it, and `hang` to hang up.
+To make a phone of your own, start with [one page of Python](make-a-phone.md). The same guide explains the few messages
+a phone sends, so you can use any language or chip. In Go, you can also read [the interface](../line/line.go) and
+[the simulated phone](../line/simline/simline.go).
 
-If you know some Go, you can write a phone of your own. A phone tells Ahoy when somebody lifts it, dials, and hangs up, and it plays the
-sound that comes back. [`line/line.go`](../line/line.go) describes that in about a hundred lines, and
-[`line/simline`](../line/simline/simline.go) is the phone made of text. In any other language, [make your own phone](make-a-phone.md) is the
-easier way. It starts with one page of Python.
-
-Did you build something? [Show us](../CONTRIBUTING.md). Leave out names and addresses.
+[Show us what you made](../CONTRIBUTING.md). Leave out names, addresses, and phone numbers.

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { after, before, test } from 'node:test';
+import { connectLine, here, startPBX } from '../asterisk/asterisk.mjs';
 import { addKid, answer, hangUp, hears, live, press, ring, setUp, start, toneShare } from '../family.mjs';
 
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
@@ -89,13 +90,15 @@ test('the browser calls it, and hears no echo', async () => {
   let share = 0;
   for (let i = 0; i < 4 && share < .8; i++) share = await toneShare(dad, 600); // each looks at a sixth of a second, and a hole in there is a sound too
   console.log(`echo ${echo.energy.toExponential(1)}, voice ${h.energy.toExponential(1)}, ${h.packets} packets, ${h.lost} lost, ${share.toFixed(2)} is the hum`);
+  // End the call before checking the measurements. An echo failure must
+  // not turn the next test's button press into a hang-up.
+  await pi.ask('say 0');
+  await hangUp(dad);
+  await pi.quiet('it hangs up by itself after the call');
   assert.ok(h.packets > 100, `${h.packets} packets in 2.5 seconds`);
   assert.ok(share > .8, `only ${share.toFixed(2)} of what Dad hears is the hum`);
   // At the microphones both are about equally loud.
   assert.ok(echo.energy < h.energy / 50, 'Dad hears himself');
-  await pi.ask('say 0');
-  await hangUp(dad);
-  await pi.quiet('it hangs up by itself after the call');
 });
 
 test('one press calls the browser, another one hangs up', async () => {
@@ -107,10 +110,12 @@ test('one press calls the browser, another one hangs up', async () => {
   await live(dad);
   await pi.ask('say 600');
   await wait(1500);
-  assert.ok(await toneShare(dad, 600) > .8, 'Dad does not hear it');
+  const voice = await toneShare(dad, 600);
+  await pi.ask('say 0');
   await pi.push();
   await dad.getByText('Bye!').waitFor();
   await pi.quiet('after hanging up');
+  assert.ok(voice > .8, `Dad does not hear it (600 Hz share ${voice.toFixed(2)})`);
 });
 
 test('a number pad is plugged in: it calls, answers and hangs up', async () => {
@@ -127,7 +132,6 @@ test('a number pad is plugged in: it calls, answers and hangs up', async () => {
   const press = pi.ask(`keys ${Array(16).fill(five).join(' ')}`);
   const [low, high] = await Promise.all([toneShare(dad, 770), toneShare(dad, 1336)]);
   await press;
-  assert.ok(low > .2 && high > .2 && low + high > .8, `key 5 is ${low.toFixed(2)} at 770 Hz and ${high.toFixed(2)} at 1336 Hz`);
   await pi.ask(`keys ${back}`);
   await dad.getByText('Bye!').waitFor();
   await pi.quiet('after hanging up with a key');
@@ -148,6 +152,42 @@ test('a number pad is plugged in: it calls, answers and hangs up', async () => {
 
   await pi.ask('plug');
   await pi.says(/a keypad is gone/);
+  assert.ok(low > .2 && high > .2 && low + high > .8, `key 5 is ${low.toFixed(2)} at 770 Hz and ${high.toFixed(2)} at 1336 Hz`);
+});
+
+test('one button reaches Dad’s backup number when the app misses the call', { skip: !here && 'needs the package asterisk' }, async t => {
+  const pbx = startPBX();
+  t.after(() => pbx.stop());
+  await connectLine(dad, pbx);
+  await dad.goto(v.url + '#helm');
+  await dad.locator('.kidcard').getByRole('button', { name: /^Juniper/ }).first().click();
+  await press(dad, 'Change Dad');
+  await dad.getByRole('button', { name: /^Add a backup number/ }).click();
+  await dad.getByLabel('Backup number', { exact: true }).fill('+1 505 555 0142');
+  await press(dad, 'Save backup number');
+  await dad.locator('.crewcard').getByText(/Ahoy, then phone/).waitFor();
+
+  await pi.push();
+  await dad.locator('.over.ringing.in').waitFor();
+  await dad.locator('.over.ringing.in').waitFor({ state: 'detached', timeout: 22000 });
+  // The room's echo canceller and gaps in emulated sound can break the
+  // phase of a long tone. Check that the speaker follows two changes in
+  // the microphone instead of requiring a pure sine wave for a full second.
+  for (const [hz, other] of [[600, 850], [850, 600]]) {
+    await pi.ask(`say ${hz}`);
+    let heard = false;
+    for (let i = 0; i < 60 && !heard; i++) {
+      await wait(200);
+      const { loud, share: [tone, previous, ring] } = await pi.ask(`hear ${hz} ${other} 440`);
+      heard = loud > .005 && tone > .1 && tone > 10 * (previous + ring);
+    }
+    assert.ok(heard, `the Pi did not hear ${hz} Hz through the line`);
+  }
+  assert.match(pbx.cli('dialplan show globals'), /LAST_STATUS=15055550142/);
+  await pi.ask('say 0');
+  await pi.push();
+  await pbx.idle();
+  await pi.quiet('after hanging up the phone line');
 });
 
 test('nothing went wrong in the browser', () => assert.deepEqual(v.problems, []));

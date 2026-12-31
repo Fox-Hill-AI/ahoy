@@ -34,6 +34,8 @@ func (f *family) changes(home string) []protocol.Change {
 
 func (t *tester) heard(kind string) (m protocol.Down) {
 	t.f.t.Helper()
+	t.f.s.mu.Lock()
+	defer t.f.s.mu.Unlock()
 	for _, m := range t.got {
 		if m.Type == kind {
 			return m
@@ -45,6 +47,8 @@ func (t *tester) heard(kind string) (m protocol.Down) {
 
 func (t *tester) not(kind string) {
 	t.f.t.Helper()
+	t.f.s.mu.Lock()
+	defer t.f.s.mu.Unlock()
 	if slices.ContainsFunc(t.got, func(m protocol.Down) bool { return m.Type == kind }) {
 		t.f.t.Fatalf("%s heard a %q: %+v", t.who.Name, kind, t.got)
 	}
@@ -62,9 +66,9 @@ func TestHushDuringACall(t *testing.T) {
 					t.Errorf("%s: %+v", p.who.Name, w)
 				}
 			}
-			time.Sleep(119 * time.Second)
+			advance(119 * time.Second)
 			j.not(protocol.Stop)
-			time.Sleep(2 * time.Second)
+			advance(2 * time.Second)
 			if s := m.last(protocol.Stop); s.Why != protocol.WhyTimeUp {
 				t.Errorf("got %+v", s)
 			}
@@ -75,9 +79,9 @@ func TestHushDuringACall(t *testing.T) {
 			}
 		}},
 		{"finish", func(t *testing.T, j, m *tester) {
-			time.Sleep(23 * time.Minute)
+			advance(23 * time.Minute)
 			m.quiet()
-			time.Sleep(2*time.Minute + time.Second) // the thirty minutes friends get still count
+			advance(2*time.Minute + time.Second) // the thirty minutes friends get still count
 			m.last(protocol.Stop)
 		}},
 	} {
@@ -86,7 +90,7 @@ func TestHushDuringACall(t *testing.T) {
 			afternoon()
 			j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 			talk(j, m)
-			time.Sleep(5 * time.Minute)
+			advance(5 * time.Minute)
 			f.steer(f.dad, "POST", hush, answer{"minutes": 60, "call": c.how}, 200)
 			if b := j.heard(protocol.Bell); b.Why != "news" || b.Say != "Dad hushed your phone until 5:05 pm." {
 				t.Errorf("Juniper reads %+v", b)
@@ -109,7 +113,7 @@ func TestHushDuringACall(t *testing.T) {
 		j, g := f.phone(f.juniper, "j1"), f.phone(f.gran, "g1")
 		talk(g, j)
 		f.steer(f.dad, "POST", hush, answer{"minutes": 60, "call": "end"}, 200)
-		time.Sleep(time.Hour)
+		advance(time.Hour)
 		g.quiet()
 	})
 }
@@ -149,7 +153,7 @@ func TestOnlyFriendsAreHushed(t *testing.T) {
 func TestOpenForNow(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFamily(t, Config{})
-		time.Sleep(4*24*time.Hour + 22*time.Hour) // ten in the evening, a school night
+		advance(4*24*time.Hour + 22*time.Hour) // ten in the evening, a school night
 		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 		f.do(func(tx *store.Tx) error {
 			return tx.AddAsk(store.Ask{ID: "q", PersonID: "Juniper", Kind: protocol.AskTime, Name: "Milo", Created: time.Now()})
@@ -168,7 +172,7 @@ func TestOpenForNow(t *testing.T) {
 		f.steer(f.mum, "POST", "/api/v1/people/Milo/open", answer{"minutes": 15}, 200)
 		m.got = nil
 		talk(j, m)
-		time.Sleep(15*time.Minute + 2*time.Second)
+		advance(15*time.Minute + 2*time.Second)
 		if s := j.last(protocol.Stop); s.Why != protocol.WhyTimeUp {
 			t.Errorf("Milo had until 10:15: %+v", s)
 		}
@@ -201,7 +205,7 @@ func TestHelpThatNobodyHeard(t *testing.T) {
 		d := f.phone(f.dad, "d1")
 		j.up(help)
 		d.last(protocol.Ring)
-		time.Sleep(2 * time.Minute)
+		advance(2 * time.Minute)
 		if s := j.last(protocol.Stop); s.Say != "Nobody could answer. Go to a grown-up near you, or try again. They’ll see that you pressed Help." {
 			t.Errorf("Juniper reads %+v", s)
 		}
@@ -262,7 +266,7 @@ func TestTheKidsOwnWishes(t *testing.T) {
 		j.dial(f.milo) // and calling out still works
 		m.last(protocol.Ring)
 		j.say(protocol.HangUp)
-		time.Sleep(time.Hour)
+		advance(time.Hour)
 		m.dial(f.juniper)
 		j.last(protocol.Ring)
 	})
@@ -275,7 +279,7 @@ func TestFriendMinutesWithoutALog(t *testing.T) {
 		f.steer(f.dad, "PATCH", "/api/v1/home", answer{"keepLog": 0}, 200)
 		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 		talk(j, m)
-		time.Sleep(10 * time.Minute)
+		advance(10 * time.Minute)
 		j.say(protocol.HangUp)
 		h := f.helm(f.dad)
 		p := person(t, h, "Juniper")
@@ -401,9 +405,11 @@ func TestTheHelmsCode(t *testing.T) {
 // changes is what the home of this captain can read about what was changed.
 func (v *site) changes(captain string) []protocol.Change {
 	var out []protocol.Change
+	// Never take the server lock from inside the database transaction.
+	people := v.s.mustWorld().People
 	_ = v.db.Do(func(tx *store.Tx) error {
 		homes := map[string]bool{}
-		for _, p := range v.s.mustWorld().People {
+		for _, p := range people {
 			if p.Name == captain && !homes[p.HomeID] {
 				homes[p.HomeID] = true
 				list, _ := tx.Changes(p.HomeID, 99)

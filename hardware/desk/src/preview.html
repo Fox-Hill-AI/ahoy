@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: blob:; font-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<title>Ahoy Desk • Try a speakerphone</title>
+<!-- ___LICENSE___ -->
+<style>
+@font-face{font-family:Figtree;src:url(data:font/woff2;base64,___FONT___) format("woff2");font-style:normal;font-weight:300 900;font-display:swap}
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#1d2226;--fog:#f5f6f2;--mute:#555e63;--line:#d9dcd6;--spot:#ff5529;--back:#cbd2d5;--phone:#ff5529;--onphone:#fff;--sheet:#fff}
+body{margin:0;background:var(--fog);color:var(--ink);font:500 16px/1.4 Figtree,Arial,sans-serif}
+a,button,input{font:inherit;color:inherit} button,a{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button{border:0;background:none;padding:0;font-weight:720}a{text-decoration:none}
+button:focus-visible,input:focus-visible,a:focus-visible,canvas:focus-visible{outline:3px solid #126fc9;outline-offset:4px}
+button:hover,a:hover{filter:brightness(.92)}button:active{transform:scale(.97)}
+small,.eyebrow{font:700 11px/1.3 ui-monospace,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase}
+header,.row,.segment,.swatches,.caption,.demo,.action,.selectors,label,footer,.btn,.controls{display:flex;align-items:center}
+header{justify-content:space-between;height:84px;max-width:1880px;margin:auto;padding:0 4vw;border-bottom:1px solid var(--line)}
+.brand{font-weight:900;font-size:38px;letter-spacing:-.075em;line-height:.86;transform:skew(-9deg);margin-right:22px;display:inline-block}
+.brand b{color:var(--spot)}
+header small{border-left:1px solid #bdc3bc;padding:4px 0 4px 19px;letter-spacing:.14em}
+.btn{justify-content:center;gap:12px;padding:11px 18px;border:1.4px solid #bbbfba;border-radius:999px;font-size:14px;font-weight:700}
+.btn:hover{background:#fff}
+.segment{padding:4px;border:1px solid #d5d8d4;border-radius:999px;background:#e9ebe6;gap:1px;width:max-content}
+.segment button{height:37px;padding:0 19px;color:var(--mute);font-size:14px;border-radius:999px}
+.segment button[aria-pressed=true]{background:var(--ink);color:white;box-shadow:0 1px 3px #07182116}
+.segment button:not([aria-pressed=true]):hover{background:#fff9}
+main{max-width:1880px;padding:clamp(20px,3vw,52px) 4vw 22px;display:grid;grid-template-columns:minmax(0,1fr) minmax(330px,30%);column-gap:clamp(28px,4vw,80px);margin:auto}
+.stage{position:relative;display:flex;flex-direction:column;justify-content:space-between;min-height:clamp(620px,calc(100svh - 223px),1020px);align-self:stretch;isolation:isolate;overflow:hidden;border-radius:32px;background:linear-gradient(139deg,#ffffff70,transparent 75%),var(--back)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;z-index:0}
+.stage canvas:active{cursor:grabbing}
+.caption,.controls{pointer-events:none;justify-content:space-between;position:relative;z-index:1;margin:25px 26px;color:#252a30}
+.controls{gap:8px;flex-wrap:wrap;align-items:flex-end}.controls button,.controls .segment,.caption button{pointer-events:auto}
+.controls .segment,.round{background:#fcfdf8eb;border:none;box-shadow:0 3px 12px #1624350d}
+.round{width:43px;height:43px;border-radius:50%;font-size:19px;display:grid;place-items:center}
+.controls .segment button{padding:0 15px}
+.zoom{display:flex;gap:5px}
+#loading{position:absolute;inset:0;display:grid;place-items:center;z-index:4;padding:30px;text-align:center}
+#loading a{text-decoration:underline}
+h1,h2,p{margin:0}h1{font-size:clamp(54px,5.4vw,96px);line-height:1;letter-spacing:-.07em;font-weight:820}
+h1 span{color:var(--spot)}
+h2{font-size:17px;line-height:1.3;letter-spacing:-.025em;font-weight:780}
+aside{display:flex;justify-content:center;flex-direction:column;gap:20px;padding:6px 0}
+#intro{line-height:1.43;margin:10px 0 0;color:var(--mute);font-size:clamp(15px,1.2vw,18px);max-width:38ch}
+.swatches{gap:14px;margin:13px 2px 4px}.swatches button{position:relative;width:32px;height:32px;border-radius:50%;background:linear-gradient(135deg,var(--col) 65%,var(--accent) 66%);border:1px solid #0001}
+.swatches button[aria-pressed=true]:after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--ink)}
+#finish{color:var(--mute);font-size:14px;margin-left:6px}
+#gridOptions button{height:32px;padding:0 15px;font-size:13px}
+.sep{border-top:1px solid var(--line);padding-top:18px}
+.row{justify-content:space-between;gap:10px}
+#tag{color:#54605f}
+.action{gap:9px;margin:13px 0 11px}
+.action button{border-radius:15px;height:52px;padding:0 15px;font-size:15px;font-weight:760;flex:1}
+#press{background:var(--ink);color:#fff;user-select:none;touch-action:none;display:flex;align-items:center;justify-content:center;gap:9px}
+#ring{border:1.5px solid #bdc2bd;background:transparent}
+#ring:hover{background:white}
+#press svg{fill:#ff804c}
+.demo{gap:12px;min-height:32px;font-size:15px;font-weight:680}
+.lamps{border-radius:16px;gap:4px;padding:7px 9px;background:#283132;display:flex}
+.lamps i{height:9px;width:9px;border-radius:50%;background:#586060}
+.note,#hint{font-size:14px;line-height:1.48;color:var(--mute);max-width:46ch}
+#hint{margin-top:3px}
+.selectors{gap:9px;margin-top:11px}
+label{flex:1;flex-direction:column;gap:6px;font-size:12px;color:var(--mute);align-items:flex-start;min-width:0}
+input{background:#fff;min-width:0;width:100%;border:1px solid var(--line);border-radius:10px;height:39px;padding:0 9px;text-transform:uppercase;color:var(--ink);font-size:16px;font-weight:780}
+.link{font-size:14px;font-weight:760;text-decoration:underline;text-underline-offset:3px}
+#legend{margin-top:10px;font-size:13px}
+#details{font-size:14px;line-height:1.46;color:var(--mute);min-height:41px;display:flex;gap:12px;align-items:flex-start}
+#details strong{color:var(--ink)}
+footer{max-width:1880px;margin:0 auto;padding:0 4vw 24px;font-size:13px;color:var(--mute);gap:18px;justify-content:space-between}
+footer nav{display:flex;gap:22px;flex-shrink:0;flex-wrap:wrap}footer a{font-weight:720;text-decoration:underline;text-underline-offset:3px}
+@media(min-width:960px) and (max-height:850px){header{height:68px}main{padding-top:22px;padding-bottom:16px}.stage{min-height:max(548px,calc(100svh - 163px))}aside{gap:15px}h1{font-size:60px}.sep{padding-top:13px}.action{margin:10px 0}.selectors{margin-top:8px}.swatches button{width:29px;height:29px}}
+@media(max-width:1050px){.controls .segment button{padding:0 12px}.zoom button:not(#reset){display:none}header small{display:none}}
+@media(max-width:900px){main{grid-template-columns:1fr;gap:20px;padding:16px 5vw 22px}header{height:69px;padding:0 5vw}.brand{font-size:34px;margin-right:0}.stage{height:clamp(442px,60svh,620px);min-height:0;border-radius:23px}.segment button{font-size:14px;padding:0 13px}.caption,.controls{margin:16px}aside{display:grid;grid-template-columns:1fr 1fr;align-content:start;gap:20px 30px}aside>div{min-width:0}#details{grid-column:1/-1}#looks{align-self:center}footer{padding:0 5vw 22px;gap:14px;flex-wrap:wrap}.swatches{flex-wrap:wrap}}
+@media(max-width:610px){header{height:auto;padding-top:16px;padding-bottom:13px;flex-wrap:wrap;gap:15px}header .segment{order:3;width:100%}header .segment button{flex:1;font-size:15px}.brand{font-size:32px}.btn{font-size:13px;padding:8px 15px}
+main{padding-top:13px;gap:12px}.stage{height:clamp(338px,100vw,460px);border-radius:20px}.caption,.controls{margin:14px 12px}.caption small{font-size:10px}.controls{justify-content:center;flex-wrap:nowrap}.controls .segment{flex:1;max-width:340px}.controls .segment button{font-size:12.5px;padding:0 6px;flex:1;height:34px}.zoom .round{width:41px;height:41px}aside{display:flex;gap:17px}#looks{align-self:stretch}h1{font-size:47px}#intro{max-width:none;font-size:16px;margin-top:6px}.swatches{margin-top:11px}.swatches button{width:30px;height:30px}footer{font-size:12px}footer nav{gap:10px 16px;max-width:100%}.sep{padding-top:15px}}
+#sheet{display:none}
+@page{size:letter portrait;margin:16mm}
+@media print{body{background:#fff}header,footer,main{display:none}#sheet{display:block;color:#152125;print-color-adjust:exact;-webkit-print-color-adjust:exact}#sheet svg{display:block;margin:3mm 0 10mm}#sheet p{margin:4mm 0 6mm}#sheet .brand{margin:6mm 0 8mm}#rule{width:50mm;border-bottom:.35mm solid #121212;margin-top:18mm}}
+</style>
+<header>
+<div class="row"><div class="brand">ahoy<b>.</b></div><small>Desk series</small></div>
+<nav class="segment" aria-label="Speakerphone"><button data-phone="band" aria-pressed="true">Band</button><button data-phone="orbit">Orbit</button><button data-phone="grid">Grid</button></nav>
+<a href="Build.pdf" target="_blank" rel="noopener" class="btn">Build guide <span aria-hidden="true">↗</span></a>
+</header>
+<main>
+<section class="stage" aria-label="3D prototype">
+<div class="caption"><small id="spec">Raspberry Pi 3B</small><small id="tag">Drag to turn</small></div>
+<canvas id="model" tabindex="0" aria-label="3D speakerphone. Drag or use the arrow keys to rotate. Press Home to reset."></canvas>
+<div id="loading"><span>Loading the print geometry…</span></div>
+<div class="controls"><div class="segment" aria-label="View">
+<button data-mode="whole" aria-pressed="true">Whole</button><button data-mode="raw">Shell</button><button data-mode="open">Inside</button><button data-mode="apart">Explode</button></div>
+<div class="zoom"><button class="round" id="minus" aria-label="Zoom out">−</button><button class="round" id="plus" aria-label="Zoom in">+</button><button class="round" id="reset" aria-label="Reset view" title="Reset view">↺</button></div>
+</div></section>
+<aside>
+<div><h1 id="title">Band<span>.</span></h1><p id="intro">One button and room for three favorite names. The Pi and speaker tuck underneath.</p></div>
+<div id="looks" aria-label="Finish">
+<div id="gridOptions" class="segment" aria-label="Grid keypad" hidden><button data-pad="mx">Mechanical</button><button data-pad="film">Membrane</button></div>
+<div class="swatches"><button data-color="studio"></button><button data-color="carbon"></button><button data-color="tide"></button><button data-color="haze"></button><span id="finish"></span></div>
+</div>
+<div class="sep">
+<div class="row"><h2>Try the call button</h2><small>Offline demo</small></div>
+<div class="action">
+<button id="press"><svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 2h3L10 8l-2.5 2a16 16 0 0 0 6.5 6.5L16 14l6 2v3a3 3 0 0 1-3 3C10 22 2 14 2 5a3 3 0 0 1 3-3Z"/></svg><span>Tap or hold</span></button>
+<button id="ring">Test a ring</button></div>
+<div class="demo"><div class="lamps" aria-hidden="true"><i></i><i></i><i></i></div><span id="state" role="status">Ready</span></div>
+<p id="hint">Tap once for Jude, twice for Liv, three times for Kit. Hold for messages.</p>
+</div>
+<div class="sep">
+<div class="row"><h2>My first three</h2><button id="print" class="link">Print labels</button></div>
+<div class="selectors">
+<label>1 tap<input value="Jude" maxlength="5" autocomplete="off"></label>
+<label>2 taps<input value="Liv" maxlength="5" autocomplete="off"></label>
+<label>3 taps<input value="Kit" maxlength="5" autocomplete="off"></label></div>
+<p class="note" id="legend">Names stay on this page. Set the real numbers in the Helm.</p>
+</div>
+<div id="details" class="sep" aria-live="polite"></div>
+</aside>
+</main>
+<footer><span>R3 &nbsp; / &nbsp; CAD preview. Hardware, decals and lights are illustrative. Wiring omitted.</span>
+<nav><a href="Parts.csv">Parts list</a><a href="Templates.pdf" target="_blank" rel="noopener">Templates</a><a id="file" href="print/04_one_job/First_fit.3mf">Fit test</a><a id="shellLink" href="print/01_shell/band.3mf">Shell 3MF ↗</a></nav></footer>
+<div id="sheet"></div>
+<script>___JS___</script>
+</html>

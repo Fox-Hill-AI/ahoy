@@ -1,10 +1,10 @@
 # The program for the kit's chip
 
-An Ahoy phone on an ESP32-S3, a chip with Wi-Fi that costs a few dollars. It has its own page to set up the Wi-Fi, it checks the
+An Ahoy phone on an ESP32-S3, a chip with WiFi that costs a few dollars. It has its own page to set up the WiFi, it checks the
 certificate of your Ahoy, and it calls like any other phone.
 
 > [!NOTE]
-> **It makes calls on an emulated chip. No real one has run it yet.** What the emulator can't show is Wi-Fi, the sound chips, the
+> **It makes calls on an emulated chip. No real one has run it yet.** What the emulator can't show is WiFi, the sound chips, the
 > keypad and the lights. If you try it, please [tell us](../../CONTRIBUTING.md) what happened.
 
 ## What you need
@@ -42,20 +42,20 @@ That also erases what the phone remembers. If you have Espressif's ESP-IDF 5.5 o
 
 ## Set it up
 
-1. The lights fade in and out in white. The phone has opened a Wi-Fi of its own, called **Ahoy phone**.
+1. The lights fade in and out in white. The phone has opened a WiFi of its own, called **Ahoy phone**.
 2. Connect a cell phone or a laptop to it. A page opens. If it doesn't, go to `http://192.168.4.1`.
-3. Choose your home Wi-Fi and type its password. If your Ahoy isn't the box in this house, open **More** and type its address.
+3. Choose your home WiFi and type its password. If your Ahoy isn't the box in this house, open **More** and type its address.
 4. Press the first button. A voice reads out six numbers. Type them in the Helm.
 
 If it only beeps, it can't find your Ahoy. Look at the address under **More** again.
 
-To change the Wi-Fi later, hold the button marked BOOT for five seconds. When the phone moves to another family, tick **This phone moves
+To change the WiFi later, hold the button marked BOOT for five seconds. When the phone moves to another family, tick **This phone moves
 to another Ahoy** under **More**. Then it makes a new secret, and the new Ahoy can't use the old one.
 
 | Light | |
 |---|---|
-| All, white, in and out | It waits for the Wi-Fi setup |
-| One, orange, in and out | It can't get on the Wi-Fi |
+| All, white, in and out | It waits for the WiFi setup |
+| One, orange, in and out | It can't get on the WiFi |
 | One, blue, in and out | It's looking for Ahoy, or it belongs to nobody yet |
 | One, dim green | Ready |
 | All, green, blinking | Somebody calls |
@@ -79,8 +79,8 @@ Type `up`, `key 1` or `down`. The real tests do the same by themselves: `KIT=esp
 
 ## What's missing
 
-- It can't update itself over Wi-Fi yet. There is room for it: the memory has two places for the program.
+- It can't update itself over WiFi yet. There is room for it: the memory has two places for the program.
 - The chip has no clock that keeps the time, so it doesn't notice when a certificate has run out. It does check who made it, and for which name.
-- The very first time, it finds the box in your house without https, so its secret crosses your Wi-Fi once for everybody on it to read. After
+- The very first time, it finds the box in your house without https, so its secret crosses your WiFi once for everybody on it to read. After
   that it only takes ways with a certificate.
-- The secret and the Wi-Fi password are in the chip's memory, not locked. Somebody who holds the phone and has a cable can read them.
+- The secret and the WiFi password are in the chip's memory, not locked. Somebody who holds the phone and has a cable can read them.

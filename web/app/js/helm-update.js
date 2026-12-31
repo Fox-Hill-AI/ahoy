@@ -24,16 +24,24 @@ function says(u) {
 
 const show = x => h('section.card', { class: x.ask ? 'ask' : '' }, h('h3', x.title), h('p', x.text), x.bar !== undefined && h('progress', { max: 100, value: x.bar, 'aria-label': 'How much of it is there' }), x.more);
 
-const install = u => h('button.btn.wide', { onclick: e => busy(e.currentTarget, () => act(api('POST', 'update', { version: u.new }))) }, icon('arrow-right'), 'Update now');
+const install = u => h('button.btn.wide', { disabled: u.state === 'looking', onclick: e => busy(e.currentTarget, () => act(api('POST', 'update', { version: u.new }))) }, icon('arrow-right'), 'Update now');
+const restart = () => h('p.fine', 'Save a copy first. After the last call, your box restarts. For about a minute, calls won’t work, including 911.');
 
 async function back() {
   if (await ask('Go back?', 'The box starts again with the version from before. What you changed since the update is gone, and your box doesn’t offer you this version again.', 'Go back')) await act(api('DELETE', 'update/trial'));
 }
 
+// An open tab can show the new hub version with the old controls. Let the
+// captain finish any edits before reloading, even after an automatic rollback.
+export function reloadNotice() {
+  if (!state.phone.build || state.phone.build === state.build) return null;
+  return show({ title: 'Load this page again', text: 'Your hub and this page are running different versions of Ahoy. Save any edits, then reload to see the current controls.',
+    ask: true, more: h('button.btn.wide', { onclick: () => location.reload() }, icon('arrow-right'), 'Load it') });
+}
+
 // updateNews is for the first page: only what a captain should know or do now.
 export function updateNews() {
-  const old = state.phone.build && state.phone.build !== state.build;
-  return [old && show({ title: 'Load this page again', text: 'It’s from another version of Ahoy than the one on your box now.', ask: true, more: h('button.btn.wide', { onclick: () => location.reload() }, icon('arrow-right'), 'Load it') }), news(state.helm.server.update)];
+  return [reloadNotice(), news(state.helm.server.update)];
 }
 
 function news(u) {
@@ -41,11 +49,22 @@ function news(u) {
   const now = says(u);
   if (now) return show(now);
   if (!u.new || localStorage.getItem(LATER) === u.new) return null;
-  return h('section.card.ask', h('h3', `Ahoy ${u.new} is here`), h('p', u.notes || 'A newer version for your box.'), u.problem && h('p.warnbox', u.problem), h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute, and until then no calls get through, not even to 911.'),
+  return h('section.card.ask', h('h3', `Ahoy ${u.new} is here`), h('p', u.notes || 'A newer version for your box.'), u.problem && h('p.warnbox', u.problem), restart(),
     h('div.pair', install(u), h('button.btn.q', { onclick: () => { localStorage.setItem(LATER, u.new); redraw(); } }, 'Not now')));
 }
 
-// updates is the card in Settings.
+function status(u, version) {
+  if (u.new) return u.notes || 'A newer version for your box.';
+  if (u.off) return `Ahoy ${version} is running. This box can’t check for releases. Check the installed version and update settings on the box.`;
+  if (u.state === 'looking') return `Checking for a newer release than Ahoy ${version}…`;
+  if (u.problem) return `Ahoy ${version} is running. The last check didn’t finish.`;
+  if (u.test) return `This box runs a test build (${version}). A newer signed release can replace it. Your family and settings stay on the box.`;
+  if (u.passed) return `Your box went back from Ahoy ${u.passed}, so it stays with Ahoy ${version} until there’s a newer one.`;
+  if (u.looked) return `You have the newest one, Ahoy ${version}.`;
+  return `Ahoy ${version} is running. You can check for a signed release and install it from this phone.`;
+}
+
+// Settings and Manage home phone use the same controls and live progress.
 export function updates() {
   const s = state.helm.server, u = s.update;
   if (!u) return null;
@@ -53,9 +72,10 @@ export function updates() {
   if (now) return show(now);
   const looked = u.looked && `Last looked on ${new Date(u.looked).toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}.`, looking = u.state === 'looking';
   return card(u.new ? `Ahoy ${u.new} is here` : 'New versions',
-    h('p', u.new ? u.notes || 'A newer version for your box.' : u.off ? 'Your box doesn’t look for new versions by itself.' : u.test ? 'Your box runs a test build. When there’s a newer version of Ahoy, you see it here.' : u.passed ? `Your box went back from Ahoy ${u.passed}, so it stays with Ahoy ${s.version} until there’s a newer one.` : u.looked ? `You have the newest one, Ahoy ${s.version}.` : 'When there’s a newer Ahoy, you can bring it to your box here.'),
+    h('p', status(u, s.version)),
     u.problem && h('p.warnbox', u.problem),
-    u.new && h('p.fine', 'Your box starts again when nobody is on the phone. That takes about a minute, and until then no calls get through, not even to 911. If the new version doesn’t run well, the one from before comes back by itself.'),
+    u.new && restart(),
+    u.new && h('p.fine', 'If the new version fails its checks, the box restores the previous version and data.'),
     u.new && install(u),
     !u.off && h('button.btn.q.wide', { disabled: looking, onclick: e => busy(e.currentTarget, () => act(api('POST', 'update/look', {}))) }, icon('eye'), looking ? 'Looking…' : u.new ? 'Look again' : 'Look now'),
     !u.new && looked && h('p.fine', looked),

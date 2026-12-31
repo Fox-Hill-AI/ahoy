@@ -38,6 +38,7 @@ type fake struct {
 	noRing bool   // answers a ring with nothing but "trying"
 	info   bool   // sends digits as messages
 	bare   bool   // leaves out where it wants to be asked
+	junk   bool   // sends nonsense, so the box may know it by a spoiled name
 	ts     uint32
 	hook   func(m string) bool // sees every request first, and says if it has dealt with it
 }
@@ -351,7 +352,7 @@ func (f *fake) listen() {
 func (f *fake) serve(m string) {
 	method, _, _ := strings.Cut(m, " ")
 	f.mu.Lock()
-	c, hook := f.call, f.hook
+	c, hook, junk := f.call, f.hook, f.junk
 	same := c != nil && c.id == head(m, "Call-ID")
 	f.mu.Unlock()
 	if hook != nil && hook(m) {
@@ -366,7 +367,7 @@ func (f *fake) serve(m string) {
 			f.answer(m, "486 Busy Here", "b1", "", "")
 			return
 		}
-		if to := fmt.Sprintf("INVITE sip:%s@%s;ob SIP/2.0\r\n", f.user, f.me()); !strings.HasPrefix(m, to) {
+		if to := fmt.Sprintf("INVITE sip:%s@%s;ob SIP/2.0\r\n", f.user, f.me()); !junk && !strings.HasPrefix(m, to) {
 			f.t.Errorf("the ring is not for the address we gave: %.60q", m)
 		}
 		tag := strconv.FormatUint(rand.Uint64(), 36)

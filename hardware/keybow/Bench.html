@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src data:; font-src 'self' data:">
+<title>Grid • Keybow and ReSpeaker</title>
+<style>
+@font-face{font-family:Fig;src:url('figtree-latin-wght-normal.woff2') format('woff2');font-weight:300 900;font-display:swap}
+*{box-sizing:border-box}
+:root{font:16px/1.43 Fig,Arial,sans-serif;--paper:#fafaf7;--ink:#161d31;--blue:#294bd8;--mut:#4e5972;--rim:#d8ddea;color:var(--ink);background:var(--paper)}
+body,h1,h2,p{margin:0}
+[hidden],#sheet{display:none!important}
+button,input{font:inherit;color:inherit}
+button,a{cursor:pointer;font-weight:720;font-size:15px}
+a{color:var(--blue);text-underline-offset:3px}
+button{border:0;background:none;padding:0}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ed602d;outline-offset:3px}
+main{max-width:1290px;margin:0 auto;padding:0 clamp(18px,4vw,56px)}
+header,footer,.row,.group,.brand,.tabs,.links,.scope,.face,.base,.status,.toggle{display:flex;align-items:center}
+header,footer,.row{justify-content:space-between;gap:16px}
+header{padding:26px 0}
+.brand{gap:20px;font-weight:780;font-size:21px;letter-spacing:-.7px}
+.logo{font-size:34px;font-weight:930;letter-spacing:-2.3px;transform:skew(-9deg);line-height:1}
+.logo b{color:#fa5039}
+.brand em{width:1px;height:26px;background:#c3c9d3}
+.badge{font-weight:780;font-size:12px;background:#e6ebf6;border-radius:6px;padding:4px 7px;letter-spacing:.7px;margin-left:-10px}
+.links{gap:26px}.links a{text-decoration:none;color:var(--ink);font-size:14px}.links a:hover{text-decoration:underline}
+.solid,.links .solid{display:inline-flex;gap:8px;align-items:center;background:var(--ink);padding:12px 20px;color:#fff;border-radius:40px;font-size:14px;text-decoration:none}
+.solid:hover,.links .solid:hover{background:var(--blue);text-decoration:none}
+.split{display:grid;grid-template-columns:1.24fr 1fr;gap:clamp(28px,4.6vw,75px);align-items:stretch}
+.scene{background:radial-gradient(120% 90% at 28% 22%,#eef1ff 0%,#d7dff3 78%,#c7d0e7 100%);border-radius:32px;position:relative;overflow:hidden;display:grid;place-items:center;isolation:isolate;padding:82px 0 91px;min-height:540px;container-type:inline-size}
+.base{position:relative;display:grid;aspect-ratio:1;grid-template-columns:repeat(4,1fr);width:min(71%,390px);gap:1.9%;padding:3.4%;background:linear-gradient(134deg,#3c4050 0%,#242936 42%,#171b26 100%);border-radius:8%;box-shadow:inset 0px 2px 2px #ffffff59,inset 1px -1px 2px #0d1015,0 8px #121620,0 13px #0c0f17,11px 36px 31px -13px #18244170;transform:perspective(1200px) rotateX(11deg) rotateZ(-6deg);align-items:stretch}
+.base:before{position:absolute;content:'';bottom:100%;left:49.2%;height:340px;width:1.55%;background:linear-gradient(90deg,#151925,#414658,#171b25);box-shadow:5px 0 7px #24294240}
+.base:after{position:absolute;content:'';bottom:99.6%;left:45.9%;width:8.2%;height:6.8%;border-radius:20% 20% 6% 6%;background:linear-gradient(100deg,#232734,#454b5c,#131621)}
+.face{position:relative;flex-direction:column;justify-content:center;gap:2%;padding:7% 0 4%;font-weight:825;line-height:1;letter-spacing:-.04em;color:#192548;transform:translateY(-8%);border-radius:22%;background:linear-gradient(135deg,#fffef5,#ede9dd);box-shadow:inset 3px 3px 4px #fff7,inset -3px -3px 2px #0001,0 5px #a6a79e,1px 9px #74797d,2px 13px 8px #090c16a6;font-size:clamp(18px,7.5cqw,44px)}
+.face b{font-weight:810}.face small{letter-spacing:.065em;font-size:clamp(6px,1.88cqw,11.5px);color:inherit;font-weight:815;min-height:1em;margin-top:4%}
+.face.spare{background:linear-gradient(145deg,#4e586a,#343944);box-shadow:inset 1px 1px 2px #b8c3d546,0 6px #252935,0 10px #10121c;color:#9aa1af}
+.face.spare i{display:block;width:14%;height:3.5%;background:#858b98;border-radius:50px}
+.face.action{color:#121b37;background:linear-gradient(130deg,#aff8c2,#53e594);box-shadow:inset 3px 2px 3px #fff6,0 6px #2c9b66,1px 9px #116443,1px 11px 7px #0008}
+.face.end{color:#fff;background:linear-gradient(130deg,#ff745c,#ff422d);box-shadow:inset 2px 2px 3px #fff5,0 6px #cd392c,1px 9px #94251e,1px 11px 7px #0008}
+.face.aux{background:linear-gradient(130deg,#d1d9fc,#a6baff);box-shadow:inset 3px 3px 4px #fff7,0 6px #7885ba,1px 9px #58628a,2px 12px 6px #0c101a99}
+.face.done:after{position:absolute;content:'';background:#007d55;border-radius:100%;top:10%;right:10%;height:9%;aspect-ratio:1;box-shadow:0 0 0 1.5px #fff}
+.face.match{outline:3px solid #fbc238;outline-offset:0}
+.face.down{transform:translateY(0);box-shadow:0 2px #848081,inset 0 -2px 5px #0003}
+.face svg{width:50%;height:51%;max-height:49px;fill:currentColor}
+.scene .row{position:absolute;top:23px;left:23px;right:23px}
+.scope{gap:8px;padding:9px 14px;background:#ffffffce;border-radius:30px;font-size:13px;font-weight:755}
+.scope i{height:8px;width:8px;border-radius:50%;background:#028355}
+.tag{font-weight:730;font-size:13px;color:#3c4864}
+.note{position:absolute;bottom:20px;left:23px;right:23px;padding:13px 17px;background:#ffffffd9;font-size:14px;border-radius:15px;font-weight:555;line-height:1.35}
+.panel{padding:16px 0 20px;align-self:center}
+.kicker{font-weight:850;letter-spacing:.165em;font-size:11.5px;color:var(--blue);text-transform:uppercase}
+h1{font-size:clamp(46px,4.5vw,67px);font-weight:845;line-height:1.02;letter-spacing:-.064em;margin:9px 0 13px}
+.intro{font-size:16px;color:var(--mut);max-width:415px}
+.tabs{border-bottom:1px solid var(--rim);gap:0;margin:22px 0;display:grid;grid-template-columns:repeat(3,1fr)}
+.tabs button{color:var(--mut);padding:11px 3px 12px;border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs button[aria-pressed=true]{color:var(--ink);border-color:var(--ink)}
+h2{font-weight:810;font-size:21px;line-height:1.25;letter-spacing:-.025em;margin-bottom:8px}
+.content p{font-size:15px;color:var(--mut);margin:8px 0 12px}
+.track{height:7px;border-radius:8px;background:#dbe0ec;overflow:hidden;flex-grow:1}.track div{height:100%;background:#188759;width:0}
+.counter{margin-top:20px;font-size:14px;font-weight:780}
+.status{border-radius:18px;background:var(--ink);padding:18px 21px;margin:14px 0 12px;align-items:flex-start;flex-direction:column;gap:5px;color:white;line-height:1.3}
+.status b{font-size:23px;letter-spacing:-.03em}.status span{font-size:14px;color:#dbe4ff}
+.toggle{gap:9px;font-weight:680;font-size:14px}.toggle input{margin:0;width:17px;height:17px;accent-color:var(--blue)}
+.text{color:var(--blue);font-size:14px;min-height:38px}
+.mini,.content p.mini{font-size:13.5px;line-height:1.4}
+.group{gap:10px;flex-wrap:wrap;margin-top:16px}.names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.names label{display:flex;align-items:center;gap:6px;background:#eef1f7;border-radius:12px;padding:9px 10px;font-size:15px;color:#3b4d7b}
+.names input{font-weight:730;width:100%;min-width:0;font-size:14px;letter-spacing:.04em;line-height:1.5;border:0;background:none;text-transform:uppercase;color:var(--ink)}
+pre{margin:12px 0;border-radius:14px;background:#151f33;color:#b1f9cc;padding:14px 16px;line-height:1.6;font-size:14px}
+code{font-size:.89em;color:#18429f;overflow-wrap:anywhere}
+details{font-size:14px;line-height:1.5;margin-top:15px}summary{cursor:pointer;color:var(--blue);font-weight:735}
+footer{font-size:13px;font-weight:585;color:var(--mut);padding:20px 0 25px;flex-wrap:wrap}footer a{font-size:13px}
+@media(max-width:940px){.split{gap:25px;grid-template-columns:1.07fr 1fr}.scene{min-height:483px}.note{font-size:13px}}
+@media(max-width:780px){main{max-width:580px}.split{display:block}.panel{padding-top:28px}.scene{min-height:0;padding:63px 0 80px}.scene .row{inset:13px 14px auto}.base{width:65%}.note{bottom:12px;left:12px;right:12px;padding:11px 12px}.links a:not(.solid){display:none}header{padding:20px 0}.brand{font-size:18px;gap:13px}.logo{font-size:29px}footer{gap:10px;justify-content:initial}}
+@media(max-width:460px){.base{width:68%;gap:2.4%}.badge{display:none}.scene{padding-bottom:88px;border-radius:23px}.face{box-shadow:0 3px #aaa,1px 5px #777}.scene .row{gap:7px}.scope{font-size:12px;padding:7px 10px}.tag{font-size:12px}.links .solid{padding:11px 13px;font-size:13px}.tabs button{font-size:14px}.brand{font-size:17px}.names label{padding:9px 6px}.names input{font-size:13px}.names{gap:6px}.toggle{font-size:13px}.note{font-size:12px}}
+@page {size:auto;margin:12mm}
+@media print{
+:root{background:white}main{display:none!important}html body #sheet{display:block!important;width:170mm;max-width:100%;margin:0 auto;padding:5mm 0}
+#sheet h1{font-size:29pt;margin:2mm 0}#sheet h2{font-size:14pt;margin:5mm 0 1mm}#sheet p{font-size:10.5pt;margin-bottom:2mm}
+#sheet .strip{display:grid;grid-template-columns:repeat(4,10mm);gap:4mm 6mm}
+#sheet .blocks{display:flex;justify-content:flex-start;gap:24mm;margin:4mm 0 4mm}
+#sheet .sticker{position:relative;width:10mm;height:10mm;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.03;color:#16203f}
+#sheet .sticker b{font-size:15pt;font-weight:830}
+#sheet .sticker small{font-size:5.7pt;letter-spacing:.04em;font-weight:830;text-transform:uppercase;padding-top:.1mm}
+#sheet .sticker svg{height:5.3mm;width:6.6mm;fill:currentColor}
+#sheet .sticker svg.cut{position:absolute;top:-1mm;left:-1mm;fill:none;width:12mm;height:12mm;stroke:#677698;stroke-width:.15}
+#sheet .sticker small.tight{font-size:4.9pt;letter-spacing:0}
+#sheet .sticker.end{color:#c22c15}
+#sheet .sticker.call{color:#066c3f}
+#footprint{display:block;width:165mm;height:88mm;margin:0 0 2mm}
+#sheet .ref{border-top:.3mm solid #b6bed0;margin:3mm 0 0;padding:3mm 0 0;display:grid;grid-template-columns:1fr 1fr;gap:3mm 8mm;font-size:10.5pt}
+}
+</style></head>
+<body><main>
+<header><div class="brand"><span class="logo">ahoy<b>.</b></span><em></em>Grid<span class="badge">USB</span></div>
+<div class="links"><a href="README.md">Setup notes</a><a class="solid" download="code.py" href="Keybow/code.py">Keybow file ↓</a></div></header>
+<div class="split">
+<section class="scene" aria-label="Proposed Keybow 2040 layout with the USB cable at the top">
+<div class="row"><span class="scope"><i></i>Offline test</span><span class="tag">USB-C at top ↑</span></div>
+<div class="base" id="pad"></div>
+<div class="note"><b>Keybow 2040.</b> Fourteen live keys. Two spares stay off. The colors and labels show the proposed layout.</div>
+</section>
+<div class="panel">
+<div class="kicker">Raspberry Pi &nbsp; / &nbsp; USB trial</div>
+<h1>Try the keypad.</h1><p class="intro">Use a Keybow 2040 for dialing. Keep your Pi and ReSpeaker setup just as it is.</p>
+<div class="tabs"><button data-tab="check" aria-pressed="true">Test keys</button><button data-tab="label" aria-pressed="false">Print labels</button><button data-tab="sound" aria-pressed="false">Speaker</button></div>
+<section id="check" class="content">
+<h2>Check the Keybow</h2><p>Back up the keypad’s files. Copy the Keybow file to <b>CIRCUITPY/code.py</b>. Keep this tab in front while pressing the physical keys.</p>
+<div class="row counter"><div class="track"><div id="bar"></div></div><span id="count">0 of 14</span></div>
+<div class="status" aria-live="polite" aria-atomic="true"><b id="message">Ready for a key</b><span id="detail">Try 5 to start. A dot marks each code received.</span></div>
+<div class="row"><label class="toggle"><input type="checkbox" id="strict">Keybow in order</label><button id="reset" class="text">Start over</button></div>
+<p class="mini">Choose <b>Keybow in order</b> to check every position. Use the physical pad. The two blank keys should stay silent.</p>
+<p class="mini">This page accepts events from any keyboard. No calls, microphone access or saved keystrokes.</p></section>
+<section id="label" class="content" hidden><h2>Who goes on each key?</h2><p>Use short names, up to five letters. Match the order in Ahoy Helm. Changes stay in this tab until you reload.</p>
+<div class="names" id="names"></div><div class="group"><button class="solid" id="print">Print two sets</button><button class="text" id="clear">Clear names</button></div>
+<p class="mini">Use removable label stock. Test one 10 mm square before cutting the rest. Covering the key tops can dim their lights.</p></section>
+<section id="sound" class="content" hidden>
+<h2>Keep the headphone jack</h2>
+<p>Charge the <a href="https://www.sparkfun.com/hamburger-mini-speaker.html" target="_blank" rel="noreferrer">SparkFun Hamburger Mini</a>. Set it to quiet. Swap the headphones for its 3.5 mm audio plug on the <b>ReSpeaker HAT</b>. USB is for charging.</p>
+<p>Put it beside the Pi, a little away from the microphones. Keep the HAT’s inputs and your existing sound settings.</p>
+<div class="status"><b>52 mm across · 38 mm tall</b><span>3 W amplified speaker · About 1–2 hours per charge</span></div>
+<p>Call a friend in another room. Check the ringtone, echo and both people talking at once. Move the speaker farther away and lower its volume if your friend hears their own voice.</p>
+<details><summary>Can I use the small two-pin output?</summary><p>That is a separate amplified output for a passive speaker. Check the connector and audio routing first. The SparkFun unit uses the already working round jack.</p></details>
+</section>
+</div></div>
+<footer><span>For Ahoy Grid &nbsp; / &nbsp; Keybow 2040 + ReSpeaker</span><a href="Labels.pdf" target="_blank">Size guide & labels PDF ↗</a></footer></main>
+<section id="sheet">
+<p class="kicker">AHOY GRID &nbsp; / &nbsp; USB TRIAL</p>
+<h1>Try it at actual size</h1>
+<p>Print at 100% with headers off. Check the 50 mm bar. The outlines show approximate product footprints for a desk test. Allow additional space for cables.</p>
+<svg viewBox="0 0 165 88" xmlns="http://www.w3.org/2000/svg" id="footprint">
+ <g font-size="3.5" fill="#182645" text-anchor="middle" font-weight="760">
+ <rect x="0.5" y="8" width="76" height="76" stroke="#1c294f" stroke-width=".4" rx="4.3" fill="none"/>
+ <text x="38.5" y="4.6">Keybow 2040 · 76 × 76 mm</text>
+ <g id="topview"></g>
+ <text x="123" y="4.6">Hamburger Mini · Ø52 mm</text>
+ <circle cx="123" cy="37" r="26" fill="none" stroke="#1c294f" stroke-width=".4"/>
+ <circle cx="123" cy="37" r="22" fill="none" stroke="#8492b0" stroke-width=".26"/>
+ <g id="grille"></g>
+ <text x="123" y="70.8" font-weight="590">3.5 mm to the ReSpeaker jack</text>
+ <path d="M98 78 H148 M98 76 V80 M148 76 V80" stroke="#182645" stroke-width=".3"/>
+ <text x="123" y="84.3">50 mm</text>
+ </g></svg>
+<h2>Key labels &nbsp; / &nbsp; two sets</h2><p>Try a 10 mm square on a cap and trim to fit. USB at the top. Leave the two blanks unused.</p><div class="blocks"><div class="strip"></div><div class="strip"></div></div>
+<h2>First call</h2><div class="ref"><div><b>1 to 9</b> &nbsp; Call a friend in Helm order.</div><div><b>0</b> &nbsp; Ring the grown-ups at home.</div>
+<div><b>Star</b> &nbsp; Hear messages.</div><div><b>Hash</b> &nbsp; Get a dial tone from idle.</div>
+<div><b>Call</b> &nbsp; Answer or get a dial tone.</div><div><b>End</b> &nbsp; Hang up an active call.</div></div>
+<p style="margin-top:4mm">Match labels to your contacts in Helm. Keep a separate way to reach emergency services.</p></section>
+<script>
+const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)]
+const layout=['1','2','3','','4','5','6','','7','8','9','Call','*','0','#','End']
+const order=['1','2','3','4','5','6','7','8','9','*','0','#','Call','End']
+const expected=['Numpad1','Numpad2','Numpad3','Numpad4','Numpad5','Numpad6','Numpad7','Numpad8','Numpad9','NumpadMultiply','Numpad0','NumpadDivide','NumpadEnter','Backspace']
+const aliases={NumpadSubtract:'End',Minus:'End',Delete:'End',Escape:'End',Enter:'Call',NumpadAdd:'Call',Equal:'Call',Slash:'#',Period:'#',NumpadDecimal:'#'}
+const names=['LIV','MAX','JAY','NANA','KAI','BEA','LEO','ZOE','SAM','MAIL','HOME','DIAL','CALL','END']
+const cells={},seen=new Set()
+let tab='check'
+function make(tag,host,cls,txt=''){
+ const v=document.createElement(tag);v.className=cls;v.textContent=txt;host.appendChild(v);return v
+}
+function artwork(s,k){
+ if(k==='End'||k==='Call'){
+   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+   svg.setAttribute('viewBox','0 0 40 40')
+   const path=document.createElementNS(svg.namespaceURI,'path')
+   path.setAttribute('d','M2 22Q2 15 11 13Q20 10 29 13Q38 15 38 22L37 26Q36 27 34 27L28 25Q26 24 27 22L27 19Q20 17 13 19L13 22Q14 24 12 25L6 27Q3 28 2 25Z')
+   if(k==='Call')path.setAttribute('transform','rotate(-137 20 20)')
+   svg.append(path);s.append(svg)
+ }else if(k)make('b',s,'',k)
+ else make('i',s,'')
+ if(k)make('small',s,'',names[order.indexOf(k)])
+}
+function part(parent,kind,attrs,text){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',kind)
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v)
+ if(text)el.textContent=text
+ parent.appendChild(el)
+}
+for(const [i,k] of layout.entries()){
+ const x=10+19*(i%4),y=17.5+19*Math.floor(i/4)
+ const ink=k==='Call'?'#08714d':k==='End'?'#bf3224':k?'#203481':'#a5aebe'
+ part($('#topview'),'rect',{x:x-8,y:y-8,width:16,height:16,rx:2.3,stroke:ink,'stroke-width':.28,fill:'none'})
+ part($('#topview'),'text',{x,y:y+(k.length>1?1.3:2.3),fill:ink,'font-size':k.length>1?4:6.6},k||'–')
+}
+for(let i=-6;i<=6;i++)for(let j=-6;j<=6;j++)if(i*i+j*j<37)part($('#grille'),'circle',{cx:123+i*3.17,cy:37+j*3.17,r:.71,fill:'#374f89'})
+function refresh(){
+ for(const k of order)cells[k].querySelector('small').textContent=names[order.indexOf(k)]
+ for(const host of all('.strip')){
+  host.replaceChildren()
+  for(const k of layout){
+    const tile=make('div',host,'sticker '+k.toLowerCase())
+    artwork(tile,k)
+    const s=tile.querySelector('small')
+    if(s&&s.textContent.length>=5)s.classList.add('tight')
+    const cut=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    cut.setAttribute('viewBox','0 0 12 12')
+    cut.setAttribute('class','cut')
+    const rect=document.createElementNS(cut.namespaceURI,'rect')
+    for(const [a,b] of Object.entries({x:1,y:1,width:10,height:10,rx:1.05}))rect.setAttribute(a,b)
+    cut.append(rect);tile.append(cut)
+  }
+ }
+}
+for(const k of layout){
+ let cls=!k?'spare':k==='End'?'action end':k==='Call'?'action':k==='*'||k==='#'?'aux':'digit'
+ const v=make('div',$('#pad'),'face '+cls)
+ artwork(v,k)
+ if(k){cells[k]=v;v.dataset.key=k}
+}
+for(let i=0;i<9;i++){
+ const name=make('label',$('#names'),'')
+ make('b',name,'',i+1)
+ const input=make('input',name,'')
+ input.value=names[i];input.maxLength=5;input.autocomplete='off';input.spellcheck=false
+ input.setAttribute('aria-label','Name for key '+(i+1))
+ input.oninput=()=>{names[i]=input.value.trim().toUpperCase().slice(0,5);refresh()}
+}
+for(const b of all('[data-tab]'))b.onclick=()=>{
+ tab=b.dataset.tab
+ for(const item of all('[data-tab]')){
+  const active=item.dataset.tab===tab
+  item.setAttribute('aria-pressed',String(active));$('#'+item.dataset.tab).hidden=!active
+ }
+}
+$('#clear').onclick=()=>{for(const node of all('#names input')){node.value='';node.oninput()}$('#names input').focus()}
+$('#print').onclick=()=>window.print()
+function draw(title,hint){
+ const guided=$('#strict').checked
+ $('#message').textContent=title
+ $('#detail').textContent=hint
+ $('#bar').style.width=(100*seen.size/14)+'%'
+ $('#count').textContent=seen.size+' of 14'
+ for(const k of order){
+  cells[k].classList.toggle('done',seen.has(k))
+  cells[k].classList.toggle('match',guided&&k===order[seen.size])
+ }
+}
+function restart(){
+ seen.clear()
+ if($('#strict').checked)draw('Press 1','Press the physical key matching the gold outline.')
+ else draw('Ready for a key','Try 5 to start. A dot marks each code received.')
+}
+$('#reset').onclick=restart
+$('#strict').onchange=restart
+document.addEventListener('keydown',e=>{
+ if(tab!=='check'||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.target.matches('input:not([type=checkbox]),textarea'))return
+ if(e.code==='Enter'&&e.target.matches('button,a'))return
+ const code=e.code, i=expected.indexOf(code)
+ let k=order[i]||aliases[code]||(/^Digit[0-9]$/.test(code)?code.slice(-1):null)
+ if(e.shiftKey&&code==='Digit8')k='*'
+ if(e.shiftKey&&code==='Digit3')k='#'
+ if(!k)return
+ e.preventDefault()
+ if(e.repeat)return
+ const strict=$('#strict').checked
+ cells[k].classList.add('down')
+ setTimeout(()=>cells[k].classList.remove('down'),135)
+ if(strict&&seen.size===14)return
+ if(strict&&(i!==seen.size||e.shiftKey)){
+    draw('Press '+order[seen.size]+' again','Expected '+expected[seen.size]+'. Received '+(e.shiftKey?'Shift + ':'')+code+'.')
+    return
+ }
+ seen.add(k)
+ if(seen.size===14)draw(strict?'All 14 matched':'All 14 codes received',strict?'Now try the keypad on your Pi.':'Verify each position before trying a call.')
+ else draw(strict?'Press '+order[seen.size]:k+' received',code+' · '+(strict?'Correct. Follow the next outline.':'One code per key.'))
+})
+refresh()
+</script></body></html>

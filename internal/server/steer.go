@@ -302,7 +302,11 @@ func (s *Server) recheck(person, how string) {
 	for _, c := range s.calls {
 		to := c.who
 		if to == nil && len(c.callees) > 0 {
-			to = c.callees[0]
+			if c.caller == "" {
+				to = c.calleeFor(person)
+			} else {
+				to = c.callees[0]
+			}
 		}
 		if c.help || to == nil {
 			continue
@@ -468,7 +472,10 @@ func (s *Server) takeBreak(w http.ResponseWriter, r *http.Request, _ store.Devic
 		}
 		c.Break = in.Break
 		return tx.SaveContact(c)
-	}, func() { s.recheck(me.ID, endNow) })
+	}, func() {
+		s.checkCalls() // a call from this person's backup number has no Ahoy caller
+		s.recheck(me.ID, endNow)
+	})
 }
 
 /* ---------- small tools ---------- */

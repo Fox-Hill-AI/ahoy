@@ -73,8 +73,8 @@ type File struct {
 	SHA256 string `json:"sha256"`
 }
 
-// read believes a list only with the right signature.
-func read(key ed25519.PublicKey, list, sig []byte) (*Release, error) {
+// VerifyList checks the signature and version before a release is offered, installed or published.
+func VerifyList(key ed25519.PublicKey, list, sig []byte) (*Release, error) {
 	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(sig)))
 	if err != nil || len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, slices.Concat([]byte(signedFor), list), raw) {
 		return nil, ErrNotOurs
@@ -83,7 +83,7 @@ func read(key ed25519.PublicKey, list, sig []byte) (*Release, error) {
 	if err := json.Unmarshal(list, r); err != nil {
 		return nil, fmt.Errorf("the list of versions can't be read: %w", err)
 	}
-	if parse(r.Version) == nil {
+	if !ValidVersion(r.Version) {
 		return nil, fmt.Errorf("the list of versions has a strange number: %q", r.Version)
 	}
 	return r, nil
@@ -110,6 +110,9 @@ func Sign(key ed25519.PrivateKey, list []byte) string {
 /* ---------- versions ---------- */
 
 var number = regexp.MustCompile(`^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$`)
+
+// ValidVersion reports whether a box can compare this version to another release.
+func ValidVersion(version string) bool { return number.MatchString(version) }
 
 func parse(version string) []string {
 	if m := number.FindStringSubmatch(version); m != nil {

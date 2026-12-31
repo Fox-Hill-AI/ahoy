@@ -8,9 +8,26 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { extname, join } from 'node:path';
 import { createRequire } from 'node:module';
+import { COLORS } from '../web/app/js/art.js';
+import { callColors } from '../web/app/js/ui.js';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.png': 'image/png' };
+
+test('all flags keep their colors and leave the call controls readable', () => {
+  const light = hex => {
+    const [r, g, b] = hex.slice(1).match(/../g).map(c => parseInt(c, 16) / 255)
+      .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    return .2126 * r + .7152 * g + .0722 * b + .05;
+  };
+  for (const [a, ground] of Object.entries(COLORS)) for (const [b, emblem] of Object.entries(COLORS)) {
+    const style = callColors({ p: 'anchor', a, b });
+    assert.equal(style['--fg0'], ground);
+    assert.equal(style['--emblem'], emblem);
+    const ratio = light(ground) / light(style['--fg1']);
+    assert.ok(Math.max(ratio, 1 / ratio) >= 4.5, `${a} with ${b}`);
+  }
+});
 
 test('the try-out page: every step it suggests', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'ahoy-demo-'));
@@ -96,9 +113,52 @@ test('the try-out page: every step it suggests', async t => {
   await dad.locator('.over.live').waitFor();
   await dad.getByRole('button', { name: 'Hang up' }).click();
   await dad.getByRole('button', { name: 'Yes, it did' }).click();
-  await dad.getByText('It works, and it can call 911.').waitFor();
+  await dad.getByText('Connected. The address for 911 is confirmed.').waitFor();
   await juniper.getByText('(646) 555-0123').waitFor();
+
+  // Leave Dad’s app ringing and watch the same flag move to the demo line.
+  await dad.getByRole('button', { name: 'Settings', exact: true }).click();
+  await dad.getByRole('button', { name: /^Manage home phone/ }).click();
+  const key = dad.getByRole('button', { name: 'Edit key 1 Dad Ahoy, then phone' });
+  await key.waitFor();
+  assert.ok(await key.evaluate(el => el.ownerDocument.documentElement.scrollWidth <= el.ownerDocument.documentElement.clientWidth));
+  // A status refresh keeps the keyboard on the same person.
+  await key.evaluate(el => { el.focus(); dispatchEvent(new HashChangeEvent('hashchange')); });
+  assert.ok(await key.evaluate(el => el.ownerDocument.activeElement === el));
+  await juniper.getByRole('button', { name: 'Crew', exact: true }).click();
+  await juniper.locator('.dial').getByRole('button', { name: 'Dad', exact: true }).click();
+  await juniper.locator('.act').getByRole('button', { name: 'Call Dad', exact: true }).click();
+  await dad.locator('.over.ringing.in').waitFor();
+  const incoming = dad.getByRole('dialog', { name: 'Call' });
+  assert.ok(await incoming.evaluate(el => el.ownerDocument.activeElement === el));
+  assert.ok(await key.evaluate(el => { el.focus(); return el.ownerDocument.activeElement !== el; }), 'the keys behind the call are unavailable');
+  assert.match(await incoming.evaluate(el => el.ownerDocument.getElementById(el.getAttribute('aria-describedby')).innerText), /is calling you/);
+  await juniper.getByText('Ringing by phone').waitFor({ timeout: 23000 });
   await page.getByText('All done').waitFor();
+  await dad.locator('.over.ringing.in').waitFor({ state: 'detached' });
+  await key.waitFor();
+  assert.ok(await key.evaluate(el => { el.focus(); return el.ownerDocument.activeElement === el; }));
+  await juniper.locator('.over.live').waitFor();
+  await juniper.getByRole('button', { name: 'Hang up' }).click();
+  await key.click();
+  await dad.getByRole('button', { name: /^Ahoy, then phone/ }).click();
+  await dad.getByRole('button', { name: 'Remove backup number' }).click();
+  await dad.getByRole('button', { name: 'Remove number' }).click();
+  await dad.getByRole('button', { name: 'Edit key 1 Dad Ahoy', exact: true }).waitFor();
+
+  // Some embedded browsers can display the demo but have no Web Audio.
+  await page.addInitScript(() => {
+    delete window.AudioContext;
+    delete window.webkitAudioContext;
+  });
+  await page.reload();
+  await page.getByText(/Silent demo/).waitFor();
+  await juniper.locator('.dial').getByRole('button', { name: 'Dad', exact: true }).click();
+  await juniper.locator('.act').getByRole('button', { name: 'Call Dad' }).click();
+  await dad.getByRole('button', { name: 'Answer' }).click();
+  await juniper.locator('.over.live').waitFor();
+  assert.equal(await juniper.getByRole('group', { name: 'Sounds you both hear' }).count(), 0);
+  await dad.getByRole('button', { name: 'Hang up' }).click();
 
   assert.deepEqual(errors, []);
   assert.deepEqual(missing.filter(at => at !== '/favicon.ico'), []);

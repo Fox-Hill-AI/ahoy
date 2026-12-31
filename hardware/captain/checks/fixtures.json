@@ -1,0 +1,506 @@
+{
+  "units": "mm",
+  "screws": [
+    {
+      "group": "case1",
+      "tool_d": 5.8,
+      "axis": [
+        -47,
+        17
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "case2",
+      "tool_d": 5.8,
+      "axis": [
+        -74,
+        99
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "case3",
+      "tool_d": 5.8,
+      "axis": [
+        -46,
+        184
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "case4",
+      "tool_d": 5.8,
+      "axis": [
+        47,
+        17
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "case5",
+      "tool_d": 5.8,
+      "axis": [
+        74,
+        99
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "case6",
+      "tool_d": 5.8,
+      "axis": [
+        46,
+        184
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.9,
+      "thread_engagement": 5.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch1",
+      "tool_d": 5.8,
+      "axis": [
+        -45,
+        164
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch2",
+      "tool_d": 5.8,
+      "axis": [
+        -63,
+        145
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch3",
+      "tool_d": 5.8,
+      "axis": [
+        -59,
+        181
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch4",
+      "tool_d": 5.8,
+      "axis": [
+        45,
+        164
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch5",
+      "tool_d": 5.8,
+      "axis": [
+        63,
+        145
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "perch6",
+      "tool_d": 5.8,
+      "axis": [
+        59,
+        181
+      ],
+      "thread": 3,
+      "under_head": 10,
+      "head_diameter": 5.8,
+      "head_height": 2.5,
+      "thread_engagement": 6.6,
+      "core_probe": 2.33
+    },
+    {
+      "group": "plate1",
+      "tool_d": 4,
+      "axis": [
+        -38.1,
+        35
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 5,
+      "head_height": 1.9,
+      "thread_engagement": 2.6,
+      "core_probe": 1.93
+    },
+    {
+      "group": "plate2",
+      "tool_d": 4,
+      "axis": [
+        -38.1,
+        81
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 5,
+      "head_height": 1.9,
+      "thread_engagement": 2.6,
+      "core_probe": 1.93
+    },
+    {
+      "group": "plate3",
+      "tool_d": 4,
+      "axis": [
+        38.1,
+        35
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 5,
+      "head_height": 1.9,
+      "thread_engagement": 2.6,
+      "core_probe": 1.93
+    },
+    {
+      "group": "plate4",
+      "tool_d": 4,
+      "axis": [
+        38.1,
+        81
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 5,
+      "head_height": 1.9,
+      "thread_engagement": 2.6,
+      "core_probe": 1.93
+    },
+    {
+      "group": "Pi1",
+      "tool_d": 4,
+      "axis": [
+        -29,
+        118.5
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 4.6,
+      "head_height": 1.6,
+      "thread_engagement": 4.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "Pi2",
+      "tool_d": 4,
+      "axis": [
+        -29,
+        167.5
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 4.6,
+      "head_height": 1.6,
+      "thread_engagement": 4.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "Pi3",
+      "tool_d": 4,
+      "axis": [
+        29,
+        118.5
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 4.6,
+      "head_height": 1.6,
+      "thread_engagement": 4.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "Pi4",
+      "tool_d": 4,
+      "axis": [
+        29,
+        167.5
+      ],
+      "thread": 2.5,
+      "under_head": 6,
+      "head_diameter": 4.6,
+      "head_height": 1.6,
+      "thread_engagement": 4.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "Pico1",
+      "tool_d": 2.8,
+      "axis": [
+        -61.5,
+        44.3
+      ],
+      "thread": 2,
+      "under_head": 5,
+      "head_diameter": 3.2,
+      "head_height": 1.3,
+      "thread_engagement": 4,
+      "core_probe": 1.48
+    },
+    {
+      "group": "Pico2",
+      "tool_d": 2.8,
+      "axis": [
+        -61.5,
+        55.7
+      ],
+      "thread": 2,
+      "under_head": 5,
+      "head_diameter": 3.2,
+      "head_height": 1.3,
+      "thread_engagement": 4,
+      "core_probe": 1.48
+    },
+    {
+      "group": "Pico3",
+      "tool_d": 2.8,
+      "axis": [
+        -14.5,
+        44.3
+      ],
+      "thread": 2,
+      "under_head": 5,
+      "head_diameter": 3.2,
+      "head_height": 1.3,
+      "thread_engagement": 4,
+      "core_probe": 1.48
+    },
+    {
+      "group": "Pico4",
+      "tool_d": 2.8,
+      "axis": [
+        -14.5,
+        55.7
+      ],
+      "thread": 2,
+      "under_head": 5,
+      "head_diameter": 3.2,
+      "head_height": 1.3,
+      "thread_engagement": 4,
+      "core_probe": 1.48
+    },
+    {
+      "group": "cup1",
+      "tool_d": 4.8,
+      "axis": [
+        -82.3,
+        148.7
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "cup2",
+      "tool_d": 4.8,
+      "axis": [
+        -51.7,
+        148.7
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "cup3",
+      "tool_d": 4.8,
+      "axis": [
+        -67,
+        185.65
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "cup4",
+      "tool_d": 4.8,
+      "axis": [
+        51.7,
+        148.7
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "cup5",
+      "tool_d": 4.8,
+      "axis": [
+        82.3,
+        148.7
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    },
+    {
+      "group": "cup6",
+      "tool_d": 4.8,
+      "axis": [
+        67,
+        185.65
+      ],
+      "thread": 2.5,
+      "under_head": 10,
+      "head_diameter": 5.5,
+      "head_height": 2,
+      "thread_engagement": 7.4,
+      "core_probe": 1.93
+    }
+  ],
+  "sockets": [
+    {
+      "part": "key_1",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_2",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65016
+    },
+    {
+      "part": "key_3",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_4",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_5",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65016
+    },
+    {
+      "part": "key_6",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_7",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_8",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65016
+    },
+    {
+      "part": "key_9",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_star",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_0",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65016
+    },
+    {
+      "part": "key_hash",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_call",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "key_end",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    },
+    {
+      "part": "hook_button",
+      "max_material_cross_mm3": 0.0,
+      "rotated_cross_mm3": 0.65015
+    }
+  ],
+  "oversized_head_3_8mm_interference_mm3": 0.29514,
+  "nominal_pico_head_side_gap_mm": 0.1,
+  "feet": 4,
+  "interferences_over_0_001_mm3": {}
+}

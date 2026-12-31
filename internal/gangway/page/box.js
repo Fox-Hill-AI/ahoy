@@ -266,8 +266,9 @@ const phones = () => [s.board && onTop(), ...s.phones.filter(p => p.name !== 'ha
 const onTop = () => {
   const p = s.phones.find(p => p.name === 'hat');
   if (s.broke || !p) return row('off', 'This box: no sound', s.broke || 'It is getting ready.');
+  if (p.state === 'gone') return row('off', 'This box: disconnected', 'Check the sound board and power supply.');
   if (!dialing()) return row('new', 'This box: no keys', 'Plug in a number pad with a USB plug, so that it can dial and answer.');
-  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), s.keypad ? `Dial on its keypad. Every number answers, and Backspace${button() ? ' or the button' : ''} hangs up.` : 'Its button calls, answers and hangs up.') : row('new', 'This box: new', unknown(s.keypad ? 'Press any number.' : 'Press its button.'));
+  return p.ours ? row('', 'This box: ' + ({ up: 'in use', ringing: 'ringing' }[p.state] || 'ready'), s.keypad ? `Dial on its keypad. Every number answers, and Backspace${button() ? ' or the button' : ''} hangs up.` : 'Its button calls, answers, and hangs up. Press once for the first person, twice for the second, up to nine. Without a keypad, you can’t dial emergency numbers or use Help.') : row('new', 'This box: new', unknown(s.keypad ? 'Press any number.' : 'Press its button.'));
 };
 const asleep = () => s.wake || s.moved && s.waited > 180;
 const moved = () => asleep() && h('section.card', h('h3', 'Wake up the adapter'), h('p', s.wake ? 'This box has taken over from the old one, and the white adapter doesn’t know yet. Unplug it for ten seconds, then plug it back in. After two minutes the phone works again.' : 'The white adapter is still looking for this box in the old place. Unplug it for ten seconds, then plug it back in.'));
@@ -276,15 +277,21 @@ const when = d => new Date(d).toLocaleDateString('en-US', { month: 'long', day: 
 function ship() {
   const says = { ready: s.down ? ['off', 'Can’t be reached from outside', 'Until that’s back, only home phones that are plugged in here can call each other. The box keeps trying. Often it’s the internet at home, sometimes Tailscale.'] : ['', 'Reachable from everywhere', s.name], naming: ['new', 'On its way', s.name], 'sign-in': ['off', 'Needs you to sign in', 'Until then no phone outside your home can reach it.'], 'turn-on': ['off', 'Needs a yes at Tailscale', s.name], approve: ['off', 'Needs a yes at Tailscale', s.name] }[s.step] || ['new', 'Starting', s.name];
   const soon = s.ends && new Date(s.ends) - Date.now() < 45 * 864e5;
-  return page(0, s.down || s.taken || s.wake || says[0] === 'off' ? 'Something needs a look' : 'All is well',
+  const trouble = s.down || s.taken || asleep() || s.step !== 'ready' || s.phones.some(p => p.ours && p.state === 'gone')
+    || s.board && (s.broke || !dialing() || !s.phones.some(p => p.name === 'hat'));
+  return page(0, trouble ? 'Something needs a look' : 'All is well',
     s.taken && h('section.card', h('h3', 'Somebody has lost all their phones'), h('p', 'That’s what they said on another screen here at home, and now they have to sign in at Tailscale to show that they’re a captain. If you don’t know who it is, don’t sign in there for the next fifteen minutes.')),
     h('section.card', row(...says), phones(), cabled() && !s.board && !s.phones.length && row('new', 'No home phone', 'Plug the adapter into the Raspberry Pi and the wall.'), s.wifi && row('', 'On your Wi-Fi', s.wifi)),
     moved(),
     s.url && (s.step !== 'ready' || soon) && h('section.card', h('h3', soon && s.step === 'ready' ? 'Sign in again' : 'A job for the grown-up'), h('p', soon && s.step === 'ready' ? `The sign-in at Tailscale runs out on ${when(s.ends)}. Then phones outside your home couldn’t call any more.` : 'Use the same account as last time, so that your address stays the same.'), out(s.url, 'Open Tailscale')),
     soon && !s.url && h('section.card', h('h3', 'Sign in again soon'), h('p', `The sign-in at Tailscale runs out on ${when(s.ends)}. It takes a minute, and nothing changes for your phones.`), press('wide', 'Sign in again', () => post('renew'))),
-    h('a.btn.wide', { href: 'https://' + s.name }, 'Open Ahoy'),
+    s.name && !s.down && s.step === 'ready' && [
+      h('a.btn.wide', { href: 'https://' + s.name + '/#helm/box' }, 'Manage home phone'),
+      h('p.fine', 'On a captain’s phone, check the speed dials, backup numbers, and phone lines.'),
+      h('a.btn.wide.q', { href: 'https://' + s.name }, 'Open Ahoy')],
     h('section.card', h('h3', 'A copy of everything'), h('p', 'If this box ever breaks, a new one can go on with your copy: same phones, same friends, same address. To save one, open the Helm in Ahoy, then Settings.'), row(s.copied ? '' : 'new', s.copied ? `Last saved on ${when(s.copied)}` : 'Not saved yet')),
     h('div.also', !cabled() && press('wide.q', 'Add a home phone', () => post('welcome'), () => go('more')),
+      s.version && h('p.fine', 'Ahoy ' + s.version),
       s.ends && h('p.fine', `The sign-in at Tailscale lasts until ${when(s.ends)}. ${soon ? '' : 'This page reminds you. '}To make it last for good, open `, h('a', { href: 'https://login.tailscale.com/admin/machines', target: '_blank', rel: 'noopener' }, 'Machines'), ' there, press the three dots next to ahoy, and choose Disable key expiry.'),
       s.step === 'ready' && press('wide.q', 'I’ve lost all my phones', () => post('lost'))));
 }
@@ -320,7 +327,7 @@ function view() {
     return ashore();
   }
   if (s.wrecked) return ['wrecked', wrecked];
-  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi, dialing(), s.button]);
+  const all = JSON.stringify([s.phones, asleep(), s.taken, s.step, s.url, s.name, s.down, s.ends, s.link, s.install, s.adapters, s.copied, s.cable, s.wifi, dialing(), s.button, s.broke, s.board, s.version]);
   if (s.elsewhere) return ['elsewhere', elsewhere];
   if (s.lost) return ['lost' + s.lost + s.url + s.link, lost];
   if (s.home) return went === 'more' ? ['more' + JSON.stringify(s.phones), more] : ['ship' + all, ship];

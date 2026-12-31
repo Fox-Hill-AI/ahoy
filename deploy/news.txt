@@ -1,2 +1,2 @@
-You can bring a newer Ahoy to your box right here in the Helm now. The box starts it when nobody is on the phone, and goes back
-to the one from before if something doesn't work.
+Dad’s cell didn’t ring? Open Calls to see whether Ahoy tried the backup number and what the calling service reported.
+Two short tones on the Pi mean it’s trying the number. The ring comes back when the service reports ringing.

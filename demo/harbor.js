@@ -124,11 +124,12 @@ person('kim', 'mill', 'Kim', 'crown', { grown: true, captain: true });
 person('theo', 'hill', 'Theo', 'octopus', { rules: free() });
 person('zoe', 'old', 'Zoe', 'ghost', { rules: free() });
 both('juniper', 'dad', { always: true });
+mate(people.juniper, 'dad').fallback = { number: '15055550142', line: 'l1', incoming: false };
 both('juniper', 'mia', { max: 30 });
 both('juniper', 'theo', { max: 30 });
 both('juniper', 'zoe', { max: 30 });
 both('juniper', 'grandma', { always: true });
-people.juniper.crew.push({ id: id('c'), number: '15550100142', name: 'Uncle Mo', flag: F('whale'), grown: true, in: true, out: true, always: true, max: 0 });
+people.juniper.crew.push({ id: id('c'), number: '15055550138', line: 'l1', name: 'Uncle Mo', flag: F('whale'), grown: true, in: true, out: true, always: true, max: 0 });
 both('mia', 'kim', { always: true }); both('mia', 'theo', { max: 30 }); both('mia', 'zoe', { max: 30 });
 lines.push({ id: 'l1', name: 'Home number', server: '192.168.1.20', transport: 'udp', user: 'ahoy', country: '1', prefix: '', register: true, rings: ['juniper'], emergency: false, state: 'ready' });
 
@@ -161,6 +162,7 @@ function nowOf(p) {
 const today = p => plan(p.rules, Date.now(), p.home.tz).map(x => ({ ...x, who: p.rules.who[x.mode] }));
 const inHouse = l => l.server.startsWith('192.168.'); // a phone system at home, not a calling service
 const linesOf = p => p.home === people.dad.home ? lines.filter(l => l.state === 'ready') : [];
+const backupReady = (p, c) => !!c?.fallback && linesOf(p).some(l => l.id === c.fallback.line);
 const locked = p => p.captain && !!p.home.code && Date.now() - p.home.opened > 15 * MIN;
 const own = a => a.kind !== 'help' && a.kind !== 'met'; // what a kid has asked for themselves
 function phoneView(p) {
@@ -168,9 +170,9 @@ function phoneView(p) {
     v: 1, server: 'demo', device: p.devices[0]?.id || '', home: p.home.name, tz: p.home.tz, look: p.look, now: nowOf(p), emergency: linesOf(p).some(l => l.emergency), number: linesOf(p).find(l => l.number && l.rings.includes(p.id))?.number,
     captains: p.grown ? undefined : captains(p).map(c => c.name),
     you: { id: p.id, name: p.name, flag: p.flag, grown: p.grown, captain: p.captain, chose: p.chose, locked: locked(p), private: p.privateMessages },
-    crew: p.crew.map((c, i) => { const m = may(p, c), them = people[c.person]; return { ...peerOf(c), id: c.id, key: i < 9 ? i + 1 : 0, can: !!m.ok, why: m.why, say: m.say, until: iso(m.until), break: c.break, boss: them?.captain && them.home === p.home, here: !!them?.here }; }),
+    crew: p.crew.map((c, i) => { const m = may(p, c), them = people[c.person]; return { ...peerOf(c), id: c.id, key: i < 9 ? i + 1 : 0, can: !!m.ok, backup: !!m.ok && backupReady(p, c), why: m.why, say: m.say, until: iso(m.until), break: c.break, boss: them?.captain && them.home === p.home, here: !!them?.here }; }),
     messages: p.messages, asks: p.asks.filter(own), today: today(p),
-    calls: log.filter(l => l.from === p.id || l.to === p.id).map(l => { const out = l.from === p.id, c = mate(p, out ? l.to : l.from) || p.crew.find(c => c.number && c.number === l.number); return { id: l.id, peer: c ? peerOf(c) : { ...(out ? l.toPeer : l.fromPeer), contact: '' }, out, at: iso(l.at), seconds: l.seconds, why: l.why }; }).slice(0, 30),
+    calls: log.filter(l => l.from === p.id || l.to === p.id).map(l => { const out = l.from === p.id, c = mate(p, out ? l.to : l.from) || p.crew.find(c => c.number && c.number === l.number); return { id: l.id, peer: c ? { ...peerOf(c), via: l.toPeer.via } : { ...(out ? l.toPeer : l.fromPeer), contact: '' }, out, at: iso(l.at), seconds: l.seconds, why: l.why }; }).slice(0, 30),
   };
 }
 function helmView(me) {
@@ -179,7 +181,12 @@ function helmView(me) {
     home: { ...me.home, code: !!me.home.code }, lines, invites,
     people: all.map(p => ({ ...p, home: undefined, now: nowOf(p), messages: p !== me && (p.grown || p.privateMessages) ? [] : p.messages, devices: p.devices.map((d, i) => ({ ...d, this: p === me && !i })),
       today: today(p), school: school(p.rules, dayAt(Date.now(), p.home.tz)), tomorrow: in24(p), friends: [...p.week, Math.ceil(p.used / MIN)],
-      crew: p.crew.map(c => { const d = decide(p, c, 'in'); return { ...peerOf(c), id: c.id, in: c.in, out: c.out, always: c.always, max: c.max, break: c.break, family: sister(p, c), waiting: asked(p, c), can: !!d.ok, why: d.why, home: c.person && people[c.person].home !== p.home ? people[c.person].home.name : undefined }; }) })),
+      crew: p.crew.map(c => {
+        const d = decide(p, c, 'in'), them = people[c.person];
+        return { ...peerOf(c), id: c.id, in: c.in, out: c.out, always: c.always, max: c.max, break: c.break, family: sister(p, c), waiting: asked(p, c), can: !!d.ok, why: d.why,
+          person: them?.home === p.home ? c.person : undefined, home: them?.home !== p.home ? them?.home.name : undefined,
+          line: c.line, fallback: c.fallback && { ...c.fallback, ready: backupReady(p, c) } };
+      }) })),
     live: Object.values(calls).flatMap(c => [[c.from, c.toPeer, true], [c.to, c.fromPeer, false]].filter(([k]) => people[k]?.home === me.home).map(([k, peer, out]) => ({ id: c.id, person: k, peer, out, state: c.live ? 'live' : 'ringing', started: iso(c.live || c.at), ends: iso(c.ends) }))),
     log: log.flatMap(l => [people[l.from]?.home === me.home && { ...l, person: l.from, peer: l.toPeer, out: true }, people[l.to]?.home === me.home && { ...l, person: l.to, peer: l.fromPeer, out: false }].filter(Boolean)).map(l => ({ ...l, at: iso(l.at) })),
     server: { version: 'demo', url: 'https://ahoy.example.com', secure: true, relay: true, owner: true, box: true, others: Object.values(homes).filter(h => h !== me.home).map(h => ({ id: h.id, name: h.name, people: Object.values(people).filter(p => p.home === h).length })) },
@@ -225,6 +232,23 @@ function dial(k, m) {
     for (const x of call.rings) { reach(x, { type: 'ring', call: call.id, peer: call.fromPeer, for: x === to ? undefined : { name: them.name, flag: them.flag } }); tellStage('ring', { who: x, from: p.name }); }
     const played = !here.has(to) && PLAYED[to || 'number'];
     if (played) call.timer = setTimeout(() => join(call), played.in);
+    else if (!help && backupReady(p, c)) {
+      const saved = c.fallback;
+      call.timer = setTimeout(() => {
+        if (c.fallback !== saved || !backupReady(p, c) || !may(p, c).ok) { end(call, 'no-answer'); return; }
+        quiet(call);
+        for (const x of call.rings) reach(x, { type: 'stop', call: call.id, why: 'no-answer' });
+        call.rings = [];
+        // A played phone takes over, just like the demo's ordinary numbers.
+        call.backupFor = to;
+        call.to = undefined;
+        call.toPeer = { ...peer, via: 'number' };
+        if (to === 'dad') tellStage('backup');
+        reach(k, { type: 'calling', call: call.id, peer: call.toPeer, state: 'ringing' });
+        refresh();
+        call.timer = setTimeout(() => join(call), PLAYED.number.in);
+      }, Math.max(0, call.at + 15000 - Date.now()));
+    }
     else call.timer = setTimeout(() => end(call, 'no-answer'), here.has(to) ? 45000 : 9000);
   }, 700);
 }
@@ -296,12 +320,13 @@ function end(c, why, by) {
   if (note) may60[c.from] = c.to;
   for (const k of new Set([c.from, c.to, ...(c.joined ? [] : c.rings || [])])) if (here.has(k) && k !== by) reach(k, { type: 'stop', call: c.id, why, say: c.help && missed && k === c.from ? NOBODY : sayStop(why, k === c.from ? c.toPeer.name : c.fromPeer.name), message: k === c.from && note ? LONG : undefined });
   if (c.help && !c.live) { const p = people[c.from]; p.asks = [...p.asks.filter(a => a.kind !== 'help'), { id: id('a'), kind: 'help', at: iso(Date.now()) }]; }
-  if (homes.harbor.keepLog) log.unshift({ id: c.id, from: c.from, to: c.to || '', number: c.number, toPeer: { ...c.toPeer, help: c.help || undefined }, fromPeer: c.fromPeer, at: c.at, seconds, why });
+  if (homes.harbor.keepLog) log.unshift({ id: c.id, from: c.from, to: c.to || c.backupFor || '', number: c.number, toPeer: { ...c.toPeer, help: c.help || undefined }, fromPeer: c.fromPeer, at: c.at, seconds, why });
   refresh();
 }
 
 function up(k, m) {
   const c = calls[m.call];
+  if (c?.backupFor === k) return;
   switch (m.type) {
     case 'hello': here.add(k); reach(k, { type: 'phone', phone: phoneView(people[k]) }); break;
     case 'watch': watching.add(k); reach(k, { type: 'helm', helm: helmView(people[k]) }); break;
@@ -475,13 +500,29 @@ const routes = [
     if (!x.name || d.length < 2) no('Fill in a name and a phone number.', 400);
     if (/^(911|112|999)$/.test(d)) no('That number can’t be in a crew.', 400);
     if (!lines.length) no('Connect a phone line first. Then you can add phone numbers.', 400);
-    if (q.crew.some(c => c.number === full)) no('That number is in the crew already.');
-    q.crew.push({ id: id('c'), number: full, name: x.name, flag: x.flag || F(freeFlag()), grown: x.grown, in: true, out: true, always: false, max: 0 });
+    if (q.crew.some(c => c.number === full || c.fallback?.number === full)) no('That number is in the crew already.');
+    q.crew.push({ id: id('c'), number: full, line: x.line || lines[0].id, name: x.name, flag: x.flag || F(freeFlag()), grown: x.grown, in: true, out: true, always: false, max: 0 });
     note(k, `put ${x.name} in ${q.name}’s crew`);
     word(p, 'news', `${x.name} is in your crew now.`);
   }],
   ['PATCH crew/:', (k, [c], { call, ...x }) => {
     const [p, y, name] = contact(c), was = { ...y }, me = people[k].name, o = p.name;
+    if (x.fallback) {
+      const { number, line, incoming, replace } = x.fallback;
+      if (number) {
+        const d = number.replace(/\D/g, ''), full = d.length === 10 && !number.startsWith('+') ? '1' + d : d;
+        if (!/^[1-9]\d{6,14}$/.test(full) || !lines.some(l => l.id === line)) no('Choose a line and enter a full phone number.');
+        const other = p.crew.find(m => m !== y && (m.number === full || m.fallback?.number === full));
+        if (other || replace) {
+          if (!other || other.id !== replace || other.number !== full || other.line !== line) no('That number is in the crew already.');
+          const slot = Math.min(p.crew.indexOf(y), p.crew.indexOf(other));
+          p.crew = p.crew.filter(m => m !== other && m !== y);
+          p.crew.splice(slot, 0, y);
+        }
+        x.fallback = { number: full, line, incoming };
+      } else x.fallback = undefined;
+      note(k, number ? `set a backup number for ${o} to reach ${name}` : `removed the backup number for ${o} to reach ${name}`);
+    }
     Object.assign(y, x);
     for (const [key, say] of Object.entries({ in: v => v ? `let ${name} call ${o}` : `stopped ${name} from calling ${o}`, out: v => v ? `let ${o} call ${name}` : `stopped ${o} from calling ${name}`, always: v => v ? `let ${name} reach ${o} at any hour` : `ended “any time” for ${name} and ${o}`, max: v => `set the longest call of ${o} and ${name}: ${minuteWords(v)}` })) if (key in x && was[key] !== y[key]) note(k, say(y[key]));
     if (['in', 'out', 'always', 'max'].some(f => was[f] !== y[f])) recheck(p.id, call);

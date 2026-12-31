@@ -1,0 +1,118 @@
+{
+  "slicer": "PrusaSlicer-2.9.8 based on Slic3r (with GUI support)",
+  "settings": "--export-gcode --bed-shape 0x0,220x0,220x220,0x220 --nozzle-diameter 0.4 --perimeters 4 --fill-density 22% --fill-pattern gyroid --top-solid-layers 5 --bottom-solid-layers 5 --filament-type PETG --filament-density 1.27 --skirts 0 --threads 4",
+  "parts": {
+    "button_test": {
+      "layer_mm": 0.2,
+      "layers": 148,
+      "top_mm": 29.6,
+      "grams": 13.38,
+      "profile_time": "1h 45m 45s",
+      "diagnostics": []
+    },
+    "mx_test": {
+      "layer_mm": 0.2,
+      "layers": 16,
+      "top_mm": 3.2,
+      "grams": 3.28,
+      "profile_time": "16m 59s",
+      "diagnostics": []
+    },
+    "speaker_test": {
+      "layer_mm": 0.2,
+      "layers": 29,
+      "top_mm": 5.8,
+      "grams": 5.16,
+      "profile_time": "32m 34s",
+      "diagnostics": []
+    },
+    "band": {
+      "layer_mm": 0.2,
+      "layers": 196,
+      "top_mm": 39.2,
+      "grams": 108.33,
+      "profile_time": "10h 37m 55s",
+      "diagnostics": []
+    },
+    "grid_film": {
+      "layer_mm": 0.2,
+      "layers": 196,
+      "top_mm": 39.2,
+      "grams": 165.06,
+      "profile_time": "16h 50m 45s",
+      "diagnostics": []
+    },
+    "grid_mx": {
+      "layer_mm": 0.2,
+      "layers": 196,
+      "top_mm": 39.2,
+      "grams": 159.38,
+      "profile_time": "16h 1m 20s",
+      "diagnostics": []
+    },
+    "orbit": {
+      "layer_mm": 0.2,
+      "layers": 196,
+      "top_mm": 39.2,
+      "grams": 128.19,
+      "profile_time": "13h 1m 56s",
+      "diagnostics": []
+    },
+    "band_base": {
+      "layer_mm": 0.2,
+      "layers": 10,
+      "top_mm": 2.0,
+      "grams": 32.62,
+      "profile_time": "4h 15m 23s",
+      "diagnostics": []
+    },
+    "grid_base": {
+      "layer_mm": 0.2,
+      "layers": 10,
+      "top_mm": 2.0,
+      "grams": 62.75,
+      "profile_time": "8h 16m 30s",
+      "diagnostics": []
+    },
+    "orbit_base": {
+      "layer_mm": 0.2,
+      "layers": 10,
+      "top_mm": 2.0,
+      "grams": 45.18,
+      "profile_time": "5h 59m 20s",
+      "diagnostics": []
+    },
+    "all_12": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 18.34,
+      "profile_time": "2h 35m 23s",
+      "diagnostics": []
+    },
+    "stem_test": {
+      "layer_mm": 0.15,
+      "layers": 49,
+      "top_mm": 7.35,
+      "grams": 4.54,
+      "profile_time": "38m 8s",
+      "diagnostics": []
+    },
+    "Band_full": {
+      "layer_mm": 0.2,
+      "layers": 196,
+      "top_mm": 39.2,
+      "grams": 140.95,
+      "profile_time": "14h 53m 13s",
+      "diagnostics": []
+    },
+    "First_fit": {
+      "layer_mm": 0.2,
+      "layers": 148,
+      "top_mm": 29.6,
+      "grams": 18.53,
+      "profile_time": "2h 18m 30s",
+      "diagnostics": []
+    }
+  }
+}

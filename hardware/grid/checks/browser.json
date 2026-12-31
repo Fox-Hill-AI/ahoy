@@ -1,0 +1,54 @@
+{
+  "renderer": "Chrome with software WebGL and flat fallback",
+  "checks": [
+    "3D phone loads locally",
+    "four finishes",
+    "ray cast on every key top including both call controls",
+    "ring, red ignored, green or number answers, red ends",
+    "practice dial and send",
+    "live name edits and standalone SVG",
+    "edited name reaches demo",
+    "14 distinct keypad codes counted, repeated key and mouse ignored",
+    "on-screen pin lookup cannot pass a physical key",
+    "guided test pauses on a mismatched code and explains both pins",
+    "guided test verifies ordered 14 and recovers after a mismatch",
+    "all views and internal part identification",
+    "camera reset restores key picking",
+    "three workbench modes fit seven viewport widths",
+    "no-WebGL fallback keypad",
+    "no outbound network requests",
+    "no unexpected script errors",
+    "custom single page includes a pair of 12 labels at 14 x 3.6 mm",
+    "custom_a4 single page includes a pair of 12 labels at 14 x 3.6 mm"
+  ],
+  "viewports": [
+    [
+      320,
+      664
+    ],
+    [
+      390,
+      844
+    ],
+    [
+      740,
+      960
+    ],
+    [
+      866,
+      748
+    ],
+    [
+      1024,
+      700
+    ],
+    [
+      1260,
+      720
+    ],
+    [
+      1536,
+      960
+    ]
+  ]
+}

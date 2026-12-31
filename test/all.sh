@@ -14,6 +14,9 @@ GOOS=darwin go vet ./cmd/ahoy
 say "Program"
 go test "$@" ./...
 
+say "Keypads"
+sh test/hardware.sh
+
 say "Families in real browsers"
 go build -o ahoy ./cmd/ahoy
 [ -d test/node_modules/playwright ] || NODE_PATH=${NODE_PATH:-$(npm root -g)}
@@ -23,6 +26,10 @@ export NODE_PATH="${NODE_PATH:-}"
 say "Downloads"
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT
+if git rev-parse --verify HEAD:hardware/grid >/dev/null 2>&1; then
+	sh deploy/kits.sh "$out"
+fi
 deploy/release.sh 0.0.1 "$out" > /dev/null
+(cd "$out" && sha256sum -c SHA256SUMS)
 ls "$out"
 say "All good. Only GitHub tries the installed service and the Docker image (the job 'install' in .github/workflows/test.yml)"

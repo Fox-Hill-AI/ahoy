@@ -768,7 +768,14 @@ func (d *desk) server(m protocol.Down) {
 			break
 		}
 		d.call = m.Call
-		if m.State == "ringing" && d.phase == trying {
+		switch {
+		case d.phase == trying && m.State == "trying" && m.Peer != nil && m.Peer.Via == "number" && m.Peer.Contact != "":
+			// Flush any queued app ringback when the same call changes route.
+			d.say(tryingLine)
+		case d.phase == trying && m.State == "ringing":
+			if d.loop != nil {
+				d.line.Flush()
+			}
 			d.loop = ringback
 			d.sound()
 		}

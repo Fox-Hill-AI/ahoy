@@ -1,0 +1,1079 @@
+{
+  "products": {
+    "band": {
+      "lead_gauge_path_mm": [
+        [
+          46.9,
+          45,
+          26.7
+        ],
+        [
+          46.9,
+          48,
+          26.7
+        ],
+        [
+          55,
+          54,
+          26.7
+        ],
+        [
+          73,
+          58,
+          26
+        ],
+        [
+          79,
+          60,
+          25
+        ],
+        [
+          88,
+          60,
+          24
+        ],
+        [
+          97,
+          52,
+          24
+        ],
+        [
+          97,
+          39,
+          21
+        ],
+        [
+          97,
+          31,
+          10
+        ],
+        [
+          103,
+          20,
+          9
+        ]
+      ],
+      "lead_centerline_mm": 98.5,
+      "spare_wire_region_mm": [
+        103.0,
+        -6.0,
+        5.0,
+        131.0,
+        46.0,
+        13.0
+      ],
+      "foot_to_back_screw_height_difference_mm": 1.5,
+      "intentionally_covered_plugs_mm3": {
+        "HDMI": 627.0,
+        "USB_far": 592.8,
+        "LAN": 773.191,
+        "USB_near": 592.8
+      },
+      "j5_boot_blocked_mm3": 185.4988,
+      "wide_13mm_J2_plug_blocked_mm3": 0.6295,
+      "comparisons_including_broad_phase": 6005,
+      "unexpected_interferences_mm3": [],
+      "fasteners": [
+        {
+          "where": "pi_rear1",
+          "xy": [
+            23.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_rear2",
+          "xy": [
+            81.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_front1",
+          "xy": [
+            23.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "pi_front2",
+          "xy": [
+            81.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "speaker1",
+          "xy": [
+            105,
+            -11.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker2",
+          "xy": [
+            105,
+            51.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker3",
+          "xy": [
+            129,
+            -11.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker4",
+          "xy": [
+            129,
+            51.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "back1",
+          "xy": [
+            4,
+            -13
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back2",
+          "xy": [
+            95,
+            -15
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back3",
+          "xy": [
+            138,
+            54
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back4",
+          "xy": [
+            6,
+            60
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        }
+      ],
+      "plug_gauges_mm": {
+        "5V": [
+          67.9,
+          57.6,
+          6.0,
+          81.2,
+          106.0,
+          16.9
+        ],
+        "J2": [
+          42.4,
+          30.6,
+          22.8,
+          51.4,
+          46.0,
+          30.6
+        ]
+      }
+    },
+    "orbit": {
+      "lead_gauge_path_mm": [
+        [
+          46.9,
+          45,
+          26.7
+        ],
+        [
+          46.9,
+          48,
+          26.7
+        ],
+        [
+          55,
+          54,
+          26.7
+        ],
+        [
+          73,
+          58,
+          26
+        ],
+        [
+          79,
+          60,
+          25
+        ],
+        [
+          85,
+          60,
+          25
+        ],
+        [
+          87.25,
+          54,
+          25
+        ],
+        [
+          86.8,
+          47,
+          25
+        ],
+        [
+          87.3,
+          42,
+          24
+        ],
+        [
+          93,
+          36,
+          23
+        ],
+        [
+          94,
+          16,
+          10
+        ],
+        [
+          87,
+          0,
+          9
+        ],
+        [
+          82,
+          -12,
+          9
+        ],
+        [
+          68,
+          -27,
+          9
+        ]
+      ],
+      "lead_centerline_mm": 145.7,
+      "spare_wire_region_mm": [
+        17.0,
+        -43.0,
+        5.0,
+        69.0,
+        -15.0,
+        13.0
+      ],
+      "foot_to_back_screw_height_difference_mm": 1.5,
+      "intentionally_covered_plugs_mm3": {
+        "HDMI": 634.224,
+        "USB_far": 613.993,
+        "LAN": 890.536,
+        "USB_near": 594.505
+      },
+      "j5_boot_blocked_mm3": 185.4988,
+      "wide_13mm_J2_plug_blocked_mm3": 0.6295,
+      "comparisons_including_broad_phase": 6305,
+      "unexpected_interferences_mm3": [],
+      "fasteners": [
+        {
+          "where": "pi_rear1",
+          "xy": [
+            23.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_rear2",
+          "xy": [
+            81.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_front1",
+          "xy": [
+            23.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "pi_front2",
+          "xy": [
+            81.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "speaker1",
+          "xy": [
+            11.35,
+            -41
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker2",
+          "xy": [
+            11.35,
+            -17
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker3",
+          "xy": [
+            74.65,
+            -41
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker4",
+          "xy": [
+            74.65,
+            -17
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "back1",
+          "xy": [
+            0,
+            -39
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back2",
+          "xy": [
+            100,
+            -23
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back3",
+          "xy": [
+            7,
+            65
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back4",
+          "xy": [
+            93,
+            48
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        }
+      ],
+      "plug_gauges_mm": {
+        "5V": [
+          67.9,
+          57.6,
+          6.0,
+          81.2,
+          106.0,
+          16.9
+        ],
+        "J2": [
+          42.4,
+          30.6,
+          22.8,
+          51.4,
+          46.0,
+          30.6
+        ]
+      }
+    },
+    "grid_mx": {
+      "lead_gauge_path_mm": [
+        [
+          46.9,
+          45,
+          26.7
+        ],
+        [
+          46.9,
+          48,
+          26.7
+        ],
+        [
+          55,
+          54,
+          26.7
+        ],
+        [
+          73,
+          58,
+          26
+        ],
+        [
+          79,
+          60,
+          25
+        ],
+        [
+          88,
+          60,
+          24
+        ],
+        [
+          97,
+          52,
+          24
+        ],
+        [
+          97,
+          39,
+          21
+        ],
+        [
+          97,
+          -32,
+          10
+        ],
+        [
+          103,
+          -43,
+          9
+        ]
+      ],
+      "lead_centerline_mm": 156.8,
+      "spare_wire_region_mm": [
+        100.0,
+        -69.0,
+        5.0,
+        128.0,
+        -17.0,
+        13.0
+      ],
+      "foot_to_back_screw_height_difference_mm": 1.5,
+      "intentionally_covered_plugs_mm3": {
+        "HDMI": 627.0,
+        "USB_far": 592.8,
+        "LAN": 774.874
+      },
+      "j5_boot_blocked_mm3": 185.4988,
+      "wide_13mm_J2_plug_blocked_mm3": 0.6295,
+      "comparisons_including_broad_phase": 26804,
+      "unexpected_interferences_mm3": [],
+      "fasteners": [
+        {
+          "where": "pi_rear1",
+          "xy": [
+            23.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_rear2",
+          "xy": [
+            81.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_front1",
+          "xy": [
+            23.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "pi_front2",
+          "xy": [
+            81.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "speaker1",
+          "xy": [
+            102,
+            -74.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker2",
+          "xy": [
+            102,
+            -11.35
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker3",
+          "xy": [
+            126,
+            -74.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker4",
+          "xy": [
+            126,
+            -11.35
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "back1",
+          "xy": [
+            7,
+            -92
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back2",
+          "xy": [
+            131,
+            -92
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back3",
+          "xy": [
+            130,
+            53
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back4",
+          "xy": [
+            5,
+            60
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "pico1",
+          "xy": [
+            7.5,
+            -54.7
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico2",
+          "xy": [
+            7.5,
+            -43.3
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico3",
+          "xy": [
+            54.5,
+            -54.7
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico4",
+          "xy": [
+            54.5,
+            -43.3
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        }
+      ],
+      "plug_gauges_mm": {
+        "USB_near": [
+          -64.0,
+          1.0,
+          7.0,
+          -2.700000000000003,
+          17.0,
+          20.0
+        ],
+        "5V": [
+          67.9,
+          57.6,
+          6.0,
+          81.2,
+          106.0,
+          16.9
+        ],
+        "J2": [
+          42.4,
+          30.6,
+          22.8,
+          51.4,
+          46.0,
+          30.6
+        ],
+        "Pico_data": [
+          -35.0,
+          -55.4,
+          8.0,
+          4.350000000000001,
+          -42.6,
+          17.4
+        ]
+      }
+    },
+    "grid_film": {
+      "lead_gauge_path_mm": [
+        [
+          46.9,
+          45,
+          26.7
+        ],
+        [
+          46.9,
+          48,
+          26.7
+        ],
+        [
+          55,
+          54,
+          26.7
+        ],
+        [
+          73,
+          58,
+          26
+        ],
+        [
+          79,
+          60,
+          25
+        ],
+        [
+          88,
+          60,
+          24
+        ],
+        [
+          97,
+          52,
+          24
+        ],
+        [
+          97,
+          39,
+          21
+        ],
+        [
+          97,
+          -32,
+          10
+        ],
+        [
+          103,
+          -43,
+          9
+        ]
+      ],
+      "lead_centerline_mm": 156.8,
+      "spare_wire_region_mm": [
+        100.0,
+        -69.0,
+        5.0,
+        128.0,
+        -17.0,
+        13.0
+      ],
+      "foot_to_back_screw_height_difference_mm": 1.5,
+      "intentionally_covered_plugs_mm3": {
+        "HDMI": 627.0,
+        "USB_far": 592.8,
+        "LAN": 774.874
+      },
+      "j5_boot_blocked_mm3": 185.4988,
+      "wide_13mm_J2_plug_blocked_mm3": 0.6295,
+      "comparisons_including_broad_phase": 8809,
+      "unexpected_interferences_mm3": [],
+      "fasteners": [
+        {
+          "where": "pi_rear1",
+          "xy": [
+            23.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_rear2",
+          "xy": [
+            81.5,
+            52.5
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4.4
+        },
+        {
+          "where": "pi_front1",
+          "xy": [
+            23.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "pi_front2",
+          "xy": [
+            81.5,
+            3.5
+          ],
+          "d": 2.5,
+          "length": 20,
+          "head_d": 4.6,
+          "engagement": 5.1
+        },
+        {
+          "where": "speaker1",
+          "xy": [
+            102,
+            -74.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker2",
+          "xy": [
+            102,
+            -11.35
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker3",
+          "xy": [
+            126,
+            -74.65
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "speaker4",
+          "xy": [
+            126,
+            -11.35
+          ],
+          "d": 2.5,
+          "length": 8,
+          "head_d": 4.6,
+          "engagement": 3.9
+        },
+        {
+          "where": "back1",
+          "xy": [
+            7,
+            -92
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back2",
+          "xy": [
+            131,
+            -92
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back3",
+          "xy": [
+            130,
+            53
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "back4",
+          "xy": [
+            5,
+            60
+          ],
+          "d": 2.5,
+          "length": 6,
+          "head_d": 4.6,
+          "engagement": 4
+        },
+        {
+          "where": "pico1",
+          "xy": [
+            7.5,
+            -54.7
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico2",
+          "xy": [
+            7.5,
+            -43.3
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico3",
+          "xy": [
+            54.5,
+            -54.7
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        },
+        {
+          "where": "pico4",
+          "xy": [
+            54.5,
+            -43.3
+          ],
+          "d": 2,
+          "length": 5,
+          "head_d": 3.2,
+          "engagement": 4
+        }
+      ],
+      "plug_gauges_mm": {
+        "USB_near": [
+          -64.0,
+          1.0,
+          7.0,
+          -2.700000000000003,
+          17.0,
+          20.0
+        ],
+        "5V": [
+          67.9,
+          57.6,
+          6.0,
+          81.2,
+          106.0,
+          16.9
+        ],
+        "J2": [
+          42.4,
+          30.6,
+          22.8,
+          51.4,
+          46.0,
+          30.6
+        ],
+        "Pico_data": [
+          -35.0,
+          -55.4,
+          8.0,
+          4.350000000000001,
+          -42.6,
+          17.4
+        ],
+        "tail": [
+          32.0,
+          -87.5,
+          19.0,
+          54.0,
+          -84.3,
+          41.0
+        ]
+      }
+    }
+  },
+  "print_file_bodies": {
+    "button_test": 1,
+    "mx_test": 1,
+    "speaker_test": 1,
+    "band": 1,
+    "grid_film": 1,
+    "grid_mx": 1,
+    "orbit": 1,
+    "band_base": 1,
+    "grid_base": 1,
+    "orbit_base": 1,
+    "all_12": 12,
+    "stem_test": 3,
+    "Band_full": 2,
+    "First_fit": 2
+  },
+  "valid_step_cm3": {
+    "band": 94.103,
+    "band_base": 25.582,
+    "grid_base": 49.262,
+    "grid_film": 148.832,
+    "grid_mx": 138.721,
+    "orbit": 113.488,
+    "orbit_base": 35.479
+  }
+}

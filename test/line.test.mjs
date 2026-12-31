@@ -25,7 +25,7 @@ test('the Helm says what is wrong with a line, and when it is ready', o, async (
   await dad.getByRole('button', { name: /Home number/ }).click();
   await dad.getByLabel('Password').fill('secret101');
   await dad.locator('dialog button[type=submit]').click();
-  await dad.getByRole('button', { name: /Home number.*Works/ }).waitFor();
+  await dad.getByRole('button', { name: /Home number.*Connected/ }).waitFor();
 });
 
 test('911 on a phone system at home takes the same way as everywhere: the test call first', o, async () => {

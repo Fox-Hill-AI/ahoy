@@ -209,6 +209,17 @@ func TestOpenForNow(t *testing.T) {
 	}
 }
 
+func TestOpenForNowUsesHomeClock(t *testing.T) {
+	// At 10 pm at home it's still a free afternoon on the server.
+	now := time.Date(2026, 5, 6, 22, 0, 0, 0, time.UTC)
+	r := Default()
+	r.OpenUntil = now.Add(15 * time.Minute).In(time.FixedZone("server", -6*60*60))
+	c := with(friend, func(c *Contact) { c.Max = 0 })
+	if d := r.Decide(c, Out, now, 0); !d.OK || d.Limit != 15*time.Minute {
+		t.Fatalf("a call should end when the exception expires at home: %+v", d)
+	}
+}
+
 func TestRest(t *testing.T) {
 	r, now := Default(), at("16:00")
 	r.RestUntil = now.Add(time.Hour)

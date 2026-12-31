@@ -1,116 +1,93 @@
 # Phone lines
 
-A phone line connects Ahoy to another calling platform over SIP, the language that phone systems speak. Ahoy signs in there
-like a telephone. Then an ordinary phone number, or an extension of your own phone system, can be somebody in a crew.
+Your kid can already call Dad in Ahoy. To reach Dad’s regular cell number when he misses the app,
+connect a phone line and [put the number on Dad’s flag](routing.md).
 
-What doesn't change: **a phone rings only for its crew.** Kids can't dial any number they like, only the ones a captain has
-added. Callers whose number isn't in the crew never make a phone ring. They land in the log, where a captain can see them.
+A calling service supplies the line. It gives Ahoy a way to sign in as a telephone, called **SIP**.
+You pay the provider directly. Check charges for the number, outgoing minutes, voicemail, and emergency service.
+You can also use [a phone system you run](#your-own-phone-system).
 
-> [!NOTE]
-> Tried with Asterisk 20: calls both ways, sound, UDP, TCP and TLS, and encrypted sound. Real phone calls work over
-> Callcentric, too, end to end, with a real Raspberry Pi. **Not confirmed yet: the test call for 911 at Callcentric. No other
-> calling service or phone system has been tried.** If you try one, please [tell us](../CONTRIBUTING.md).
+Only captains in the family that runs the server can connect a line. A line lets the server make connections
+on your network and place calls on your account.
+
+> [!WARNING]
+> **A working call to Dad tells you nothing about 911.** Keep another phone for emergencies.
+> [Check the provider and address separately](#911). Never make a live emergency call to test the setup.
 
 ## A phone number for your family
 
-You bring your own calling service. That's a company that gives you a phone number over the internet. You pay that company
-directly, usually every month, and none of it goes to Ahoy.
+Open **Settings → Get a phone number**. Choose **I bring my own** if you have a service,
+or **Show me one that fits** for the Callcentric walkthrough in the US and Canada.
 
-**Any one works that lets a phone of your own sign in,** and takes families, not only businesses. They call it SIP, or "bring
-your own device". It should also:
-
-- have 911 for your address, best with a test line. Without it, everything else works, but your Ahoy phones can't call 911
-- let you limit what it costs. Somebody who finds out the password could make calls on your bill
-
-The Helm walks you through it: **Settings**, **Get a phone number**, **I bring my own**.
-
-| Step | What you do | Where |
+| Step | What to do | What to check |
 |---|---|---|
-| 1 | Choose a calling service | Their website |
-| 2 | Get a number, a way to pay for calls out, a login for a phone, and, if they have it, 911 for the address where the phones are. Send calls to your number to that login | Their website |
-| 3 | Type in the server, the user name and the password of that login | Ahoy |
-| 4 | Type in your phone number, and set it as the caller ID of the login. At many services, 911 needs that, too | Ahoy, their website |
-| 5 | Make the test call for 911 and say if the address was right | Ahoy |
-| 6 | Choose who rings, and add Grandma | Ahoy |
+| 1 | Choose a provider that lets you use your own SIP phone. | Ask about coverage, rates, spending limits, and emergency service at your address. |
+| 2 | Order the services you need. Create a separate SIP login for Ahoy if you can. | You need outgoing service for backup calls. To receive calls, direct a phone number to this login. |
+| 3 | Enter the SIP server, username, and password in Ahoy. | The credentials for a phone can differ from the ones for the website. Wait for the line to connect. |
+| 4 | Enter your family’s phone number. Set the caller ID with the provider. | This is the number people dial to reach your home. Dad’s cell number goes in the crew later. |
+| 5 | Follow [the emergency setup](#911) for your provider or choose **Do this later**. | Leave it off until you’ve checked service and the address. |
+| 6 | Choose whose phones ring for incoming calls. | Check the crew of each person you select. |
 
-You can stop after any step. The guide looks for itself what already works, and goes on from there.
+Open the line in **Settings** to return to the guide. **Connected** means Ahoy reached the service.
+Call a number you control to check that the phone rings and you can hear each other.
 
-If your kid can't call out, ask them how a number has to look when you dial it. Ahoy dials `15055550142`. If they want a `+`
-in front, type it at **Dial first**. If nobody can call in, look on their website that calls to your number go to the login
-that Ahoy uses, on the server you typed in.
+### Callcentric
 
-### No calling service yet? Callcentric, button by button
+A Raspberry Pi with Ahoy has made ordinary phone calls through Callcentric.
+The [provider’s setup guide](https://www.callcentric.com/support/device/other) lists `sip.callcentric.net`.
+Use the account number beginning with `1777` and its SIP password. Keep **Number shown to others** empty
+and choose the caller ID in your provider account.
 
-In the guide, choose **Show me one that fits**. It's the same six steps, with every button on the website of
-[Callcentric](https://www.callcentric.com/), for homes in the US and Canada.
+Incoming numbers and [outgoing plans](https://www.callcentric.com/rate/plans/north_america_basic/) are separate.
+Check today’s prices and how to keep the plan paid. Confirm the physical address with the provider before enabling 911.
 
-In December 2026 the number was $5.95 a month and the smallest plan $1.95, plus tax, and about $7.50 once.
-After the 20th you pay for the rest of the month and for the next one at once. Pay by card: with PayPal you have to put in
-money yourself every month, or the number and 911 stop.
+### Other providers
 
-If you'd rather fill in the form yourself, the server is `sip.callcentric.net`, with UDP. The user name is the number that
-starts with 1777. Leave "Number shown to others" empty: Callcentric uses the caller ID that you choose on their website,
-under **Extensions**, **Modify**.
+VoIP.ms documents [SIP subaccounts](https://wiki.voip.ms/article/Sub_Accounts) and [emergency service](https://wiki.voip.ms/article/E911).
+Use the same server for the login and the incoming number. Confirm the test number with the provider.
+Ahoy’s project tests cover local Asterisk and ordinary calls through Callcentric. Other providers need field testing.
 
-### Another example: VoIP.ms
+## Put a number in the crew
 
-[VoIP.ms](https://voip.ms/) takes homes, too. Their website has more switches, and they may ask new customers for an ID.
+- **Dad has Ahoy.** Tap his flag on your kid’s page. Choose **Add a backup number**. If you already have a separate
+  Dad cell entry, [combine the two](routing.md#set-it-up) and recheck the keys.
+- **Grandma only has a telephone.** Choose **Add somebody → A phone number**. Give her a name, a number, and a flag.
+  Choose **A grown-up** or **A friend**. The app and speed dial now call that number directly.
 
-| Step | At VoIP.ms |
-|---|---|
-| 2 | **Sub Accounts**, **Create Sub Account**: SIP, with a user name and a password. Then **DID Numbers**, **Order DID(s)**: choose a number, your sub account as **Main Routing**, and the server nearest to you as **Point of Presence** |
-| 2, for 911 | **DID Numbers**, **Emergency Services**: check your number and type in your address. Wait for their email |
-| 3 | The server is the one you chose as Point of Presence, such as `newyork.voip.ms`. With another one, nobody can call you. The user name is the whole name of the sub account, such as `123456_ahoy` |
-| 4 | **Sub Accounts**, **Manage Sub Accounts**, **Edit**, **CallerID Number**: the ten digits of your number |
-| 5 | Their test line isn't at 933. In Ahoy, open **I don't hear my address** and type `1 555 555 0911`. It reads out your number and says if 911 works, so check the address on their website |
+Use a full international number such as `+1 505 555 0142`. This is an example for the form.
+For a real test, use your own phone. The first nine places in the crew have speed dials.
 
-In December 2026 a number was $1.10 a month, and 911 $1.50 a month and $1.50 once. Calls were about a cent a minute, and you
-start with $15.
-([login](https://wiki.voip.ms/article/Sub_Accounts), [number](https://wiki.voip.ms/article/Order_a_DID_Number),
-[911](https://wiki.voip.ms/article/E911))
-
-### Others we have read about
-
-From their own pages in December 2026. We haven't tried any of them.
-
-| | |
-|---|---|
-| [VoIP Much](https://www.voipmuch.com/home-phone) | For homes in the US and Canada, 911 included. They send you the server, user name and password. Instead of a test line you [call 611](https://www.voipmuch.com/signup.asp), and their staff confirms the address. In Ahoy, type `611` under **I don't hear my address** |
-| [Telnyx](https://telnyx.com/) | Server `sip.telnyx.com`. Many steps, and they ask for a business email. The test line is 933 |
-| [Twilio](https://www.twilio.com/docs/voice/api/sip-registration) | Only for businesses and trades, by [their terms](https://www.twilio.com/en-us/legal/tos), and you write two small scripts. Server `your-domain.sip.twilio.com`, your number with a `+` as the user name, and `+` at **Dial first**. The test line is 933 |
-
-These don't fit: Google Voice gives you no server, user name and password for a phone. Localphone has no 911, and at JMP.chat it's off. Freephoneline can
-block an account that signs in more often than once an hour, and Ahoy does that.
+An ordinary number in the crew can call in if the line and the crew allow it.
+A backup number needs a separate **Allow calls from this number** permission on the same line.
+[Caller ID can be faked](https://consumer.ftc.gov/consumer-alerts/2016/05/scammers-can-fake-caller-id-info).
+Treat it as a label. It can’t prove who’s calling.
 
 ## Everything about a line on one page
 
-If you know what a SIP account is, you can skip the guide. Only captains of the home that set up the server can connect a
-line, because it opens connections from its network.
+If you have the SIP account details, go straight to **Settings → Connect a phone line**.
+Enter the server, username, and password. Choose who rings and tap **Connect**.
+To change a guided line later, open it and choose **All settings of this line**.
 
-1. In the Helm: **Settings**, **Connect a phone line**.
-2. Fill in the server, user name and password you got from your calling service or made in your phone system.
-3. Choose who rings when somebody calls in.
-4. It says **Works** when the other side let Ahoy in. If not, it says why.
-5. On a kid's page: **Add somebody**, **A phone number**.
-
-| Under "For people who know phone systems" | |
+| Under **For people who know phone systems** | What to enter |
 |---|---|
-| Connection | UDP works nearly everywhere. Take TLS if they offer it: then the calls to them are encrypted too, sound included |
-| Sign in | Switch it off only for providers that recognize you by your address. They then need to reach UDP port 5060 of the server |
-| Sign-in name | Some systems use another name for the password than for the line |
-| Number shown to others | Only if your provider lets you choose it |
-| Country code | Makes `555 010 0199` and `+1 555 010 0199` the same person |
-| Dial first | Goes in front of every full number, such as `9` for an outside line, or `+` |
+| **Connection** | Use the transport your provider supports. In Ahoy, TLS also requests encrypted audio with SRTP. The provider still handles the call. |
+| **Sign in** | Leave this on unless your provider identifies your server by IP address. A line without registration needs to receive packets on UDP 5060. |
+| **Sign-in name** | Fill this in if the authentication username differs from the line’s username. |
+| **Number shown to others** | Set it only if the provider allows it. Check your caller ID with someone you know. |
+| **Country code** | Use `1` for the US and Canada. For other countries, include `+` and the country code in every full number you save. |
+| **Dial first** | A prefix for full numbers. Examples include `9` for an outside line or `+` for providers that require it. |
 
-Numbers with fewer than seven digits are extensions and are dialed as they are, and so are 911 and 933. A port goes behind
-the server, such as `sip.example.com:5080`. Without one, Ahoy also looks for the servers that many services list in DNS (SRV).
-When a name stands for several servers, Ahoy stays with one for as long as that one answers.
+For a specific port, use a server like `sip.example.com:5080`. Otherwise Ahoy can use DNS SRV records.
+It treats fewer than seven digits as a short number or extension and adds no prefix.
+A backup needs a full number. Put extensions in the crew as ordinary phone numbers.
 
 ## Your own phone system
 
 ### Asterisk
 
-Give Ahoy an extension in `pjsip.conf`. This is close to what our tests use:
+Create a dedicated extension in `pjsip.conf` and give it a unique password. Limit the destinations allowed in
+`from-ahoy`. [Asterisk’s examples](https://docs.asterisk.org/Configuration/Channel-Drivers/SIP/Configuring-res_pjsip/res_pjsip-Configuration-Examples/)
+explain how the endpoint, authentication, and contact records fit together.
 
 ```ini
 [ahoy]
@@ -129,7 +106,7 @@ dtmf_mode=rfc4733
 type=auth
 auth_type=userpass
 username=ahoy
-password=a-long-random-password
+password=REPLACE_WITH_A_UNIQUE_PASSWORD
 
 [ahoy]
 type=aor
@@ -138,64 +115,56 @@ remove_existing=yes
 qualify_frequency=60
 ```
 
-In the Helm the server is the address of your Asterisk, and the user name is `ahoy`. In `extensions.conf`, the context
-`from-ahoy` decides what Ahoy may dial, and `Dial(PJSIP/ahoy)` rings it.
+Enter your Asterisk host and username `ahoy` in the Helm. In `extensions.conf`, use `Dial(PJSIP/ahoy)` to reach Ahoy.
+The [local test system](../test/asterisk/conf/extensions.conf) answers sample numbers with a tone or an echo.
+Keep the test dial plan separate from a real line.
 
 ### FreePBX
 
-Make an extension under **Applications**, **Extensions**, **Add New PJSIP Extension**. The extension number is the user
-name, and **Secret** is the password. **Submit**, then **Apply Config**. Not tried yet.
-
-### Others
-
-3CX, Cisco, a FRITZ!Box: anything that lets a plain SIP phone sign in and speaks G.711 should work the same way.
+Use the details of a dedicated PJSIP extension. Check the outbound rules and inbound destination on your PBX.
+This setup hasn’t been verified with FreePBX.
 
 ## 911
 
-Ahoy refuses 911 on every phone until a captain has switched it on for a line. There's one way to do that, for every calling
-service and every phone system: step 5 of the guide. For a phone system at home, open the line and press **Set up 911**.
+A line starts with emergency calling off. Only a captain can turn it on.
+In the US and Canada, open step 5 of the guide or choose **Set up 911** on the line.
 
-The test call goes to **933**, not to 911. A voice reads out the address that 911 would get, and nobody comes. Many calling
-services have it, most of them in the US. Type in your address and make the call from the Helm, or press **Or dial 933 on a
-home phone** and dial it there. Say yes only if the address was right.
+1. Confirm that the provider has activated emergency service for this number. Register the **street address where the phone sits**.
+   The billing address can differ. [Read Callcentric’s service limits](https://www.callcentric.com/911/).
+2. Check which test service your provider supports. [Callcentric documents **933**](https://www.callcentric.com/faq/23)
+   for an activated account. For another service, open **I don’t hear my address** to set its test number or follow
+   the provider’s instructions if it has no test line.
+3. Use **Make the test call** only after checking that it dials the provider’s test service.
+   A test that reads back only the number can’t verify the address. Check it with the provider.
+4. Confirm in Ahoy only when the number, service, and physical address are right. Recheck them after moving,
+   changing providers, or replacing the line. With several lines, check each line on its own page.
 
-If you don't hear your address, open **I don't hear my address**:
+Ahoy sends the short codes 911 and 933 without a dialing prefix. A phone system in between must route them correctly.
+The default emergency route favors an enabled, connected line with the most recent address confirmation.
 
-- 911 may not be on yet. Ask your calling service.
-- Their test line may have another number. Type it in. From then on, 933 reaches it from every phone in your home. If it
-  doesn't read out the address, look it up on their website before you say yes.
-- They may have no test line. Then they have to confirm that 911 is on for your number, and which address it gets.
+For two hours after an emergency call, an unknown number on that line can ring the caller and captains
+outside the usual crew and hours. A dispatcher may call back from a different number.
 
-**Never call 911 to try it.** Without 911 on your account, that call can cost $75 or more.
+Power, internet, or provider problems can interrupt service. A phone away from the house can still give the provider
+your **home** address. Use the cell phone’s own dialer in an emergency and be ready to
+[tell the dispatcher where you are](https://www.911.gov/calling-911/frequently-asked-questions/).
 
-Ahoy dials 911 and 933 just like that, with nothing in front, not even what stands at **Dial first**. Your own phone system
-has to pass them on as they are.
-
-When you move, change the address at your calling service first, then in Ahoy, and make the test call again. The same when you
-get another number. With several lines, a phone calls 911 over the one that works and that you checked last, and 933 tests
-that one. To test another one, make the call from its page in the Helm.
-
-Even then it fails when the power or the internet is out, or when the calling service isn't paid. It always gives the address
-you set, wherever the phone is. Teach your kids to say it: the person at 911 asks for it.
-
-The phone you build calls 911 with its keypad, whether it's a [Raspberry Pi with a sound board](build.md) or
-[any Linux computer](any-computer.md). While no keypad is plugged in, it can't, because it has no keys to dial with. The Helm says so.
-
-Outside the US and Canada, tell the server your own numbers first: `AHOY_EMERGENCY=999,112`. [Install Ahoy](install.md#outside-the-us-and-canada)
-says where that goes. The guide then speaks of the first one. There's no test call for it: your calling service has to confirm
-that it's on for your number, and which address it gets. Start every phone number with a `+` and the country, the ones in the
-crew, too.
-
-After a call to 911 the emergency services can call back for a while, whatever the hours say.
+A Pi with a button alone can’t dial an emergency number. A keypad still needs a configured line.
+Outside the US and Canada, [set your local emergency numbers](install.md#outside-the-us-and-canada)
+and check the provider’s support before enabling the feature.
 
 ## Good to know
 
-- **A caller's number can be faked.** Anybody can pretend to call from Grandma's number. For people your kids talk to often,
-  the app is safer: there, nobody can pretend.
-- Calls over a line are encrypted between the phone and your server, and beyond it only with TLS. Your calling
-  service can always listen.
-- Everybody in the home shares one number.
-- Keys that you press in the app during a call ("press 1 for") don't reach the other side yet. On the phone you build, the
-  other side hears their tones, and many menus understand them.
-- In Docker, lines need `network_mode: host`, as in our `compose.yaml`.
-- Up to 30 calls at once on each line.
+If the line connects but a call fails, open **Calls** in the Helm. Look for the call time and a code such as **SIP 403**.
+That code means the service [refused the call](https://www.rfc-editor.org/rfc/rfc3261.html#section-21.4.4).
+Check which numbers your account can call. If you use Callcentric, compare the time with your
+[account reports](https://www.callcentric.com/faq/18/105). Give the code and time to your provider if you need help.
+Keep phone numbers and account details out of public bug reports.
+
+| What happens | What to check |
+|---|---|
+| The line connects but an outgoing call fails | Ask how the provider expects digits. Ahoy normally sends `15055550142`. Check **Dial first**, your plan, and your balance. |
+| Nobody can call in | Check that the provider routes the number to Ahoy’s login, the line rings the right person, and that person’s crew allows the caller. |
+| Dad’s number doesn’t ring | [Check the backup settings](routing.md#if-the-number-stays-quiet). A backup never switches to a different line on its own. |
+| An automated menu ignores keys | The Pi sends audible tones. Some menus need another format. The web app doesn’t send keypad tones during a call. |
+| You run Ahoy in Docker | Use the host network as shown in [compose.yaml](../compose.yaml). |

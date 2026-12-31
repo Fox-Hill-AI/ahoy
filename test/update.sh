@@ -32,7 +32,15 @@ if [ "$1" = end ]; then
 	systemctl restart ahoy-box
 	page
 	is "$(readlink $link)" "$new" "after the trial"
-	! systemctl is-active -q ahoy-keeper || stop "the keeper still watches"
+	# ExecStartPost starts the keeper asynchronously on every restart. Even
+	# with no trial left, it can still be checking when the page first opens.
+	n=0
+	until [ "$(systemctl show ahoy-keeper -p ActiveState --value)" = inactive ]; do
+		n=$((n + 1))
+		[ "$n" -lt 15 ] || stop "the keeper still watches"
+		sleep 1
+	done
+	is "$(systemctl show ahoy-keeper -p Result --value)" success "the keeper after the trial"
 	systemctl stop ahoy-box
 	exit
 fi

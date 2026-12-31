@@ -1,0 +1,17 @@
+test_all_and_repeat (__main__.TestKeys.test_all_and_repeat) ... ok
+test_boot (__main__.TestKeys.test_boot) ... ok
+test_host (__main__.TestKeys.test_host) ... ok
+test_membrane (__main__.TestKeys.test_membrane) ... ok
+test_two_keys (__main__.TestKeys.test_two_keys) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.001s
+
+OK
+test_direct (__main__.Reports.test_direct) ... ok
+test_film (__main__.Reports.test_film) ... ok
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.009s
+
+OK

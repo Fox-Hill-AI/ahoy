@@ -6,6 +6,7 @@ import { addPhone, device, invite } from './helm-links.js';
 import { asks, homePhones, live } from './helm-cards.js';
 import { lookForm } from './looks.js';
 import { strip } from './phone.js';
+import { canRoute, chooseBackup, routeButton, routeName } from './helm-routing.js';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MODES = { open: 'Open hours', school: 'School hours', quiet: 'Quiet time', bed: 'Night' };
@@ -42,7 +43,7 @@ export function hush(p) {
       if (hit && !how) return;
       if (await act(api('POST', `people/${p.id}/hush`, { minutes: m, friends, call: how }), `Hushed until ${till(m)}`)) close();
     } }, h('b', name), m < 200 && h('small', `Until ${till(m)}`)))),
-    h('p.fine', p.devices.length && p.devices.every(d => d.noKeys) ? `${p.name}’s phone has no keypad, so it has no Help.` : `${p.name} can still press Help. It rings the grown-ups’ phones here, at any hour.${p.devices.some(d => d.noKeys) ? ' The phone without a keypad has no Help.' : ''}`),
+    h('p.fine', p.devices.length && p.devices.every(d => d.noKeys) ? `${p.name}’s phone has no keypad, so it has no Help.` : `${p.name} can still press Help. It rings the captains on Ahoy at any hour. Help never dials a backup number.${p.devices.some(d => d.noKeys) ? ' The phone without a keypad has no Help.' : ''}`),
   ]);
 }
 
@@ -87,13 +88,17 @@ const hoursSeen = id => `hours ${id}`;
 // steps are what is left to do before a kid's first call, and who does it.
 export function steps(p) {
   if (p.grown || store.get(`done ${p.id}`)) return [];
-  const noScreen = p.devices.length > 0 && p.devices.every(d => d.kind === 'bridge'), others = p.crew.some(c => !c.family && !captains().some(q => q.name === c.name));
+  const noScreen = p.devices.length > 0 && p.devices.every(d => d.kind === 'bridge'), others = p.crew.some(c => !c.family && !captains().some(q => q.id === c.person));
+  const first = p.crew.findIndex(c => c.person === state.phone.you.id);
+  const tip = !noScreen ? `Take ${p.name}’s phone, pick your flag and press Call`
+    : first < 0 || first >= 9 ? 'Put yourself in the first nine places in the crew.'
+    : p.devices.every(d => d.noKeys) ? `Press the button ${first + 1} ${first ? 'times' : 'time'}, then wait.` : `Dial ${first + 1} on the home phone.`;
   const list = [
     ['Together', 'Go through the hours', 'When may friends call? Talk it over, then set it.', !!store.get(hoursSeen(p.id)), () => go(`helm/p/${p.id}/hours`), 'clock'],
     ['Parent', 'Add the first friend or grandparent', 'You send a link. They say yes.', others || state.helm.invites.some(i => i.for === p.id && i.kind !== 'device'), () => addToCrew(p), 'user-plus'],
     ['Together', 'Set up a phone', 'A phone you built, a tablet, or an old cell phone.', p.devices.length > 0, () => addPhone(p), 'phone'],
     ['Kid', 'Pick a flag', noScreen ? 'A home phone has no screen, so pick it here.' : `The first thing on ${p.name}’s phone. It fills a friend’s screen.`, !!p.chose, () => editPerson(p), 'flag'],
-    ['Together', 'Make the first call', `${p.name} calls you from the next room. Pick up on “My phone”.`, state.helm.log.some(e => e.person === p.id && e.seconds > 0), () => toast(`Take ${p.name}’s phone, pick your flag and press Call`), 'phone-call'],
+    ['Together', 'Make the first call', `${noScreen ? tip : `${p.name} calls you from the next room.`} Pick up on “My phone”.`, state.helm.log.some(e => e.person === p.id && e.seconds > 0), () => toast(tip), 'phone-call'],
   ].map(([who, title, sub, done, on, i]) => ({ who, title, sub, done, on, icon: i }));
   if (list.every(s => s.done) || list.at(-1).done) return [];
   return list;
@@ -137,12 +142,12 @@ export function person(id) {
 export function phoneLine(p) {
   if (!p.devices.length) return 'No phone yet';
   if (p.devices.some(d => d.online)) return 'Phone is switched on';
-  return p.devices.some(d => d.push) ? 'Phone is closed. It gets a notification when somebody calls' : 'Phone is off. Nobody can reach it';
+  return p.devices.some(d => d.push) ? 'Ahoy can send a notification' : 'No phone connected to Ahoy';
 }
 
 /* ---------- the crew ---------- */
 
-const crewCard = p => h('section.card.crewcard', h('h3', 'The crew'), h('p', p.grown ? `The people who can call ${p.name}.` : `The people ${p.name} can call, and who can call ${p.name}. Nobody else, ever.`),
+const crewCard = p => h('section.card.crewcard', h('h3', 'The crew'), h('p', `Choose who ${p.name} can call and who can call back. Tap a flag to edit it.`),
   h('div.items', p.crew.map((c, i) => h('div.item', h('button.pickme', { 'aria-label': `Change ${c.name}`, onclick: () => contact(p, c.id) }, flag(c.flag), h('span', h('b', c.name), h('small', contactLine(p, c)))),
     i < 9 && p.devices.some(d => d.kind === 'bridge') && h('kbd', { title: `Key ${i + 1} calls ${c.name}` }, i + 1),
     c.waiting ? null : h('button.sw', { role: 'switch', 'aria-checked': String(c.in && c.out), 'aria-label': `${c.name} and ${p.name} can call each other`, onclick: () => both(p, c, !(c.in && c.out)) })))),
@@ -160,16 +165,17 @@ const both = (p, c, on) => save(p, c, { in: on, out: on }, on ? `${c.name} and $
 
 const contactLine = (p, c) => c.waiting ? (c.digits ? 'Their family still has to confirm' : 'Their family took their yes back')
   : [!c.in && !c.out ? 'Paused' : !c.in ? `Only ${p.name} can call` : !c.out ? `Can only call ${p.name}` : c.always ? 'Any time, day and night' : '', c.break && `${p.name} is taking a break`,
-    c.grown ? !c.always && 'Grown-up' : c.family ? 'Family' : c.home ? `Friend, ${c.home}` : 'Friend', c.via === 'number' && c.number, c.max && `${long(c.max)} a call`].filter(Boolean).join(', ');
+    c.grown ? !c.always && 'Grown-up' : c.family ? 'Family' : c.home ? `Friend, ${c.home}` : 'Friend', c.via === 'number' && c.number, c.fallback && routeName(c), c.max && `${long(c.max)} a call`].filter(Boolean).join(', ');
 
 const takenFlags = p => p.crew.map(c => c.flag.p);
 
-function contact(p, id) {
+export function contact(p, id) {
   const c = p.crew.find(c => c.id === id), name = h('input', { type: 'text', maxlength: 30, value: c.name }), tel = c.via === 'number' && h('input', { type: 'tel', maxlength: 24, value: c.number });
   let f = c.flag;
   sheet(c.name, close => [
     c.waiting && h('p.warnbox', c.digits ? `${c.name}’s family still has to confirm that it was you. If they ask for the numbers, say ${[...c.digits].join(' ')}.` : `${c.name}’s family took their yes back, so neither can call the other.`),
     c.break && h('p.warnbox', `${p.name} is taking a break from ${c.name}. Only ${p.name} can end it.`),
+    routeButton(p, c, close),
     toggle(`${c.name} can call ${p.name}`, c.in, v => save(p, c, { in: v })),
     toggle(`${p.name} can call ${c.name}`, c.out, v => save(p, c, { out: v })),
     (c.grown || c.family) && toggle('Any time', c.always, v => save(p, c, { always: v }), 'At night, in quiet time and when the phone is hushed too'),
@@ -181,7 +187,7 @@ function contact(p, id) {
   ]);
 }
 
-function sortCrew(p) {
+export function sortCrew(p) {
   let list = [...p.crew];
   sheet('The order of the crew', close => {
     const box = h('div.items');
@@ -189,12 +195,12 @@ function sortCrew(p) {
       h('button.round', { 'aria-label': `Move ${c.name} up`, disabled: i === 0, onclick: () => { list.splice(i - 1, 0, list.splice(i, 1)[0]); paint(); } }, icon('caret-up')),
       h('button.round', { 'aria-label': `Move ${c.name} down`, disabled: i === list.length - 1, onclick: () => { list.splice(i + 1, 0, list.splice(i, 1)[0]); paint(); } }, icon('caret-down')))));
     paint();
-    return [h('p.fine', 'The number is also the key that calls them on a home phone.'), box, h('button.btn.wide', { onclick: async () => { if (await act(api('PUT', `people/${p.id}/crew/order`, list.map(c => c.id)), 'Saved')) close(); } }, 'Save this order')];
+    return [h('p.fine', 'The first nine places are speed dials on the home phone. Changing the order changes who answers each key.'), box, h('button.btn.wide', { onclick: async () => { if (await act(api('PUT', `people/${p.id}/crew/order`, list.map(c => c.id)), 'Saved')) close(); } }, 'Save this order')];
   });
 }
 
 export function addToCrew(p) {
-  const inside = state.helm.people.filter(q => q.id !== p.id && !p.crew.some(c => c.name === q.name && !c.home)), lines = state.helm.lines.length, owner = state.helm.server.owner;
+  const inside = state.helm.people.filter(q => q.id !== p.id && !p.crew.some(c => c.person === q.id)), lines = state.helm.lines.length, owner = state.helm.server.owner;
   sheet(`Who can call ${p.name}?`, close => {
     const then = f => () => { close(); f(); };
     const way = (i, title, sub, f) => h('button.item', { onclick: then(f) }, disc(i), h('span', h('b', title), h('small', sub)), icon('caret-right'));
@@ -202,6 +208,7 @@ export function addToCrew(p) {
       inside.map(q => h('button.item', { onclick: async () => { if (await act(api('POST', `people/${p.id}/crew`, { person: q.id }), `${q.name} is in the crew`)) close(); } }, flag(q.flag), h('span', h('b', q.name), h('small', 'Has a phone in this home')), icon('plus'))),
       way('users', 'A friend', 'Their parent gets a link, and says yes for their family.', () => invite('friend', p)),
       way('user-plus', 'A grandparent or grown-up', 'They get a link and call from their own phone.', () => invite('guest', p)),
+      p.crew.some(canRoute) && way('phone-call', 'A backup number', 'Try a grown-up’s cell if they miss the call on Ahoy. Keep one flag.', () => chooseBackup(p)),
       way('numpad', 'A phone number', lines ? 'Any ordinary phone, over your phone line.' : owner ? 'Any ordinary phone. You need a real phone number for that, and Ahoy shows you how to get one.' : 'Needs a phone line, and only the family that runs this Ahoy can connect one.', () => addNumber(p)));
   });
 }

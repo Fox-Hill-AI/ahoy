@@ -1,5 +1,5 @@
 // A real phone number, step by step. The family brings a calling service: a company that gives it a phone number over the
-// internet, where Ahoy signs in like a telephone. Any one works that lets a phone of your own sign in. For a family that has
+// internet, where Ahoy signs in like a telephone. Look for one that lets your own phone sign in. For a family that has
 // none yet, the guide shows Callcentric button by button. What only a parent can do, on the website of the service, stands
 // here in the order it happens. Ahoy does the rest, and looks for itself what already works: only the first two steps have to
 // be ticked off by hand.
@@ -7,6 +7,7 @@ import { act, api, sos, state } from './link.js';
 import { ask, busy, field, h, icon, telephone, toast, toggle } from './ui.js';
 import { CALLCENTRIC, captains, card, company, disc, frame, go, keyless, kids, moved, numberOf, ours, redraw, sure } from './helm-parts.js';
 import { addNumber } from './helm-kid.js';
+import { canRoute, chooseBackup } from './helm-routing.js';
 import { connection, DIALFIRST, lineForm, test911 } from './helm-settings.js';
 
 const seen = { get: k => localStorage.getItem('number ' + k), set: (k, v = '1') => localStorage.setItem('number ' + k, v) };
@@ -30,23 +31,23 @@ export function number(id, at) {
   const { lines, server } = state.helm, l = id ? lines.find(l => l.id === id) : lines.find(company), way = l ? (ours(l) ? 'callcentric' : 'own') : seen.get('way');
   if (!server.owner) return frame('', 'A real phone number', h('p.sub', 'Only the family that runs this Ahoy can connect one.'), 'helm/home');
   if (id && !l) return gone(id);
-  const intro = h('p.sub', 'Grandma can call it from any phone, and your kids can call her. Only people in their crew get through.');
+  const intro = h('p.sub', 'Your kids can call Grandma on her landline. Add Dad’s cell as a backup and they can still use his usual flag.');
   if (!way) return frame('', 'A real phone number', [intro, h('div.grid.narrow', begin())], 'helm/home');
   const cc = way === 'callcentric';
   const list = [
-    ...cc ? [['Open an account', 'At Callcentric, a calling service', !!l || seen.get('account'), account], ['Order a number and a plan', 'From about $8 a month', !!l || seen.get('order'), order]]
+    ...cc ? [['Open an account', 'At Callcentric, a calling service', !!l || seen.get('account'), account], ['Order a number and a plan', 'Check the price of each', !!l || seen.get('order'), order]]
       : [['Choose a calling service', 'One that lets your own phone sign in', !!l || seen.get('own account'), service], [`Get a number, a login and ${sos()}`, 'On their website', !!l || seen.get('own order'), four]],
     ['Connect it to Ahoy', cc ? 'With two things from Callcentric' : 'With three things from them', l?.state === 'ready', cc ? connect : connectOwn],
     ['Your new number', 'So that people see who is calling', !!l?.number, itsNumber],
-    [sos(), us() ? 'One test call, then it works' : 'With your address', !!l && sure(l), emergency],
-    ['Who rings, and who can call', 'Grandma, for a start', kids().some(p => l?.rings.includes(p.id) && p.crew.some(c => c.via === 'number')), people],
+    [sos(), us() ? 'Verify service and your address' : 'With your address', !!l && sure(l), emergency],
+    ['Who rings, and who can call', 'Choose people in the crew', kids().some(p => l?.rings.includes(p.id) && p.crew.some(c => c.via === 'number' || c.fallback?.line === l.id && c.fallback.incoming)), people],
   ].map(([title, sub, done, body]) => ({ title, sub, done, body }));
   const first = list.findIndex(s => !s.done), now = d.open > 2 && !l ? first : d.open ?? (l && at === '911' ? 4 : first);
   return frame('', 'A real phone number', [
     intro,
     h('div.grid.narrow',
       l?.state === 'ready' && l.problem && h('p.warnbox', l.problem),
-      l?.number && card('Your number', h('p.quote', telephone(l.number)), h('p', l.state !== 'ready' ? l.problem || 'Connecting…' : sure(l) ? `It works, and it can call ${sos()}.` : l.emergency ? `It works. Check the address for ${sos()} in step 5.` : `It works. ${sos()} isn’t set up yet.`)),
+      l?.number && card('Your number', h('p.quote', telephone(l.number)), h('p', l.state !== 'ready' ? l.problem || 'Connecting…' : sure(l) ? `Connected. The address for ${sos()} is confirmed.` : l.emergency ? `Connected. Check the address for ${sos()} in step 5.` : `Connected. ${sos()} isn’t set up yet.`)),
       !l && !seen.get(cc ? 'account' : 'own account') && facts(cc),
       h('section.card.together.guide', h('ol', list.map((s, i) => h('li',
         h('button.item', { class: s.done ? 'done' : '', 'aria-label': `Step ${i + 1}: ${s.title}${s.done ? ', done' : ''}`, 'aria-expanded': String(i === now), disabled: i > 2 && !l, onclick: () => open(i === now ? -1 : i) },
@@ -69,14 +70,14 @@ const begin = () => [
   card('Bring your own calling service',
     h('p', 'That’s a company that gives you a phone number over the internet. Ahoy signs in there, like a phone.'),
     h('div.choices',
-      h('button.choice', { onclick: () => choose('own') }, h('b', 'I bring my own'), h('small', 'Any one works that lets a phone of your own sign in. They call it SIP.')),
-      h('button.choice', { onclick: () => choose('callcentric') }, h('b', 'Show me one that fits'), h('small', 'Callcentric, for homes in the US and Canada. We show you every button.')))),
+      h('button.choice', { onclick: () => choose('own') }, h('b', 'I bring my own'), h('small', 'Look for one that lets your own phone sign in. Ask about SIP.')),
+      h('button.choice', { onclick: () => choose('callcentric') }, h('b', 'Show me one that fits'), h('small', 'A guide to Callcentric for homes in the US and Canada.')))),
   facts(),
   h('button.link', { onclick: () => lineForm() }, 'I have a phone system at home')];
 
 const facts = cc => card('How it works', h('ul.facts',
   h('li', icon('house'), h('span', `The number is yours. You pay ${cc ? 'Callcentric' : 'the calling service'} directly, usually every month. None of it goes to Ahoy.`)),
-  h('li', icon('info'), h('span', `You need a card to pay with, and the address where the phones are, for ${sos()}.`)),
+  h('li', icon('info'), h('span', `Check the cost of outgoing calls. Give the provider the physical address of the phones for ${sos()}.`)),
   h('li', icon('clock'), h('span', `You can stop after any step and go on later. ${sos()} can take a while until it’s ready.`))));
 
 /* ---------- step by step ---------- */
@@ -88,44 +89,41 @@ const things = list => h('div.items', list.map(([title, text], i) => h('div.item
 const service = () => [
   h('p', 'It has to do the first two things. The other two are good to have. Their website or their support can tell you.'),
   things([
-    ['It lets your own phone sign in', 'They call it SIP, or “bring your own device”. You get a server, a user name and a password. A service that works only with its own box or its own app doesn’t fit.'],
+    ['It lets your own phone sign in', 'They call it SIP, or “bring your own device”. You get a server, a username, and a password. A service that works only with its own box or its own app doesn’t fit.'],
     ['It takes families', 'Some sell only to businesses.'],
-    [`It has ${sos()} for your address`, `Not all of them do. Without it, your Ahoy phones can’t call ${sos()}.${us() ? ' The best ones let you dial 933 to hear the address they have.' : ''}`],
+    [`It has ${sos()} for your address`, `Not all of them do. Without it, your Ahoy phones can’t call ${sos()}.${us() ? ' Ask which test number reads back the address.' : ''}`],
     ['You can limit what it costs', 'Somebody who finds out the password could make calls on your bill.']]),
-  h('p.fine', 'Google Voice doesn’t fit. It gives you no server, user name and password for a phone.'),
+  h('p.fine', 'Ask whether the provider supports a standard SIP phone and which connection settings to use.'),
   tick('own account', 'I have one that fits')];
 
 const four = () => [
   h('p', 'Get these four things from them.'),
   things([
     ['A phone number', 'Look for your area. You also need a plan or some credit, so that your kids can call out.'],
-    ['A login for a phone', 'They may call it a SIP account, a sub-account, a device, an extension or a trunk. Some email it to you. If you can make several, make one just for Ahoy. You need its server, user name and password in step 3.'],
+    ['A login for a phone', 'They may call it a SIP account, a sub-account, a device, an extension or a trunk. Some email it to you. If you can make several, make one just for Ahoy. You need its server, username, and password in step 3.'],
     ['Calls to your number go to that login', 'On many websites you choose that in the settings of the number.'],
     [sos(), `Give them the address where the phones are. It may not be the one on your bill. Often ${sos()} costs a little extra. If they don’t have it, go on without it. Then your Ahoy phones can’t call ${sos()}.`]]),
-  h('p.fine', 'If they offer a limit on spending, or to block calls to other countries, say yes. The same if they offer to refill your balance: when nobody pays, everything stops.'),
+  h('p.fine', 'Set a spending limit if you can. Block destinations you don’t need. Check how renewals work and what happens when your balance runs out.'),
   tick('own order', 'I have them')];
 
 const account = () => [
   h('ol.steps',
     h('li', 'On their website, press ', h('b', 'Sign Up'), ' and make an account.'),
-    h('li', 'When they ask if you’re in the US or Canada, say yes. That’s for 911.'),
+    h('li', 'Tell them where you’ll use the phone. Check whether they offer 911 at that address.'),
     h('li', 'Open the email they send you, and press the link in it. Before that, there is no account.')),
-  h('p.fine', 'Keep the password. You need it again in step 3.'),
+  h('p.fine', 'You’ll need the SIP password for the phone in step 3. Keep it private.'),
   site('Open Callcentric'), tick('account', 'I have an account')];
 
 const order = () => [
-  h('p', 'Log in there and press ', h('b', 'Order products and services'), '. You need two things.'),
-  h('div.items',
-    h('div.item', h('span', h('b', '1. A phone number'), h('small', 'Press “Get a number”, choose your area, and press “Lookup”. Then press “Order Now” next to the one you want. “Personal Unlimited” is $5.95 a month, and $5.95 once. Parts of New York, New Jersey, Massachusetts and Illinois have “Dollar Unlimited” for $1.'))),
-    h('div.item', h('span', h('b', '2. A plan for calling out'), h('small', 'These three can call 911, too. How much do your kids call? Press “Order Now” next to the one you want.'),
-      h('ul.plans', [['North America Basic', '120 minutes', '$1.95'], ['North America 500', '500 minutes', '$6.95'], ['North America Residential', 'No limit', '$19.95']].map(([name, minutes, price]) => h('li', h('span', h('b', name), minutes), h('em', price))))))),
-  h('p.fine', 'After the last of these minutes, each one costs about 2 cents, from the balance of your account. With no money in it, calls out stop.'),
-  h('p', 'Then press ', h('b', 'Checkout'), '.'),
-  h('ol.steps',
-    h('li', 'When they ask for the address for 911, give the one where the phones are. It may not be the one on your bill.'),
-    h('li', 'Pay by card, not with PayPal. PayPal can’t pay every month by itself. If they offer to refill your balance, say yes. When a month isn’t paid, the number and 911 stop.'),
-    h('li', 'They email you your new number. In some areas that takes a while.')),
-  h('p.fine', 'Prices for a month in December 2026, before tax. A plan is $1.50 more the first time. If you order after the 20th, you pay for the rest of the month and for the next one at once. Their website has today’s prices.'),
+  h('p', 'Sign in to Callcentric and open ', h('b', 'Order products and services'), '. Check two prices.'),
+  things([
+    ['A phone number', 'Choose a number in your area for calls to your home. Check the setup fee and the monthly charge.'],
+    ['A plan for calling out', 'Check which calls the plan covers and what each extra minute costs. Calling a backup number uses this plan.']]),
+  h('p', 'Before you check out'),
+  h('ul.steps',
+    h('li', 'For 911, give the address where the phone sits. It may differ from your billing address.'),
+    h('li', 'Review the total, renewal terms, and spending limits. A lapse in service can stop calls, including 911.')),
+  h('p.fine', 'Save your new phone number for step 4. Your Callcentric account number goes in step 3.'),
   site('Open Callcentric'), tick('order', 'I’ve ordered both')];
 
 // save connects the line, or tries again with what has changed. The page is drawn again as soon as the server says how it is doing.
@@ -141,7 +139,7 @@ const secret = l => typed('password', '', { type: 'password', autocomplete: 'new
 const refused = l => l?.state === 'error' && /password|user name/.test(l.problem);
 
 function connect(l) {
-  if (l?.state === 'ready') return [h('p', 'Ahoy is signed in at Callcentric. There’s nothing to do here.')];
+  if (l?.state === 'ready') return [h('p', 'Ahoy is signed in at Callcentric. If a call fails, open Calls in the Helm to see how far it got.')];
   const user = typed('user', l?.user, { inputmode: 'numeric', required: true, placeholder: '1777…' }), password = secret(l), no = refused(l);
   return h('form', { onsubmit: e => {
     e.preventDefault();
@@ -266,15 +264,15 @@ function emergency(l) {
       h('ol.steps', cc ? [h('li', 'Log in at Callcentric. At the top right there’s a link to change your 911 address.'), h('li', 'Wait for their email. It says if the address works.')]
         : [h('li', 'On their website, look that 911 is on for your number, and that it has this address. The address on your bill doesn’t count.'), h('li', 'Look that the login for Ahoy shows your number (step 4).'), h('li', 'Wait until they say that it’s ready.')], h('li', 'Make the test call again.'))]
       : [l.emergency && !l.confirmed && h('p.warnbox', '911 is on, but nobody has checked this address yet. Make the test call.'),
-        h('p', cc ? 'Callcentric sends you an email when 911 is ready, mostly within an hour. Then make the test call.' : 'Your calling service has to switch on 911 for your number, with your address. Wait until they say that it’s ready. Then make the test call.', l.testNumber ? ' It goes to their test line, not to 911, and nobody comes.' : ' It goes to 933, not to 911: a voice reads out the address that 911 would get, and nobody comes.')],
+        h('p', cc ? 'Wait for Callcentric to confirm that 911 is active at this address.' : 'Wait for your provider to confirm that 911 is active for this number and address.', l.testNumber ? ' Check that the test line matches the one your provider gave you.' : cc ? ' The test dials 933. Listen for your address.' : ' This test dials 933. If your provider uses a different test number, enter it below before you call.')],
     !company(l) && h('p', 'Your phone system has to pass on 911 and 933 as they are, with nothing in front.'),
     h('button.btn.wide', { type: 'submit' }, icon('phone-call'), 'Make the test call'),
     state.helm.lines.length === 1 && kids().some(p => p.devices.some(x => x.kind === 'bridge' && !x.noKeys)) && h('button.link', { type: 'submit', value: 'home' }, 'Or dial 933 on a home phone'),
-    !cc && h('p.fine', 'Never call 911 to try it. Without 911 on your account, that can cost $75 or more.'),
+    h('p.fine', 'Never call 911 to try it. Confirm the test number with your provider first.'),
     !l.emergency && !works && h('p.fine', 'Until then, 911 doesn’t work on your Ahoy phones.'),
     !cc && part('other', 'I don’t hear my address',
-      h('p', '911 may not be on yet: ask them. Or their test line has another number.'),
-      field('Number of their test line', test, '1 555 555 0911 at VoIP.ms, for example'),
+      h('p', 'Check with your provider. They may have a different test number.'),
+      field('Number of their test line', test, 'Use only the test number your provider gives you.'),
       h('button.btn.wide.q', { type: 'submit' }, icon('phone-call'), 'Call this number'),
       h('button.link', { onclick: e => theirWord(e.currentTarget) }, 'They have no test line')),
     d.move ? h('button.link', { onclick: next }, 'Never mind') : later());
@@ -298,10 +296,11 @@ function emergency(l) {
 const people = l => [
   h('p', h('b', 'Who rings when somebody calls?')),
   h('div', kids().concat(captains()).map(p => toggle(p.name, l.rings.includes(p.id), on => act(api('PATCH', 'lines/' + l.id, { ring: { [p.id]: on } }))))),
-  h('p', 'A phone rings only for numbers in its crew. You find everybody else under “Calls”.'),
+  h('p', 'Check which numbers each crew allows. For two hours after an emergency call, an unknown number on that line can ring back.'),
+  kids().filter(p => p.crew.some(canRoute)).map(p => h('button.btn.wide.q', { onclick: () => chooseBackup(p, l) }, icon('phone-call'), `Set a backup number in ${p.name}’s crew`)),
   kids().map(p => h('button.btn.wide.q', { onclick: () => addNumber(p, l) }, icon('user-plus'), `Add a number for ${p.name}`)),
   !kids().length && h('button.btn.wide.q', { onclick: () => go('helm') }, icon('user-plus'), 'Add a kid first'),
-  ours(l) ? h('p.fine', 'When nobody picks up, Callcentric can take a message. That’s free, but you have to order it there: “Order products and services”, then voicemail.')
+  ours(l) ? h('p.fine', 'If you want Callcentric to take a message, check the voicemail options in your account.')
     : h('p.fine', 'When nobody picks up, your calling service may take a message. Look on their website for voicemail.')];
 
 // tryIt comes when all six steps are done. What a calling service wants to be dialed is the one thing that Ahoy can't find out.

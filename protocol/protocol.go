@@ -115,8 +115,10 @@ type Up struct {
 	// State belongs to Media: "ringing", "connected" or "failed". Before a call is
 	// answered, "failed" and "busy" mean that this phone can't ring for it.
 	State string `json:"state,omitempty"`
-	Round int    `json:"round,omitempty"` // for Media "failed", from the Join it belongs to
-	Sound string `json:"sound,omitempty"`
+	// Only the in-process phone line can report a provider response.
+	LineReply LineReply `json:"-"`
+	Round     int       `json:"round,omitempty"` // for Media "failed", from the Join it belongs to
+	Sound     string    `json:"sound,omitempty"`
 }
 
 // Target is whom to call. Exactly one of Contact, Digits and Help is set.
@@ -319,6 +321,8 @@ type Mate struct {
 	Boss bool `json:"boss,omitempty"`
 	// Here is true when one of their phones is switched on.
 	Here bool `json:"here,omitempty"`
+	// Backup is true when a line is ready to try if Ahoy can't reach them.
+	Backup bool `json:"backup,omitempty"`
 }
 
 // Message is a recording somebody left.

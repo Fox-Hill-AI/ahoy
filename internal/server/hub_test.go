@@ -151,6 +151,8 @@ func (s *Server) mustWorld() *store.World {
 // last returns and forgets everything heard so far, but checks the newest kind.
 func (t *tester) last(kind string) protocol.Down {
 	t.f.t.Helper()
+	t.f.s.mu.Lock()
+	defer t.f.s.mu.Unlock()
 	if len(t.got) == 0 {
 		t.f.t.Fatalf("%s heard nothing, want %q", t.who.Name, kind)
 	}
@@ -164,13 +166,23 @@ func (t *tester) last(kind string) protocol.Down {
 
 func (t *tester) quiet() {
 	t.f.t.Helper()
+	t.f.s.mu.Lock()
+	defer t.f.s.mu.Unlock()
 	if len(t.got) > 0 {
 		t.f.t.Fatalf("%s heard %q (%s), want nothing", t.who.Name, t.got[0].Type, t.got[0].Why)
 	}
 }
 
+// advance moves the fake clock. Sleep alone doesn't synchronize the test
+// phones with the timers that write to their inboxes.
+func advance(d time.Duration) {
+	synctest.Wait()
+	time.Sleep(d)
+	synctest.Wait()
+}
+
 // afternoon moves the test's clock to Wednesday 5 January 2000, 4 pm.
-func afternoon() { time.Sleep(4*24*time.Hour + 16*time.Hour) }
+func afternoon() { advance(4*24*time.Hour + 16*time.Hour) }
 
 func (f *family) log() []store.Call {
 	var list []store.Call
@@ -221,7 +233,7 @@ func TestACall(t *testing.T) {
 			t.Errorf("limit %d s, want the 30 minutes friends get", l.Limit)
 		}
 		m.last(protocol.Live)
-		time.Sleep(90 * time.Second)
+		advance(90 * time.Second)
 		j.up(protocol.Up{Type: protocol.Sound, Call: j.call, Sound: "horn"})
 		if s := m.last(protocol.Sound); s.Sound != "horn" {
 			t.Errorf("sound %q", s.Sound)
@@ -299,7 +311,7 @@ func TestTheOtherFamilyDecidesToo(t *testing.T) {
 func TestBedtime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFamily(t, Config{})
-		time.Sleep(4*24*time.Hour + 21*time.Hour) // 9 pm on a school night
+		advance(4*24*time.Hour + 21*time.Hour) // 9 pm on a school night
 		j, g, m := f.phone(f.juniper, "j1"), f.phone(f.gran, "g1"), f.phone(f.milo, "m1")
 		m.dial(f.juniper)
 		if r := m.last(protocol.Refused); r.Why != string(rules.ClosedHour) || r.Say != "It’s night. You can call Juniper tomorrow at 7 am." {
@@ -307,7 +319,7 @@ func TestBedtime(t *testing.T) {
 		}
 		j.quiet()
 		talk(g, j)
-		time.Sleep(3 * time.Hour)
+		advance(3 * time.Hour)
 		j.quiet() // gran has no limit
 		g.say(protocol.HangUp)
 		j.last(protocol.Stop)
@@ -320,7 +332,7 @@ func TestTimeRunsOut(t *testing.T) {
 		afternoon()
 		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 		talk(j, m)
-		time.Sleep(29*time.Minute + time.Second)
+		advance(29*time.Minute + time.Second)
 		if w := j.last(protocol.Warn); w.Limit < 59 || w.Limit > 61 {
 			t.Errorf("warned with %d s left", w.Limit)
 		}
@@ -338,10 +350,10 @@ func TestTimeRunsOut(t *testing.T) {
 		if l := m.last(protocol.Live); l.Limit < 350 || l.Limit > 361 {
 			t.Errorf("five more minutes gives %d s", l.Limit)
 		}
-		j.got = nil
-		time.Sleep(4 * time.Minute)
+		j.last(protocol.Live)
+		advance(4 * time.Minute)
 		j.quiet()
-		time.Sleep(3 * time.Minute)
+		advance(3 * time.Minute)
 		for _, p := range []*tester{j, m} {
 			if s := p.last(protocol.Stop); s.Why != protocol.WhyTimeUp || s.Say == "" {
 				t.Errorf("got %+v", s)
@@ -363,7 +375,7 @@ func TestNobodyAnswers(t *testing.T) {
 		m.quiet()
 		j.dial(f.milo)
 		m.last(protocol.Ring)
-		time.Sleep(ringFor + time.Second)
+		advance(ringFor + time.Second)
 		if s := j.last(protocol.Stop); s.Why != protocol.WhyNoAnswer {
 			t.Errorf("got %+v", s)
 		}
@@ -464,7 +476,7 @@ func TestDadsPhoneRingsAlong(t *testing.T) {
 		m.last(protocol.Join)
 		d.media("connected")
 		m.media("connected")
-		time.Sleep(time.Minute)
+		advance(time.Minute)
 		d.say(protocol.HangUp)
 		if used := f.s.friendTimeOf(f.juniper); used != 0 {
 			t.Errorf("dad's talk used %v of Juniper's friend time", used)
@@ -475,7 +487,7 @@ func TestDadsPhoneRingsAlong(t *testing.T) {
 func TestHelpRingsEveryCaptain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFamily(t, Config{})
-		time.Sleep(4*24*time.Hour + 2*time.Hour) // two in the morning
+		advance(4*24*time.Hour + 2*time.Hour) // two in the morning
 		f.do(func(tx *store.Tx) error {
 			p, _ := tx.Person(f.juniper.ID)
 			p.Rules.HushUntil = time.Now().Add(time.Hour)
@@ -560,7 +572,7 @@ func TestHelpComesBeforeAnotherCall(t *testing.T) {
 func TestNo911(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := newFamily(t, Config{})
-		time.Sleep(4*24*time.Hour + 2*time.Hour)
+		advance(4*24*time.Hour + 2*time.Hour)
 		j, d := f.phone(f.juniper, "j1"), f.phone(f.dad, "d1")
 		j.up(protocol.Up{Type: protocol.Dial, To: &protocol.Target{Digits: "9-1-1"}})
 		if r := j.last(protocol.Refused); r.Why != protocol.WhyEmergency || r.Say != "This phone can’t call 911. Find a grown-up or another phone." {
@@ -579,7 +591,7 @@ func TestAPhoneDropsOff(t *testing.T) {
 		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 		talk(j, m)
 		f.s.detach(m.p)
-		time.Sleep(10 * time.Second)
+		advance(10 * time.Second)
 		j.quiet()
 		back := f.phone(f.milo, "m1") // same phone, same tab
 		if d := back.last(protocol.Join); !d.Offer {
@@ -588,9 +600,9 @@ func TestAPhoneDropsOff(t *testing.T) {
 		j.last(protocol.Join)
 		back.media("connected")
 		j.media("connected")
-		time.Sleep(time.Minute)
+		advance(time.Minute)
 		f.s.detach(back.p)
-		time.Sleep(comeBackIn + time.Second)
+		advance(comeBackIn + time.Second)
 		if s := j.last(protocol.Stop); s.Why != protocol.WhyLost {
 			t.Errorf("got %+v", s)
 		}
@@ -616,7 +628,7 @@ func TestAPhoneIsBackBeforeItWasMissed(t *testing.T) {
 		}
 		j.got = nil
 		f.s.detach(j.p) // the server notices
-		time.Sleep(comeBackIn + time.Second)
+		advance(comeBackIn + time.Second)
 		m.quiet()
 		m.say(protocol.Answer)
 		j.quiet()
@@ -715,7 +727,7 @@ func TestTheSoundBreaksMidCall(t *testing.T) {
 		afternoon()
 		j, m := f.phone(f.juniper, "j1"), f.phone(f.milo, "m1")
 		talk(j, m)
-		time.Sleep(time.Minute)
+		advance(time.Minute)
 		m.up(protocol.Up{Type: protocol.Media, Call: m.call, State: "failed", Round: 1})
 		again := m.last(protocol.Join)
 		if again.Round != 2 || !again.Offer {
@@ -741,7 +753,7 @@ func TestSoundNeverConnects(t *testing.T) {
 		j.dial(f.milo)
 		m.say(protocol.Answer)
 		m.media("connected")
-		time.Sleep(connectIn + time.Second)
+		advance(connectIn + time.Second)
 		if s := j.last(protocol.Stop); s.Why != protocol.WhyFailed || s.Say == "" {
 			t.Errorf("got %+v", s)
 		}
@@ -873,7 +885,7 @@ func TestLines(t *testing.T) {
 		}
 		d.last(protocol.Ring)
 		back(protocol.Up{Type: protocol.HangUp})
-		time.Sleep(3 * time.Hour)
+		advance(3 * time.Hour)
 		if _, err := f.s.FromLine("l", "15055550911", "", func(protocol.Down) {}); err == nil {
 			t.Error("hours later the number still gets through")
 		}
@@ -948,7 +960,7 @@ func TestTheTestCall(t *testing.T) {
 		if d.last(protocol.Live); tested("a").IsZero() || !tested("b").IsZero() {
 			t.Error("the test call wasn't noted")
 		}
-		time.Sleep(20 * time.Minute)
+		advance(20 * time.Minute)
 		d.say(protocol.HangUp)
 
 		// Where the test line has another number, 933 still reaches it.
@@ -1089,7 +1101,7 @@ func TestAClosedPhoneIsWoken(t *testing.T) {
 		// Nobody comes.
 		j.dial(f.gran)
 		want("gran: ring: Juniper is calling")
-		time.Sleep(ringFor + time.Second)
+		advance(ringFor + time.Second)
 		want("gran: stop: Missed call from Juniper")
 		if len(sent.got) > 0 {
 			t.Errorf("one push too many: %q", <-sent.got)

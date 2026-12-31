@@ -82,6 +82,10 @@ type Contact struct {
 	Grown  bool   `json:"grown"`
 	Via    string `json:"via"`
 	Number string `json:"number,omitempty"`
+	// Person identifies a member of this home, even with a different crew name.
+	Person   string    `json:"person,omitempty"`
+	Line     string    `json:"line,omitempty"`
+	Fallback *Fallback `json:"fallback,omitempty"`
 	// Home is set when they belong to another family on this server.
 	Home   string `json:"home,omitempty"`
 	In     bool   `json:"in"`
@@ -96,6 +100,14 @@ type Contact struct {
 	Digits  string `json:"digits,omitempty"`
 	Can     bool   `json:"can"` // may ring in right now
 	Why     string `json:"why,omitempty"`
+}
+
+// Fallback is set only in the Helm. The regular phone never needs the digits.
+type Fallback struct {
+	Number   string `json:"number"`
+	Line     string `json:"line"`
+	Incoming bool   `json:"incoming"`
+	Ready    bool   `json:"ready"`
 }
 
 // Device is one paired phone, browser or box.
@@ -117,20 +129,39 @@ type LiveCall struct {
 	Person  string    `json:"person"` // id of the person in this home
 	Peer    Peer      `json:"peer"`
 	Out     bool      `json:"out"`
-	State   string    `json:"state"` // "ringing" or "live"
+	State   string    `json:"state"` // "trying", "ringing" or "live"
 	Started time.Time `json:"started"`
 	Ends    time.Time `json:"ends,omitzero"`
 }
 
 // LogEntry is one line of the call log.
 type LogEntry struct {
-	ID      string    `json:"id"`
-	Person  string    `json:"person"`
-	Peer    Peer      `json:"peer"`
-	Out     bool      `json:"out"`
-	At      time.Time `json:"at"`
-	Seconds int       `json:"seconds"` // 0 when nobody talked
-	Why     string    `json:"why"`
+	ID      string       `json:"id"`
+	Person  string       `json:"person"`
+	Peer    Peer         `json:"peer"`
+	Out     bool         `json:"out"`
+	At      time.Time    `json:"at"`
+	Seconds int          `json:"seconds"` // 0 when nobody talked
+	Why     string       `json:"why"`
+	Dial    *DialAttempt `json:"dial,omitempty"` // only for the caller's captain
+}
+
+// DialAttempt describes the phone-line part of one outgoing call. Keep the
+// destination and the provider's free-form response out of this report.
+type DialAttempt struct {
+	Backup   bool `json:"backup,omitempty"`
+	Skipped  bool `json:"skipped,omitempty"`  // the call ended without trying its backup
+	After    int  `json:"after,omitempty"`    // seconds spent trying Ahoy first
+	Wait     int  `json:"wait"`               // seconds on the line before answer or stop
+	Progress int  `json:"progress,omitempty"` // 180 (ringing) or 183 (progress only)
+	LineReply
+}
+
+// LineReply is either a SIP status received from the provider or a short
+// local failure category. A sign-in can succeed while a call still fails.
+type LineReply struct {
+	Code    int    `json:"code,omitempty"`
+	Problem string `json:"problem,omitempty"` // offline, auth, timeout, audio or connection
 }
 
 // Invite is a link that was sent and not used yet.

@@ -1,62 +1,77 @@
-# Use an old cell phone or tablet
+# Use a cell phone, tablet, or laptop
 
-An old cell phone, a tablet, or a laptop can be your kid's phone. Ahoy runs in the browser, so there's nothing to get from a store. It
-takes about ten minutes.
+Dad can answer the kitchen phone from his cell. A kid can use an old tablet as a second phone.
+Both use the same Ahoy web app. Allow about ten minutes to connect a device and make a call.
 
 > [!WARNING]
-> **Ahoy can't call 911 by itself.** Keep a phone in the house that can, and show your kid which one it is. Don't count on an old cell phone for
-> it either. A [phone line](lines.md#911) that you connect may be able to, once you have checked the address.
+> Keep a working phone for emergencies. Ahoy can’t call 911 on its own.
+> [Read what a phone line changes](lines.md#911) before relying on one.
 
 ## What you need
 
-- **An Ahoy to join.** It's yours, or a friend's. If you don't have one yet, [pick a server](hardware.md#pick-a-server) first.
-- **An old device with Wi-Fi.** On Android, a tablet, or a laptop, use Chrome. An iPhone or iPad needs iOS 16.4 or newer to show calls
-  while Ahoy is closed.
-- **Its charger.** It works best when it stays plugged in.
-
-Old batteries can swell, so look at the device now and then. If its back or its screen bulges, or it gets hot, unplug it. Don't press it,
-open it, or charge it, and keep your kid away from it. Take it to a place that recycles batteries. Never put it in the trash.
+- Your family’s secure Ahoy address, starting with `https://`. At home, [ahoy.local](http://ahoy.local)
+  links to it. If another family invited you, start with their link.
+- A current browser, microphone, speaker, and a network connection. A kid’s old phone can use WiFi.
+- A captain with access to the Helm. For the first captain, [finish setup on the Pi](parents.md#set-it-up-together) first.
 
 ## 1. Clean it up
 
-**Parent.** Update the device and its browser. Then take off the apps and accounts your kid doesn't need. Ahoy decides who can call, but it
-can't do anything about the other apps on a tablet.
+Update the device and browser. On a kid’s device, remove accounts and apps they don’t need.
+Ahoy controls calls made through Ahoy. Other apps keep their own settings.
+
+Check the battery before reusing an old device. Stop using or charging it if the case bulges.
+Keep it away from kids and follow the [EPA’s guidance on damaged batteries](https://www.epa.gov/recycle/frequent-questions-lithium-ion-batteries).
 
 ## 2. Connect it
 
-**Parent.** Open the Helm on your own phone. On your kid's page, press **Set up a phone**.
+Open your family’s secure address on the new device. Use a regular browser window so the phone stays paired.
 
-- **Android or a laptop:** point the device's camera at the picture, and open the link. A laptop without a camera can use the six numbers.
-- **iPhone or iPad:** open the address of your Ahoy in Safari. Tap **Share**, then **Add to Home Screen**. Open Ahoy from the home screen,
-  tap **Show the numbers**, and type them in the Helm under **Six numbers**.
+- **iPhone or iPad.** Open the address in Safari. Tap **Share → Add to Home Screen**. Open Ahoy from the new icon.
+  [Web notifications need a Home Screen app on iOS or iPadOS 16.4 or later](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/).
+- **Android.** Open the address in Chrome. You can [install the web app](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) from its menu.
+- **Laptop.** Open the address in a browser. Chromium is the browser used in the automated call tests.
 
-**Kid.** Pick a flag, press **That's my flag**, and allow the microphone. When you open Ahoy again later, press **Switch on**.
+If the app already shows the right person, go on to step 3. Otherwise, pair this device with that person.
 
-On Android, open the menu of Chrome and choose **Add to Home screen**. Ahoy then opens like any other app.
+1. On the new device, tap **Show the numbers**.
+2. On a captain’s phone, open the person’s page in the Helm. For your own phone, open **Settings** and tap your name under **Grown-ups at the Helm**.
+3. Choose **Set up a phone** or **Add another phone**. Pick **Six numbers**.
+4. Type the six digits from the new device. Tap **Next**. Check the device and person before tapping **Yes, add it**.
+5. On a kid’s first phone, pick a flag and tap **That’s my flag**. Allow the microphone.
+
+You can also scan the code on the captain’s screen with the new phone. Open the link and tap **Yes, set it up**.
+A pairing link gives the device access as that person. Keep it private.
 
 ## 3. Let it ring
 
-**Together.** Leave Ahoy open and the device plugged in. The screen stays on, and it rings out loud. Call it from your own phone to try.
+Open Ahoy and tap **Switch on** if prompted. Call the new device from another room.
+Answer and check that you hear each other. A tablet left open on the counter can ring out loud.
 
-When Ahoy is closed, the device can only show a notification. To turn those on, tap **You** in Ahoy, and look under **This device**.
+For a call when the app is closed, turn on notifications and accept the browser’s request.
+
+| On this phone | Where to look |
+|---|---|
+| A captain’s phone | **Settings → This phone → Notifications** |
+| A kid’s or guest’s phone | **You → This device → Tell me when Ahoy is closed** |
+
+Lock the screen and call again. A browser notification can be delayed or silenced.
+If you want Dad’s regular phone to ring when he misses the app, [use the same flag for both](routing.md).
 
 ## 4. Keep it on Ahoy
 
-You can lock the device to this one app, so that a tablet in the kitchen stays a phone.
+On a shared tablet, **Keep the screen on** asks the device to stay awake while Ahoy is open.
+The device can still turn off its screen to save power.
 
-- **Android:** open **Settings** and search for **App pinning**, or **Pin app** on some phones. Turn it on, and let it ask for the PIN before
-  anybody can leave. Then open Ahoy, go to the list of open apps, tap the icon of the app, and choose **Pin**.
-- **iPhone or iPad:** open **Settings**, **Accessibility**, **Guided Access**, turn it on, and set a passcode. Then open Ahoy, press the
-  side or top button three times (the Home button on older ones), and tap **Start**.
+To keep a kid in one app, follow the device maker’s instructions for
+[Android app pinning](https://support.google.com/android/answer/9455138) or
+[Guided Access on iPhone and iPad](https://support.apple.com/en-us/111795).
+Apple says emergency services and Crash Detection are unavailable during Guided Access. End the session to use them.
 
-An iPhone can't make emergency calls while Guided Access is on. That's [what Apple says](https://support.apple.com/en-us/111795), so
-it's one more reason to have another phone for that.
-
-## If something doesn't work
+## If something doesn’t work
 
 | What happens | What to try |
 |---|---|
-| It doesn't ring | Is Ahoy open, and is the sound of the device turned up? Is it on your Wi-Fi? |
-| Nobody can hear your kid | The browser has to be allowed to use the microphone. Tap the icon next to the address, and allow it there |
-| The page says it needs https | Use the address that starts with `https://`. Browsers don't give a page the microphone without it |
-| The device bulges or gets hot | Unplug it and stop using it. [This is what to do](#what-you-need) with an old battery |
+| It asks to pair again | Open the same app icon or browser you paired. If you cleared its data, pair it again. Remove any old device you no longer use. |
+| The phone stays quiet | Check the volume, network, notification permission, and Focus or Do Not Disturb. Try with the app open. |
+| The other person can’t hear you | Check the microphone permission for the secure address. Try again with headphones. |
+| The app asks for HTTPS | Open the address that starts with `https://`. Browsers [restrict microphone access](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) on ordinary HTTP pages. |

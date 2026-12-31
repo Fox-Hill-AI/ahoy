@@ -92,6 +92,63 @@ func TestRemovingAPersonRemovesTheirThings(t *testing.T) {
 	}))
 }
 
+func TestUpgradeAnExistingCrewWithABackupNumber(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ahoy.db")
+	old, err := sql.Open("sqlite", "file:"+path)
+	must(t, err)
+	_, err = old.Exec(strings.Join(migrations[:3], "\n") + `
+		PRAGMA user_version=3;
+		INSERT INTO homes(id,name,tz,created) VALUES('h','Home','UTC',1);
+		INSERT INTO people(id,home_id,name,flag,grown,captain,rules,created) VALUES
+			('kid','h','June','{}',0,0,'{}',1), ('dad','h','Dad','{}',1,1,'{}',2);
+		INSERT INTO contacts(id,owner_id,person_id,number,grown,pos,created) VALUES
+			('app','kid','dad','',1,0,1), ('tel','kid',NULL,'15055550142',1,1,2);`)
+	must(t, errors.Join(err, old.Close()))
+	db := open(t, path)
+	must(t, db.Do(func(tx *Tx) error {
+		crew, err := tx.Contacts("kid")
+		if err != nil || len(crew) != 2 || crew[0].Fallback != "" || crew[0].FallbackIn || crew[1].Number != "15055550142" {
+			t.Fatalf("migration changed the original crew: %+v %v", crew, err)
+		}
+		c := crew[0]
+		c.Fallback = crew[1].Number
+		if err := tx.SaveContact(c); err == nil {
+			t.Error("a duplicate number was accepted")
+		}
+		must(t, tx.AddLine(Line{ID: "l", HomeID: "h"}))
+		c.Fallback, c.FallbackIn, c.LineID = "15055550143", true, "l"
+		return tx.SaveContact(c)
+	}))
+	copyPath := filepath.Join(t.TempDir(), "restored.db")
+	must(t, db.Backup(t.Context(), copyPath))
+	copyDB := open(t, copyPath)
+	must(t, copyDB.Do(func(tx *Tx) error {
+		crew, err := tx.Contacts("kid")
+		if err != nil || len(crew) != 2 || crew[0].ID != "app" || crew[0].Fallback != "15055550143" ||
+			crew[0].LineID != "l" || !crew[0].FallbackIn || crew[1].Fallback != "" || crew[1].FallbackIn {
+			t.Fatalf("restoring a copy changed the keys or callback permission: %+v %v", crew, err)
+		}
+		return nil
+	}))
+	must(t, db.Close())
+	db = open(t, path)
+	must(t, db.Do(func(tx *Tx) error {
+		c, err := tx.ContactByNumber("kid", "15055550143")
+		if err != nil || c.ID != "app" || !c.FallbackIn || c.LineID != "l" {
+			t.Fatalf("lost the saved number: %+v %v", c, err)
+		}
+		must(t, tx.DeleteLine("l"))
+		w, err := tx.World()
+		must(t, err)
+		c, ok := w.Knows("kid", "dad")
+		if !ok || c.LineID != "" || w.Peer(c).Number != "" || w.Peer(c).Via != "ahoy" {
+			t.Fatalf("removing the line changed the app: %+v", c)
+		}
+		return nil
+	}))
+	must(t, db.Check())
+}
+
 func TestAFailedChangeLeavesNothing(t *testing.T) {
 	db := open(t, ":memory:")
 	must(t, db.Do(fill))
@@ -127,6 +184,36 @@ func TestTheSameMomentKeepsItsOrder(t *testing.T) {
 		}
 		if got != [3]string{"zayb", "zayb", "byazm"} { // the newest message comes first
 			t.Errorf("got %q", got)
+		}
+		return nil
+	}))
+}
+
+func TestDialDetailsKeepOldCallRecordsReadable(t *testing.T) {
+	db := open(t, ":memory:")
+	must(t, db.Do(fill))
+	c := Call{ID: "a", FromID: "p", To: protocol.Peer{Name: "Dad", Via: "number", Contact: "c"}, Started: time.Now(), Why: protocol.WhyNoLine}
+	must(t, db.Do(func(tx *Tx) error { return tx.AddCall(c) }))
+	var raw string
+	must(t, db.sql.QueryRow("SELECT to_peer FROM calls WHERE id='a'").Scan(&raw))
+	if raw != enc(c.To) {
+		t.Fatalf("old record changed: %s", raw)
+	}
+	c.ID, c.Started = "b", c.Started.Add(time.Second)
+	c.Dial = &protocol.DialAttempt{Backup: true, After: 15, Wait: 2, LineReply: protocol.LineReply{Code: 403}}
+	must(t, db.Do(func(tx *Tx) error { return tx.AddCall(c) }))
+	var oldReader protocol.Peer
+	must(t, db.sql.QueryRow("SELECT to_peer FROM calls WHERE id='b'").Scan(js{&oldReader}))
+	if oldReader != c.To {
+		t.Fatalf("old reader got %+v", oldReader)
+	}
+	must(t, db.Do(func(tx *Tx) error {
+		calls, err := tx.Calls("h", time.Time{}, 10)
+		if err != nil {
+			return err
+		}
+		if len(calls) != 2 || calls[0].To != c.To || calls[0].Dial == nil || *calls[0].Dial != *c.Dial || calls[1].To != c.To || calls[1].Dial != nil {
+			t.Errorf("new reader got %+v", calls)
 		}
 		return nil
 	}))
