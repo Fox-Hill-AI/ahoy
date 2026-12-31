@@ -9,7 +9,8 @@ We call the connection between the two **the string**, like the one between two 
 > [!WARNING]
 > **Ahoy can't call 911 by itself**, and a phone you made may stop working at any moment. Keep a phone in the house that can call 911.
 
-You need an Ahoy that runs. [Try it on your computer](../README.md#try-it-on-your-computer), or use the one your family has.
+You need an Ahoy that runs, v0.5.0 or later. [Try it on your computer](../README.md#try-it-on-your-computer), or use the one your family
+has. The Helm shows its version under **Settings**, and [can bring a newer one](build.md#when-theres-a-newer-ahoy).
 
 ## Start with one page of Python
 

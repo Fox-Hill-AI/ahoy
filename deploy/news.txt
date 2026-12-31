@@ -1,2 +1,2 @@
-Dad’s cell didn’t ring? Open Calls to see whether Ahoy tried the backup number and what the calling service reported.
-Two short tones on the Pi mean it’s trying the number. The ring comes back when the service reports ringing.
+Make a phone out of something you have, such as a laptop with a headset. It joins your kid’s crew and follows the same hours.
+The guide on GitHub starts with one page of Python. Your keys, calling rules, and permissions stay the same.

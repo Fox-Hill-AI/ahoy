@@ -1,22 +1,24 @@
-**Dad’s cell didn’t ring?** Open **Calls** in the Helm. Find the call by time. You can see whether
-Ahoy tried the [backup number](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/routing.md#if-the-number-stays-quiet),
-how long it tried the app first, and what the calling service reported.
+**Make a phone out of something you have.** A laptop with a headset can join your kid’s crew. So can a small board
+with WiFi, a microphone, and a speaker. It calls the same friends, and your hours and limits still apply.
+[Make your own phone](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/make-a-phone.md) starts with one page of Python.
 
-On the Pi, two short tones mean Ahoy is trying the number. They repeat while it waits.
-The ring comes back when the service reports ringing. The old version could keep playing the app’s ring during the switch.
+Pick the phone up, and a voice reads six numbers. In the Helm, choose whose phone it is. Tap **Set up a phone**,
+then **Six numbers**, and type them.
 
-**Connected** in Settings means Ahoy reached your service. A provider can still refuse an outgoing call.
-If that happens, look for a [short explanation or a code](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/lines.md#good-to-know).
-Only captains see these details. They appear on new calls if you keep call history.
+This part is new. We’ve tested it with simulated microphones and an emulated chip. If you try a real one,
+[tell us how it went](https://github.com/Fox-Hill-AI/ahoy/blob/main/CONTRIBUTING.md).
+Our [program for a small ESP32 board](https://github.com/Fox-Hill-AI/ahoy/blob/main/kit/esp32/README.md)
+isn’t a download yet. You can build it yourself.
+
+The app locks your voice on one phone and opens it on the other. A phone you made can’t do that,
+so the computer that runs Ahoy does it. [See who can hear a call](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/make-a-phone.md#who-can-hear-a-call).
+
 Your keys, calling rules, and permissions stay the same.
-
-After this patch, **Settings** and **Manage home phone** will tell you when to reload an old tab.
-If you don’t see **New versions** on an earlier version, save any edits, reload the page, and tap **Switch on** if asked.
 
 ### If you already have a Pi
 
 [Save a copy before upgrading](https://github.com/Fox-Hill-AI/ahoy/blob/main/docs/install.md#backups).
-Keep the old version and its backup together. This patch uses the same database format as v0.4.0.
+Keep the old version and its backup together. This version uses the same database format as v0.4.0 and v0.4.1.
 
 - **If you see New versions in Settings**, tap **Look now**, then **Update now**. The Pi waits for calls to finish.
   Keep another phone handy during the restart. Wait for the trial to finish before changing settings.
