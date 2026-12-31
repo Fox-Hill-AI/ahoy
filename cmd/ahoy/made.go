@@ -9,6 +9,8 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"tailscale.com/net/memnet"
+
 	"github.com/Fox-Hill-AI/ahoy/internal/bridge"
 	"github.com/Fox-Hill-AI/ahoy/internal/media"
 	"github.com/Fox-Hill-AI/ahoy/internal/server"
@@ -83,9 +85,10 @@ func (m *made) before(next http.Handler) http.Handler {
 	})
 }
 
-// dial connects to whoever listens at this door, without any network.
+// dial connects to whoever listens at this door, without any network. As in a network, some of what one end says can wait for
+// the other. With a net.Pipe, two ends that answer each other at the same moment would both wait for ever.
 func (d *door) dial(ctx context.Context) (net.Conn, error) {
-	ours, theirs := net.Pipe()
+	ours, theirs := memnet.NewConn("inside", 64<<10)
 	select {
 	case d.in <- theirs:
 		return ours, nil

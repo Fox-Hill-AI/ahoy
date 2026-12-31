@@ -367,3 +367,47 @@ func TestHomemadePhones(t *testing.T) {
 	}
 	june.becomes(protocol.LineNew)
 }
+
+// Both ends of the operator's connection ask each other every 25 seconds whether they are still there. When they do it at the
+// same moment, neither may wait until the other one listens.
+func TestTheOperatorAndTheServerAskAtTheSameMoment(t *testing.T) {
+	d := newDoor()
+	ask := func(c *websocket.Conn) error {
+		c.CloseRead(t.Context()) // reads, and answers the other one
+		ctx, done := context.WithTimeout(t.Context(), 10*time.Second)
+		defer done()
+		for range 200 {
+			if err := c.Ping(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	end := make(chan struct{})
+	theirs := make(chan error, 1)
+	s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { //nolint:gosec // nobody else gets in
+		c, err := websocket.Accept(w, r, nil)
+		if err != nil {
+			theirs <- err
+			return
+		}
+		defer c.CloseNow()
+		theirs <- ask(c)
+		<-end
+	})}
+	go func() { _ = s.Serve(d) }()
+	defer s.Close()
+	defer close(end)
+	c, _, err := websocket.Dial(t.Context(), "ws://localhost", &websocket.DialOptions{HTTPClient: &http.Client{
+		Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) { return d.dial(ctx) }}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	if err := ask(c); err != nil {
+		t.Error("the operator:", err)
+	}
+	if err := <-theirs; err != nil {
+		t.Error("the server:", err)
+	}
+}
