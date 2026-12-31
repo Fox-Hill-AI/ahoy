@@ -125,6 +125,7 @@ size, all the time while the phone is up. There are two ways to write a sample:
 
 1. **Keep the secret secret.** Whoever has it can be your phone. Don't print it, and don't put it in the code you share.
 2. **Come back.** When the connection ends, wait a second or two, connect again and say hello. If you're back within ten seconds, the call goes on.
+   Only a call to somebody's [backup number](routing.md) stops at once while it still rings, because it may cost money.
    A connection can also die without a word. Ahoy sends a WebSocket ping at least every 20 seconds, so if nothing at all has come for 45,
    end it yourself. Many libraries do this for you. Look for "ping," "keepalive" or "heartbeat."
 3. **Wait a little before you play.** Sound arrives in clumps. Start when three messages are there, and the holes disappear.
@@ -136,13 +137,13 @@ size, all the time while the phone is up. There are two ways to write a sample:
 
 ## Who can hear a call
 
-Ahoy's app encrypts a call on one phone and opens it on the other, and the server can't listen. A tiny chip can't do that, so with a
-phone you made, **the server opens the sound of that phone and locks it again** for the other side. With `https`, nobody in between
-can hear it. The program doesn't record it. But whoever runs the server could change the program, and then they could listen. So could the
-company behind [a tunnel](install.md#d-a-tunnel) such as Cloudflare's, because it opens the `https` on the way.
+Ahoy's app encrypts a call on one phone and opens it on the other. A tiny chip can't do that, so with a phone you made, **the server
+opens the sound of that phone and locks it again** for the other side. With `https`, nobody else on the way can hear it, and the program
+doesn't record it. But the sound is there, so whoever runs the server could change the program and listen. So could the company behind
+[a tunnel](install.md#d-a-tunnel) such as Cloudflare's, because it opens the `https` on the way.
 
 For your own family's Ahoy, that's you. If you take a phone like this to **another family's Ahoy**, you trust them with what is said on it.
-The friend at the other end does too, even if they use the app.
+The friend at the other end does too, even if they use the app. The app needs some of that trust as well: it comes from the same server.
 
 ## Other chips and other ideas
 

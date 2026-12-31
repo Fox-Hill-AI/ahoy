@@ -34,6 +34,7 @@ const (
 	Ringing    Kind = "ringing"     // the bell really is ringing now
 	RingFailed Kind = "ring-failed" // it could not ring; Why says why
 	Lost       Kind = "lost"        // the adapter or the telephone is gone
+	Away       Kind = "away"        // nobody hears it right now, but it may be back in a few seconds; Ready follows if it is
 	Ready      Kind = "ready"       // it is there, or there again
 	Keys       Kind = "keys"        // it has got keys or lost them, see Keyless
 )

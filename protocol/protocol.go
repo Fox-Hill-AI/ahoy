@@ -113,7 +113,8 @@ type Up struct {
 	To     *Target     `json:"to,omitempty"`
 	Signal *SignalData `json:"signal,omitempty"`
 	// State belongs to Media: "ringing", "connected" or "failed". Before a call is
-	// answered, "failed" and "busy" mean that this phone can't ring for it.
+	// answered, "failed" and "busy" mean that this phone can't ring for it, and
+	// "away" means that whoever is calling may have gone, so nothing may cost money.
 	State string `json:"state,omitempty"`
 	// Only the in-process phone line can report a provider response.
 	LineReply LineReply `json:"-"`

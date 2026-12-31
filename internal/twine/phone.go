@@ -92,6 +92,7 @@ func (p *phone) back(m protocol.LineUp, s *str) bool {
 	if p.leave != nil {
 		p.leave.Stop()
 		p.leave = nil
+		p.tell(line.Event{Kind: line.Ready})
 	}
 	p.on = s
 	was := p.state
@@ -122,6 +123,7 @@ func (p *phone) gone(s *str) {
 	}
 	p.on = nil
 	p.mouth.clear()
+	p.tell(line.Event{Kind: line.Away})
 	in := p.x.back
 	if p.state == protocol.LineNew {
 		in = stay

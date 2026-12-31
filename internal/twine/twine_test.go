@@ -150,26 +150,45 @@ func (w *workshop) line() line.Line {
 	}
 }
 
+// next is what the line says next. A string that ended is only worth a word where the test asks for it: whether the line
+// notices before the phone is back depends on who is faster.
+func next(l line.Line, wait time.Duration, strings bool) (e line.Event, more, said bool) {
+	end := time.After(wait)
+	for {
+		select {
+		case e, more = <-l.Events():
+			if strings || !more || e.Kind != line.Away && e.Kind != line.Ready {
+				return e, more, true
+			}
+		case <-end:
+			return line.Event{}, true, false
+		}
+	}
+}
+
 func does(t *testing.T, l line.Line, want line.Kind) line.Event {
 	t.Helper()
-	select {
-	case e, ok := <-l.Events():
-		if !ok || e.Kind != want {
-			t.Fatalf("the line says %+v, not %s", e, want)
-		}
-		return e
-	case <-time.After(5 * time.Second):
+	e, more, said := next(l, 5*time.Second, want == line.Away || want == line.Ready)
+	switch {
+	case !said:
 		t.Fatalf("the line never says %s", want)
-		return line.Event{}
+	case !more || e.Kind != want:
+		t.Fatalf("the line says %+v, not %s", e, want)
 	}
+	return e
 }
 
 func nothing(t *testing.T, l line.Line) {
 	t.Helper()
-	select {
-	case e, ok := <-l.Events():
-		t.Fatalf("the line says %+v %v", e, ok)
-	case <-time.After(100 * time.Millisecond):
+	if e, more, said := next(l, 100*time.Millisecond, false); said {
+		t.Fatalf("the line says %+v %v", e, more)
+	}
+}
+
+func ends(t *testing.T, l line.Line, otherwise string) {
+	t.Helper()
+	if e, more, said := next(l, 5*time.Second, false); !said || more {
+		t.Fatalf("%s: %+v", otherwise, e)
 	}
 }
 
@@ -416,9 +435,22 @@ func TestABadMomentOnTheWifi(t *testing.T) {
 	if _, open := w.line().(line.Handsfree); !open {
 		t.Error("it's still a handset")
 	}
-	if _, more := <-l.Events(); more {
-		t.Error("the old line goes on")
-	}
+	ends(t, l, "the old line goes on")
+}
+
+// A call that costs money must not start for a phone that isn't there, so the operator wants to know at once.
+func TestTheOperatorHearsThatAPhoneIsAway(t *testing.T) {
+	w := newWorkshop(t)
+	w.known.Store(protocol.LineSecret+secret, true)
+	p := w.tie(protocol.LineUp{Secret: secret})
+	l := w.line()
+	p.say(protocol.LineUp{Type: protocol.LineLift})
+	does(t, l, line.Lift)
+	_ = p.c.CloseNow()
+	does(t, l, line.Away)
+	w.tie(protocol.LineUp{Secret: secret}) // and somebody has put it down
+	does(t, l, line.Ready)
+	does(t, l, line.Hang)
 }
 
 func TestAPhoneThatIsGone(t *testing.T) {
@@ -428,14 +460,7 @@ func TestAPhoneThatIsGone(t *testing.T) {
 	p := w.tie(protocol.LineUp{Secret: secret})
 	l := w.line()
 	_ = p.c.CloseNow()
-	select {
-	case _, more := <-l.Events():
-		if more {
-			t.Error("the line goes on")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the line never ends")
-	}
+	ends(t, l, "the line goes on")
 	w.tie(protocol.LineUp{Secret: secret})
 	if again := w.line(); again.ID() != l.ID() || again == l {
 		t.Error("it isn't found again")
@@ -452,14 +477,7 @@ func TestAPhoneThatIsAddedWhileItIsAway(t *testing.T) {
 	_ = p.c.CloseNow()
 	within(t, "the string to end", l.(*phone).away)
 	w.x.Tell(l.ID(), protocol.LineReady)
-	select {
-	case _, more := <-l.Events():
-		if more {
-			t.Error("the line goes on")
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("it counts as being here")
-	}
+	ends(t, l, "it counts as being here")
 }
 
 // Somebody writes down the six numbers and carries the phone to another room. They must still be good.
@@ -483,9 +501,7 @@ func TestANewPhoneThatIsCarriedAround(t *testing.T) {
 	_ = p.c.CloseNow()
 	within(t, "the string to end", first.(*phone).away)
 	tie(maxNewHome) // somebody else needs the place
-	if _, more := <-first.Events(); more {
-		t.Error("a phone that isn't there keeps its place")
-	}
+	ends(t, first, "a phone that isn't there keeps its place")
 	w.tie(protocol.LineUp{Secret: secret}).gets(protocol.LineError)
 }
 

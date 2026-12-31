@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"flag"
 	"io"
 	"log/slog"
@@ -278,6 +279,71 @@ func TestBackupStopsAppRingbackWhileDialing(t *testing.T) {
 	d.server(ring)
 	if !bytes.Equal(d.loop, ringback) || p.Queued() > 6*time.Second || p.Queued() == 0 {
 		t.Fatal("the line's ringback was queued behind the handoff")
+	}
+}
+
+// till is a line that keeps what it was told, because a call over it costs money.
+type till struct {
+	pretend
+	told chan string
+}
+
+func (l till) Dial(to store.Line, number string, up func(protocol.Up)) func(protocol.Down) {
+	l.pretend.Dial(to, number, up)
+	return func(m protocol.Down) { l.told <- m.Type }
+}
+
+// A phone on bad WiFi may be back in a moment, or not. Until then nobody hears the call, so nobody should pay for it.
+func TestNobodyPaysForAPhoneThatIsAway(t *testing.T) {
+	t.Parallel()
+	money := till{make(pretend, 10), make(chan string, 10)}
+	h := newHomeWith(t, money)
+	june, mom := h.child("June"), h.people()["Mom"].ID
+	entry := ""
+	if err := h.db.Do(func(tx *store.Tx) error {
+		w, err := tx.World()
+		c, _ := w.Knows(june, mom)
+		entry = c.ID
+		return errors.Join(err, tx.AddLine(store.Line{ID: "l", HomeID: w.Owner, Name: "Home", Country: "1", Rings: []string{june}}))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.do("PATCH", "crew/"+entry, map[string]any{"fallback": map[string]any{"number": "(505) 555-0142", "line": "l"}}, nil)
+	a := simline.New("tin")
+	h.plug(a)
+	h.adopt(a, june)
+	for _, early := range []bool{false, true} {
+		a.Lift()
+		hearsTone(t, a, "the dial tone", 350, 440)
+		a.Dial(h.key(june, mom))
+		if early { // before the operator has even called
+			a.Away()
+		}
+		select {
+		case n := <-money.pretend:
+			if n != "15055550142" {
+				t.Errorf("it called %q", n)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("no call to the backup number")
+		}
+		if !early {
+			time.Sleep(500 * time.Millisecond)
+			if len(money.told) > 0 {
+				t.Errorf("the line hears %q, though she waits", <-money.told)
+			}
+			a.Away()
+		}
+		select {
+		case m := <-money.told:
+			if m != protocol.Stop {
+				t.Errorf("the line hears %q", m)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("the number still rings")
+		}
+		a.Plug()
+		a.Hang()
 	}
 }
 
@@ -759,6 +825,48 @@ func TestAMessageOnAnOldPhone(t *testing.T) {
 }
 
 // The handset went down while the server was away: the call it still holds for this telephone must end.
+// The battery is empty in the middle of a message. What was said until then still arrives.
+func TestAMessageFromAPhoneThatIsGone(t *testing.T) {
+	t.Parallel()
+	h := newHome(t)
+	june, theo := h.child("June"), h.child("Theo")
+	h.do("PATCH", "people/"+theo, map[string]any{"takesMessages": true}, nil)
+	a := simline.New("tin")
+	h.plug(a)
+	h.adopt(a, june)
+	a.Lift()
+	a.Dial(h.key(june, theo))
+	hearsTone(t, a, "the beep", 1000)
+	a.Say(low)
+	time.Sleep(2500 * time.Millisecond)
+	_ = a.Close()
+	within(t, 5*time.Second, "the message", func() bool {
+		var m []store.Message
+		_ = h.db.Do(func(tx *store.Tx) (err error) { m, err = tx.Messages(theo); return err })
+		return len(m) == 1 && m[0].Seconds >= 2
+	})
+}
+
+// anybody is a telephone from the internet that belongs to nobody yet.
+type anybody struct{ line.Line }
+
+func (anybody) Key() (string, bool) { return "line:whatever", false }
+func (anybody) Name() string        { return "" }
+func (anybody) From() string        { return "203.0.113.7" }
+
+// Strangers can lift and hang up all day while the server turns them away. That must not fill the log.
+func TestStrangersCannotFillTheLog(t *testing.T) {
+	for want, l := range map[bool]line.Line{false: anybody{simline.New("tin")}, true: simline.New("kitchen")} {
+		log := &logbook{}
+		d := desk{b: &Bridge{}, line: l, phase: pairing, log: slog.New(slog.NewTextHandler(log, nil))}
+		d.pairedWith(t.Context(), paired{err: errors.New("too many phones are waiting")})
+		if got := log.String(); (got != "") != want {
+			t.Errorf("the log says %q", got)
+		}
+		_ = l.Close()
+	}
+}
+
 func TestACallThatIsOverHereEnds(t *testing.T) {
 	out := make(chan protocol.Up, 9)
 	d := &desk{link: &link{out: out}}

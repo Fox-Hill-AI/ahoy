@@ -15,7 +15,7 @@ Until the kit has a board of its own, we use one that you can buy, as a phone th
 |---|---|
 | [Waveshare ESP32-S3-AUDIO-Board](https://www.waveshare.com/esp32-s3-audio-board.htm) | with microphones, a sound chip and seven lights on it |
 | A small speaker, 8 ohms | for the plug on the board |
-| A keypad with 3 columns and 4 rows | for example [Adafruit 1824](https://www.adafruit.com/product/1824). It's optional: the board's first button answers and hangs up |
+| A keypad with 3 columns and 4 rows | for example [Adafruit 1824](https://www.adafruit.com/product/1824). You need it to call anybody, also for Help or 911: the board's own button only answers and hangs up |
 
 | Keypad | Pin on the board |
 |---|---|
@@ -75,7 +75,12 @@ The same program runs on a chip that a computer pretends to be, with pretend han
 ./emulate.sh http://10.0.2.2:8080      # your own computer, as the chip sees it
 ```
 
-Type `up`, `key 1` or `down`. The real tests do the same by themselves: `KIT=esp32 node --test kit.test.mjs` in `test`.
+Type `up`, `key 1` or `down`. The real tests do the same by themselves. From the top folder of Ahoy:
+
+```sh
+go build -o ahoy ./cmd/ahoy
+(cd test && AHOY=../ahoy KIT=esp32 node --test kit.test.mjs)
+```
 
 ## What's missing
 

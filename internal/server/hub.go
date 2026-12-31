@@ -317,6 +317,16 @@ func (s *Server) inCall(c *call, p *phone, m protocol.Up) {
 					p.send(protocol.Down{Type: protocol.Live, Call: c.id, Limit: s.left(c)})
 				}
 			}
+		case "away":
+			// The operator is here, but the telephone it speaks for isn't. For a paid call that's the same as in detach.
+			switch {
+			case p != c.from || c.to != nil:
+			case len(c.callees) > 0 && c.callees[0].route != nil:
+				s.end(c, nil, protocol.WhyLost)
+			default:
+				c.backup = nil
+				s.plan(c)
+			}
 		case "busy":
 			s.cannotRing(c, p, protocol.WhyBusy)
 		case "failed":

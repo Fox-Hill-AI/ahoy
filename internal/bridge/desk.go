@@ -70,6 +70,7 @@ type desk struct {
 	stop    context.CancelFunc // ends the link
 	online  bool
 	missing bool            // the adapter or the telephone is gone
+	away    bool            // the telephone may be back in a moment
 	phone   *protocol.Phone // what the server last said about this phone
 
 	phase  phase
@@ -158,7 +159,7 @@ func (d *desk) run(ctx context.Context) {
 	if key := d.key(); key != "" {
 		d.connect(ctx, key)
 	} else {
-		d.isNew(ctx, "a new telephone: lift the handset and it says what to do")
+		d.isNew(ctx, slog.LevelInfo, "a new telephone: lift the handset and it says what to do")
 		d.waitInHelm(ctx)
 		d.greetWith(d.welcome())
 	}
@@ -232,6 +233,7 @@ func (d *desk) sign() Sign {
 }
 
 func (d *desk) close() {
+	d.finishMessage() // nobody can put the handset down any more, and what they said shouldn't be lost
 	d.line.StopRing()
 	if d.pair != nil {
 		d.pair()
@@ -396,8 +398,11 @@ func (d *desk) hand(ctx context.Context, e line.Event) {
 		if d.link != nil {
 			d.link.send(d.link.hello())
 		}
+	case line.Away:
+		d.away = true
+		d.alone()
 	case line.Ready:
-		d.missing = false
+		d.missing, d.away = false, false
 		if d.link != nil && d.stop == nil {
 			d.connect(ctx, d.link.key)
 		}
@@ -466,6 +471,14 @@ func (d *desk) hang() {
 	if d.owed && d.belled == "" {
 		d.owed = false
 		d.hello()
+	}
+}
+
+// alone tells the server that nobody may be waiting for this call any more. It goes on in the app for a moment, but the
+// server doesn't start to call a backup number, or stops if that is still ringing.
+func (d *desk) alone() {
+	if d.away && d.phase == trying && d.call != "" {
+		d.send(protocol.Up{Type: protocol.Media, Call: d.call, State: "away"})
 	}
 }
 
@@ -779,6 +792,7 @@ func (d *desk) server(m protocol.Down) {
 			d.loop = ringback
 			d.sound()
 		}
+		d.alone()
 	case protocol.Refused:
 		if m.Ref == d.ref && d.phase == trying {
 			d.sorry(m)
@@ -1359,8 +1373,7 @@ func (d *desk) askCode(ctx context.Context) {
 
 // isNew writes about a new telephone into the log. A line.Keyed may come from the internet, and nobody there should be
 // able to fill the log, so those are only for a closer look.
-func (d *desk) isNew(ctx context.Context, what string, more ...any) {
-	level := slog.LevelInfo
+func (d *desk) isNew(ctx context.Context, level slog.Level, what string, more ...any) {
 	if _, anybody := d.line.(line.Keyed); anybody {
 		level = slog.LevelDebug
 	}
@@ -1382,7 +1395,7 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 	if p.code != "" {
 		d.code = p.code
 		if d.b.cfg.Secret == "" {
-			d.isNew(ctx, "to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
+			d.isNew(ctx, slog.LevelInfo, "to add this telephone, type these numbers in the Helm", "numbers", p.code[:3]+" "+p.code[3:])
 		}
 		if d.phase == pairing {
 			d.readCode()
@@ -1429,7 +1442,7 @@ func (d *desk) pairedWith(ctx context.Context, p paired) {
 	case errors.Is(p.err, errExpired):
 		d.introduce(ctx)
 	default:
-		d.log.Warn("cannot reach the server", "error", p.err)
+		d.isNew(ctx, slog.LevelWarn, "cannot reach the server", "error", p.err)
 		d.say(offHook, step{sound: words("no-server")})
 	}
 }

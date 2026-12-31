@@ -126,6 +126,13 @@ func (p *Phone) Unplug() {
 	p.tell(line.Event{Kind: line.Lost, Why: "unplugged"})
 }
 
+// Away is a moment on bad WiFi. Plug ends it, too.
+func (p *Phone) Away() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.tell(line.Event{Kind: line.Away})
+}
+
 // Plug brings an unplugged telephone back.
 func (p *Phone) Plug() {
 	p.mu.Lock()
